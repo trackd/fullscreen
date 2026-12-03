@@ -46,13 +46,42 @@ public static class TuiControlCatalog {
     private static readonly string[] CellColorProperties = ["CellColors", "CellRanges"];
     private static readonly string[] EnumTypeProperties = ["EnumType"];
     private static readonly PropertyInfo[] NodeProperties = [.. typeof(TuiNode).GetProperties().Where(property => property.CanWrite)];
+    private sealed record Metadata(TuiControlInfo Control, TuiPropertyInfo[] Details);
+    private static readonly Lazy<Dictionary<string, Metadata>> MetadataByName = new(CreateMetadata);
+    private static readonly Lazy<TuiControlInfo[]> SortedMetadata = new(() => [.. MetadataByName.Value.Values.Select(entry => entry.Control).OrderBy(control => control.Category).ThenBy(control => control.Name)]);
+    internal static IReadOnlyList<TuiControlInfo> Sorted => SortedMetadata.Value;
+    internal static TuiControlInfo Get(string name) => MetadataByName.Value.TryGetValue(name, out var entry)
+        ? entry.Control : throw new ArgumentException($"Unknown TUI control '{name}'.");
+    internal static TuiPropertyInfo[] GetProperties(string name) => MetadataByName.Value[name].Details;
+
+    private static Dictionary<string, Metadata> CreateMetadata() {
+        var result = new Dictionary<string, Metadata>(StringComparer.Ordinal);
+        foreach (string name in TuiDocument.ControlTypes) {
+            var control = CreateControl(name);
+            result.Add(name, new(control, CreateProperties(name, control)));
+        }
+        return result;
+    }
+
+    internal static object? CopyDefault(object? value) => value switch {
+        Array array when array.Length > 0 => array.Clone(),
+        Dictionary<string, System.Text.Json.JsonElement> dictionary => new Dictionary<string, System.Text.Json.JsonElement>(dictionary),
+        _ => value
+    };
+
+    private static TuiPropertyInfo CopyProperty(TuiPropertyInfo property) => property with {
+        Choices = property.Choices.Length == 0 ? [] : (string[])property.Choices.Clone(),
+        DefaultValue = CopyDefault(property.DefaultValue)
+    };
     internal static string TypeDescription(Type type) =>
         type == typeof(int?) ? "a whole number, or blank for automatic sizing" : type == typeof(int) ? "a whole number" : type == typeof(double?) ? "a finite number, or blank for automatic scaling" : type == typeof(double) ? "a finite number" : type == typeof(bool) ? "true or false" : type == typeof(string[]) ? "a list of text values" : type == typeof(int[]) ? "a JSON array of whole numbers" : type == typeof(TuiCellColor[]) ? "a JSON array of Column, From and Color objects" : type == typeof(TuiPlotBand[]) ? "a JSON array of From and Color objects" : "text";
     /// <summary>Describes the editable properties supported by a control type.</summary>
     /// <param name="type">The supported control catalog name.</param>
     /// <returns>The control&apos;s property descriptions.</returns>
-    public static IReadOnlyList<TuiPropertyInfo> Properties(string type) =>
-        [..Describe(type).Properties.Where(name => name != "Children").Select(name =>
+    public static IReadOnlyList<TuiPropertyInfo> Properties(string type) => [.. GetProperties(type).Select(CopyProperty)];
+
+    private static TuiPropertyInfo[] CreateProperties(string type, TuiControlInfo control) =>
+        [..control.Properties.Where(name => name != "Children").Select(name =>
     {
         var property = NodeProperties.Single(property => property.Name == name);
         string[] choices = name switch
@@ -60,6 +89,7 @@ public static class TuiControlCatalog {
             "Type" => (string[])TuiDocument.ControlTypes.Clone(),
             "GraphKind" => type == "PerformanceMonitor" ? [..Monitoring.MonitorSurface.TimeGraphTypes.Select(kind => kind.ToString())] : Enum.GetNames<Charts.GraphKind>(),
             "View" => Enum.GetNames<Monitoring.MonitorView>(),
+            "Protocol" => Enum.GetNames<Media.ImageProtocol>(),
             "EnumType" => NativeTuiControls.EnumNames,
             "HorizontalAlignment" or "VerticalAlignment" => Enum.GetNames<XenoAtom.Terminal.UI.Align>(),
             _ => []
@@ -104,6 +134,9 @@ public static class TuiControlCatalog {
             "ShowAxes" => "Display supported chart axes and tick labels; defaults to false.",
             "Language" => "TextMate language id (rust) or extension (.rs); blank is Markdown.",
             "Path" => "File or directory path; relative paths resolve from the definition directory.",
+            "BaseDirectory" => "Directory for relative images in inline Markdown Text; blank uses the definition directory. Path instead reads an actual Markdown file.",
+            "AllowUpscale" => "Enlarge small images to fill the available space. False keeps native size; larger images always shrink to fit with their aspect ratio preserved.",
+            "Protocol" => "Image transport: Auto, Kitty, Sixel, or Inline (iTerm2). Explicit selections override detection and never silently switch protocols.",
             "SecondaryPath" => "Right pane directory; blank uses Path. Relative paths resolve from the definition directory.",
             "Target" => "Existing control ID used as a popup anchor, toast host or log search target.",
             "Options" => "Native properties as a JSON object. Inspect NativeProperties for accepted names and types.",
@@ -128,6 +161,15 @@ public static class TuiControlCatalog {
     /// <param name="name">The supported control catalog name.</param>
     /// <returns>The control description.</returns>
     public static TuiControlInfo Describe(string name) {
+        var control = Get(name);
+        return control with {
+            Events = control.Events.Length == 0 ? [] : (string[])control.Events.Clone(),
+            Properties = (string[])control.Properties.Clone(),
+            NativeProperties = [.. control.NativeProperties.Select(CopyProperty)]
+        };
+    }
+
+    private static TuiControlInfo CreateControl(string name) {
         if (!TuiDocument.ControlTypes.Contains(name, StringComparer.Ordinal)) {
             throw new ArgumentException($"Unknown TUI control '{name}'.");
         }
@@ -238,13 +280,15 @@ public static class TuiControlCatalog {
                 "SelectionBind",
                 "RangeBind"
             ], false),
-            "Code" => ("Display", "Optional TextMate syntax highlighting; Markdown unless Language is set. Plain text without the module.", "ffile, fmc, fobject", "Bind: source text", [], [
+            "Code" => ("Display", "Built-in Markdown by default; optional TextMate syntax highlighting when Language is set.", "ffile, fmc, fobject", "Bind: source text", [], [
                 "Bind",
                 "Language"
             ], false),
-            "Image" => ("Display", "Optional Sixel module image; needs a Sixel terminal. Shows an install notice otherwise.", "ffile", "Bind: image path", [], [
+            "Markdown" => ("Display", "Native Markdown using PowerShell's Markdig parser, with images and optional code highlighting.", "ffile, fmc, Custom TUIs", "Bind: Markdown source", [], ["Bind", "Path", "BaseDirectory", "Protocol"], false),
+            "Image" => ("Display", "Built-in Kitty PNG and iTerm2 PNG/JPEG/GIF images; optional Sixel module conversion for Sixel terminals and other formats.", "ffile, Markdown", "Bind: image path", [], [
                 "Bind",
-                "Path"
+                "Path",
+                "AllowUpscale", "Protocol"
             ], false),
             "Spectre" => ("Display", "Optional Spectre IRenderable adapter; uses the caller's Spectre assembly.", "Custom TUIs, TextMate", "Bind: runtime IRenderable object", [], ["Bind"], false),
             "VStack" or "HStack" => ("Layout", "Composable layout container.", "All TUIs", "None", [], [
@@ -305,7 +349,7 @@ public static class TuiControlCatalog {
     /// <summary>Validates the option names and values of a control node.</summary>
     /// <param name="node">The control definition being validated.</param>
     public static void ValidateOptions(TuiNode node) {
-        var allowed = Describe(node.Type).Properties;
+        var allowed = Get(node.Type).Properties;
         foreach (var property in NodeProperties) {
             if (property.Name == "Children" || allowed.Contains(property.Name, StringComparer.Ordinal)) {
                 continue;
@@ -324,7 +368,7 @@ public static class TuiControlCatalog {
     }
 
     internal static void ResetUnsupported(TuiNode node) {
-        var allowed = Describe(node.Type).Properties;
+        var allowed = Get(node.Type).Properties;
         foreach (var property in NodeProperties) {
             if (property.Name != "Children" && !allowed.Contains(property.Name, StringComparer.Ordinal)) {
                 property.SetValue(node, property.GetValue(Defaults));

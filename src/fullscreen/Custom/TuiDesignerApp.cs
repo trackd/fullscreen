@@ -355,7 +355,7 @@ public sealed partial class TuiDesignerApp : IFullscreenApp {
     }
 
     private static TuiNode NewControl(string type, List<Row> rows) {
-        var info = TuiControlCatalog.Describe(type);
+        var info = TuiControlCatalog.Get(type);
         string id;
         int number = 1;
         do {

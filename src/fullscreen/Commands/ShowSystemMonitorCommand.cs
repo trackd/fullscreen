@@ -169,6 +169,16 @@ public sealed class ShowSystemMonitorCommand : FullscreenCommand {
     [ValidateNotNull]
     public ScriptBlock? SudoPrompt { get; set; }
 
+    private int _inputCount;
+
+    /// <inheritdoc/>
+    protected override void ProcessRecord() {
+        if (++_inputCount > 1) {
+            ThrowTerminatingError(new ErrorRecord(new ArgumentException("Supply one monitor target per invocation."),
+                "FullscreenMonitorMultipleTargets", ErrorCategory.InvalidArgument, Session ?? (object?)ComputerName));
+        }
+    }
+
     /// <inheritdoc/>
     protected override void EndProcessing() {
         PSSession? ownedSession = null;

@@ -64,7 +64,7 @@ public sealed class NewTuiControlCommand : TuiDefinitionCommand {
                         throw new ArgumentException("Property keys must be control-specific options; use the named parameters for Id, Type, Text, Bind and Children.");
                     }
 
-                    if (!TuiControlCatalog.Describe(canonical).Properties.Contains(key, StringComparer.OrdinalIgnoreCase)) {
+                    if (!TuiControlCatalog.Get(canonical).Properties.Contains(key, StringComparer.OrdinalIgnoreCase)) {
                         throw new ArgumentException($"Control '{Id}' ({canonical}) does not support '{key}'.");
                     }
 
@@ -93,8 +93,9 @@ public sealed class NewTuiControlCommand : TuiDefinitionCommand {
 /// <summary>Supplies the available control names for PowerShell parameter validation.</summary>
 public sealed class TuiControlTypeValues : IValidateSetValuesGenerator {
     /// <inheritdoc/>
-    public string[] GetValidValues() =>
-        (string[])TuiDocument.ControlTypes.Clone();
+    public string[] GetValidValues() {
+        return (string[])TuiDocument.ControlTypes.Clone();
+    }
 }
 
 /// <summary>Completes supported control names without creating a TUI.</summary>
@@ -114,7 +115,7 @@ public sealed class TuiControlArgumentCompleter : IArgumentCompleter {
                     name,
                     name,
                     CompletionResultType.ParameterValue,
-                    TuiControlCatalog.Describe(name).Description
+                    TuiControlCatalog.Get(name).Description
                 );
             }
         }

@@ -41,14 +41,19 @@ Describe 'Definition schema contracts' {
         { $Json | New-TuiDefinition -ErrorAction Stop } | Should -Throw -ErrorId 'FullscreenTuiDefinitionFailed*'
     }
 
-    It 'Round-trips Code language and Image path definitions' {
+    It 'Round-trips Code language, Markdown context and Image path definitions' {
         $code = New-TuiControl Code -Id code -Bind source -Property @{ Language = 'powershell' }
-        $image = New-TuiControl Image -Id logo -Bind logo -Property @{ Path = 'logo.png' }
-        $definition = New-TuiDefinition -Root (New-TuiControl VStack -Id root -Child $code, $image)
+        $image = New-TuiControl Image -Id logo -Bind logo -Property @{ Path = 'logo.png'; AllowUpscale = $true }
+        $markdown = New-TuiControl Markdown -Id guide -Bind guide -Property @{ BaseDirectory = 'assets' }
+        $definition = New-TuiDefinition -Root (New-TuiControl VStack -Id root -Child $code, $image, $markdown)
         $clone = ($definition | ConvertTo-Json -Depth 64) | New-TuiDefinition
         $clone.Root.Children[0].Language | Should -Be 'powershell'
         $clone.Root.Children[1].Path | Should -Be 'logo.png'
-        { New-TuiControl Markdown -Id old } | Should -Throw
+        $clone.Root.Children[1].AllowUpscale | Should -BeTrue
+        $clone.Root.Children[2].Type | Should -Be 'Markdown'
+        $clone.Root.Children[2].Bind | Should -Be 'guide'
+        $clone.Root.Children[2].BaseDirectory | Should -Be 'assets'
+        { New-TuiControl Markdown -Id bad -Text '# Inline' -Property @{ Path = 'guide.md' } -ErrorAction Stop } | Should -Throw
     }
 
     It 'Exposes graph styling in the control catalog' {

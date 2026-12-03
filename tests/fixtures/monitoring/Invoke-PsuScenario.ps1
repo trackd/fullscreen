@@ -48,8 +48,16 @@ $listener.Start()
 $server = "http://127.0.0.1:$($listener.LocalEndpoint.Port)"
 $responder = Start-ThreadJob -ArgumentList $listener -ScriptBlock {
     param($listener)
-    while ($true) {
-        $client = $listener.AcceptTcpClient()
+    while ($listener.Server.IsBound) {
+        try {
+            $client = $listener.AcceptTcpClient()
+        }
+        catch {
+            if (-not $listener.Server.IsBound) {
+                break
+            }
+            throw
+        }
         try {
             $stream = $client.GetStream()
             $reader = [IO.StreamReader]::new($stream)

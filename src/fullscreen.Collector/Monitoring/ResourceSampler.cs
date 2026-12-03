@@ -6,6 +6,95 @@ namespace fullscreen.Monitoring;
 
 internal sealed class ResourceSampler(string procRoot = "/proc", string sysRoot = "/sys") : IDisposable {
     private readonly Dictionary<int, ulong[]> _cpu = [];
+    private readonly ulong[] _ticks = new ulong[8];
+    private readonly double[] _load = new double[3];
+    private byte[] _proc = new byte[32768];
+    private readonly Dictionary<int, double> _frequencies = [];
+    private readonly List<CpuCore> _cores = [];
+    private readonly HashSet<int> _active = [];
+    private readonly List<int> _removed = [];
+    private byte[]? _pagingBuffer;
+    private byte[]? _macBoot;
+    private byte[]? _macPhysical;
+    private byte[]? _macSwap;
+    private readonly byte[] _small = new byte[256];
+    private readonly Dictionary<int, CorePaths> _paths = [];
+    private readonly HashSet<(uint Package, uint Core)> _topology = [];
+    private sealed class CorePaths(string root) {
+        internal string Frequency { get; } = Path.Combine(root, "cpufreq/scaling_cur_freq");
+        internal string Package { get; } = Path.Combine(root, "topology/physical_package_id");
+        internal string Core { get; } = Path.Combine(root, "topology/core_id");
+    }
+
+    private ByteWindow ReadSmall(string path) {
+        if (!File.Exists(path)) {
+            return default;
+        }
+        try {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 1);
+            int length = 0;
+            while (length < _small.Length) {
+                int count = stream.Read(_small, length, _small.Length - length);
+                if (count == 0) {
+                    return new ByteWindow(_small, 0, length).TrimWhitespace();
+                }
+                length += count;
+            }
+            return default;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
+            return default;
+        }
+    }
+
+    private ByteWindow ReadBytes(string path) {
+        try {
+            using var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            int length = 0;
+            while (true) {
+                int count = stream.Read(_proc, length, _proc.Length - length);
+                if (count == 0) {
+                    return new(_proc, 0, length);
+                }
+                length += count;
+                if (length == _proc.Length) {
+                    if (length == 4 * 1024 * 1024) {
+                        return default;
+                    }
+                    Array.Resize(ref _proc, _proc.Length * 2);
+                }
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
+            return default;
+        }
+    }
+
+    private static double? Decimal(ByteWindow bytes) {
+        double value = 0, divisor = 1;
+        bool fraction = false, digits = false;
+        // Procfs decimal counters are ASCII, unsigned, and never use exponents.
+        for (int i = 0; i < bytes.Length; i++) {
+            byte digit = bytes[i];
+            if (digit is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n') {
+                break;
+            }
+            if (digit == '.' && !fraction) {
+                fraction = true;
+                continue;
+            }
+            if (digit < '0' || digit > '9') {
+                return null;
+            }
+            digits = true;
+            value = value * 10 + digit - '0';
+            if (fraction) {
+                divisor *= 10;
+            }
+        }
+        double result = value / divisor;
+        return digits && Compat.IsFinite(result) ? result : null;
+    }
     private string? _name;
     private int? _physicalCores;
     private NativeCounterSet? _windows;
@@ -13,7 +102,11 @@ internal sealed class ResourceSampler(string procRoot = "/proc", string sysRoot 
     internal void Sample(CollectorFrame frame, bool cpu, bool memory) {
         frame.CpuDetails = null;
         frame.MemoryDetails = null;
-        if (!cpu) { _cpu.Clear(); }
+        if (!cpu) {
+            _cpu.Clear();
+            _paths.Clear();
+            _cores.Clear();
+        }
         try {
             if (Platform.IsLinux()) {
                 Linux(frame, cpu, memory);
@@ -29,85 +122,170 @@ internal sealed class ResourceSampler(string procRoot = "/proc", string sysRoot 
     }
     internal void Linux(CollectorFrame frame, bool cpu, bool memory) {
         if (cpu) {
-            string info = Read(Path.Combine(procRoot, "cpuinfo"));
-            _name ??= info.Split('\n').FirstOrDefault(line => line.StartsWith("model name", StringComparison.Ordinal) || line.StartsWith("Hardware", StringComparison.Ordinal))?.Split(':').Last().Trim() ?? "CPU";
-            var cores = new List<CpuCore>();
-            var frequencies = new Dictionary<int, double>();
+            _cores.Clear();
+            _frequencies.Clear();
+            _active.Clear();
             int? processorId = null;
-            foreach (string entry in info.Split('\n')) {
-                int colon = entry.IndexOf(':');
+            foreach (var entry in ReadBytes(Path.Combine(procRoot, "cpuinfo")).Split((byte)'\n')) {
+                int colon = entry.IndexOf((byte)':');
                 if (colon < 0) {
                     continue;
                 }
-                string key = entry.Substring(0, colon).Trim(), value = entry.Substring(colon + 1).Trim();
-                if (key == "processor") {
-                    processorId = int.TryParse(value, out int parsed) ? parsed : null;
+                var key = entry[..colon].TrimWhitespace();
+                var value = entry[(colon + 1)..].TrimWhitespace();
+                if (_name is null && (key.StartsWith("model name") || key.StartsWith("Hardware"))) {
+                    _name = value.Utf8().Trim();
                 }
-                else if (key == "cpu MHz" && processorId.HasValue && Number(value) is { } mhz) {
-                    frequencies[processorId.Value] = mhz;
+                if (key.Length == 9 && key.StartsWith("processor")) {
+                    processorId = ByteNumbers.TryParse(value, out uint id, out _) && id <= int.MaxValue ? (int)id : null;
+                }
+                else if (key.Length == 7 && key.StartsWith("cpu MHz") && processorId.HasValue && Decimal(value) is { } mhz) {
+                    _frequencies[processorId.Value] = mhz;
                 }
             }
-            var active = new HashSet<int>();
-            foreach (string line in Read(Path.Combine(procRoot, "stat")).Split('\n')) {
-                string[] fields = Fields(line);
-                if (fields.Length < 5 || !fields[0].StartsWith("cpu", StringComparison.Ordinal) || !int.TryParse(fields[0].Substring(3), out int id)) {
+            _name ??= "CPU";
+            foreach (var line in ReadBytes(Path.Combine(procRoot, "stat")).Split((byte)'\n')) {
+                var fields = line.SplitWhitespace();
+                if (!fields.MoveNext()) {
                     continue;
                 }
-                ulong[] ticks = fields.Skip(1).Take(8).Select(ParseUnsigned).ToArray();
-                double? mhz = Number(Read(Path.Combine(sysRoot, "devices/system/cpu/cpu" + id, "cpufreq/scaling_cur_freq"))) / 1000;
-                mhz ??= frequencies.TryGetValue(id, out double fallback) ? fallback : null;
-                cores.Add(CpuDelta(id, ticks, mhz));
-                active.Add(id);
+                var label = fields.Current;
+                if (label.Length <= 3 || !label.StartsWith("cpu") || !ByteNumbers.TryParse(label[3..], out uint identity, out int used)
+                    || used != label.Length - 3 || identity > int.MaxValue) {
+                    continue;
+                }
+                int count = 0;
+                Array.Clear(_ticks, 0, _ticks.Length);
+                while (fields.MoveNext()) {
+                    var field = fields.Current;
+                    if (count == _ticks.Length) {
+                        break;
+                    }
+                    _ticks[count++] = ByteNumbers.TryParse(field, out ulong value, out int consumed) && consumed == field.Length ? value : 0;
+                }
+                if (count < 4) {
+                    continue;
+                }
+                int id = (int)identity;
+                if (!_paths.TryGetValue(id, out var paths)) {
+                    paths = new(Path.Combine(sysRoot, "devices/system/cpu/cpu" + id));
+                    _paths.Add(id, paths);
+                }
+                double? mhz = Decimal(ReadSmall(paths.Frequency)) / 1000;
+                mhz ??= _frequencies.TryGetValue(id, out double fallback) ? fallback : null;
+                _cores.Add(CpuDelta(id, _ticks, mhz, count));
+                _active.Add(id);
             }
-            foreach (int id in _cpu.Keys.Where(id => !active.Contains(id)).ToArray()) {
+            _removed.Clear();
+            foreach (int id in _cpu.Keys) {
+                if (!_active.Contains(id)) {
+                    _removed.Add(id);
+                }
+            }
+            foreach (int id in _removed) {
                 _cpu.Remove(id);
+                _paths.Remove(id);
             }
-            double?[] load = Fields(Read(Path.Combine(procRoot, "loadavg"))).Take(3).Select(Number).ToArray();
-            double? uptime = Number(Fields(Read(Path.Combine(procRoot, "uptime"))).FirstOrDefault() ?? "");
-            var topology = new HashSet<string>();
+            int loadCount = 0;
+            Array.Clear(_load, 0, _load.Length);
+            foreach (var field in ReadBytes(Path.Combine(procRoot, "loadavg")).SplitWhitespace()) {
+                if (field.IsEmpty) {
+                    continue;
+                }
+                if (loadCount == 3) {
+                    break;
+                }
+                _load[loadCount++] = Decimal(field) ?? double.NaN;
+            }
+            var uptimeBytes = ReadBytes(Path.Combine(procRoot, "uptime"));
+            int uptimeEnd = uptimeBytes.IndexOf((byte)' ');
+            double? uptime = Decimal(uptimeEnd < 0 ? uptimeBytes : uptimeBytes[..uptimeEnd]);
+            var cores = _cores;
+            _topology.Clear();
             foreach (var core in cores) {
-                string root = Path.Combine(sysRoot, "devices/system/cpu/cpu" + core.Id, "topology");
-                string physical = Read(Path.Combine(root, "physical_package_id")), physicalCore = Read(Path.Combine(root, "core_id"));
-                if (physical.Length > 0 && physicalCore.Length > 0) {
-                    topology.Add(physical + ":" + physicalCore);
+                var paths = _paths[core.Id];
+                bool packageValid = ByteNumbers.TryParse(ReadSmall(paths.Package), out uint package, out _);
+                bool coreValid = ByteNumbers.TryParse(ReadSmall(paths.Core), out uint identity, out _);
+                if (packageValid && coreValid) {
+                    _topology.Add((package, identity));
                 }
             }
             frame.CpuDetails = new(_name, cores.ToArray(), Temperatures(Path.Combine(sysRoot, "class/hwmon"), Path.Combine(sysRoot, "class/thermal")), uptime,
-                load.ElementAtOrDefault(0), load.ElementAtOrDefault(1), load.ElementAtOrDefault(2), topology.Count > 0 ? topology.Count : null);
+                loadCount > 0 && !double.IsNaN(_load[0]) ? _load[0] : null,
+                loadCount > 1 && !double.IsNaN(_load[1]) ? _load[1] : null,
+                loadCount > 2 && !double.IsNaN(_load[2]) ? _load[2] : null, _topology.Count > 0 ? _topology.Count : null);
         }
         if (memory) {
-            string pressure = Read(Path.Combine(procRoot, "pressure/memory"));
-            frame.MemoryDetails = LinuxMemory(Read(Path.Combine(procRoot, "meminfo"))) with {
-                PressureSome10 = Pressure(pressure, "some"),
-                PressureFull10 = Pressure(pressure, "full")
-            };
+            var pressure = ReadBytes(Path.Combine(procRoot, "pressure/memory"));
+            double? some = Pressure(pressure, "some"), full = Pressure(pressure, "full");
+            frame.MemoryDetails = LinuxMemory(ReadBytes(Path.Combine(procRoot, "meminfo")), some, full);
         }
     }
-    internal static double? Pressure(string text, string category) {
-        string? line = text.Split('\n').FirstOrDefault(value => value.StartsWith(category + " ", StringComparison.Ordinal));
-        string? value = line is not null ? Fields(line).FirstOrDefault(field => field.StartsWith("avg10=", StringComparison.Ordinal)) : null;
-        return value is not null && Number(value.Substring(6)) is >= 0 and <= 100 ? Number(value.Substring(6)) : null;
+    internal static double? Pressure(string text, string category) => Pressure(Encoding.UTF8.GetBytes(text), category);
+    private static double? Pressure(ByteWindow text, string category) {
+        foreach (var line in text.Split((byte)'\n')) {
+            if (!line.StartsWith(category) || line.Length <= category.Length || line[category.Length] > ' ') {
+                continue;
+            }
+            foreach (var field in line[category.Length..].SplitWhitespace()) {
+                if (field.StartsWith("avg10=")) {
+                    double? value = Decimal(field[6..]);
+                    return value is >= 0 and <= 100 ? value : null;
+                }
+            }
+        }
+        return null;
     }
-    internal CpuCore CpuDelta(int id, ulong[] ticks, double? mhz = null) {
+    internal CpuCore CpuDelta(int id, ulong[] ticks, double? mhz = null, int count = -1) {
+        count = count < 0 ? ticks.Length : count;
         _cpu.TryGetValue(id, out ulong[]? previous);
-        _cpu[id] = ticks;
-        if (previous is null || previous.Length != ticks.Length || ticks.Where((value, index) => value < previous[index]).Any()) {
+        if (previous is null || previous.Length != count) {
+            previous = new ulong[count];
+            Array.Copy(ticks, previous, count);
+            _cpu[id] = previous;
             return new(id, null, Megahertz: mhz);
         }
-        double[] delta = ticks.Select((value, index) => (double)(value - previous[index])).ToArray();
-        double total = delta.Sum();
-        double? Percent(params int[] indices) => total > 0 ? indices.Where(index => index < delta.Length).Sum(index => delta[index]) / total * 100 : null;
-        return new(id, total > 0 ? 100 - Percent(3, 4) : null, Percent(0, 1), Percent(2, 5, 6), ticks.Length > 4 ? Percent(4) : null,
-            ticks.Length > 7 ? Percent(7) : null, mhz);
+        double total = 0, user = 0, system = 0, idle = 0, wait = 0, steal = 0;
+        bool reset = false;
+        for (int i = 0; i < count; i++) {
+            reset |= ticks[i] < previous[i];
+            double delta = ticks[i] >= previous[i] ? ticks[i] - previous[i] : 0;
+            previous[i] = ticks[i];
+            total += delta;
+            switch (i) {
+                case 0 or 1:
+                    user += delta;
+                    break;
+                case 2 or 5 or 6:
+                    system += delta;
+                    break;
+                case 3:
+                    idle += delta;
+                    break;
+                case 4:
+                    idle += delta;
+                    wait = delta;
+                    break;
+                case 7:
+                    steal = delta;
+                    break;
+            }
+        }
+        if (reset || total <= 0) {
+            return new(id, null, Megahertz: mhz);
+        }
+        double scale = 100 / total;
+        return new(id, 100 - idle * scale, user * scale, system * scale,
+            count > 4 ? wait * scale : null, count > 7 ? steal * scale : null, mhz);
     }
-    internal static MemoryDetails LinuxMemory(string text) {
-        byte[] bytes = Encoding.UTF8.GetBytes(text);
-        ulong? Get(string key) => SystemSampler.ReadKilobytes(bytes, key + ":");
-        ulong? swap = Get("SwapTotal"), freeSwap = Get("SwapFree");
-        ulong? cache = Get("Cached"), reclaim = Get("SReclaimable"), shared = Get("Shmem");
-        return new(Get("MemFree"), cache.HasValue ? cache + (reclaim ?? 0) - Math.Min(cache.Value + (reclaim ?? 0), shared ?? 0) : null,
-            swap, swap.HasValue && freeSwap <= swap ? swap - freeSwap : null, Get("Committed_AS"), Get("CommitLimit"),
-            Scope: "Linux; cache includes reclaimable slab and excludes shmem; commit is reserved virtual memory");
+    internal static MemoryDetails LinuxMemory(string text) => LinuxMemory(Encoding.UTF8.GetBytes(text));
+    private static MemoryDetails LinuxMemory(ByteWindow bytes, double? some = null, double? full = null) {
+        ulong? swap = SystemSampler.ReadKilobytes(bytes, "SwapTotal:"), freeSwap = SystemSampler.ReadKilobytes(bytes, "SwapFree:");
+        ulong? cache = SystemSampler.ReadKilobytes(bytes, "Cached:"), reclaim = SystemSampler.ReadKilobytes(bytes, "SReclaimable:"), shared = SystemSampler.ReadKilobytes(bytes, "Shmem:");
+        return new(SystemSampler.ReadKilobytes(bytes, "MemFree:"), cache.HasValue ? cache + (reclaim ?? 0) - Math.Min(cache.Value + (reclaim ?? 0), shared ?? 0) : null,
+            swap, swap.HasValue && freeSwap <= swap ? swap - freeSwap : null, SystemSampler.ReadKilobytes(bytes, "Committed_AS:"), SystemSampler.ReadKilobytes(bytes, "CommitLimit:"),
+            Scope: "Linux; cache includes reclaimable slab and excludes shmem; commit is reserved virtual memory",
+            PressureSome10: some, PressureFull10: full);
     }
     internal static TemperatureReading[] Temperatures(string root, string? thermalRoot = null) {
         var result = new List<TemperatureReading>();
@@ -200,9 +378,13 @@ internal sealed class ResourceSampler(string procRoot = "/proc", string sysRoot 
         }
         return cores > 0 ? cores : null;
     }
-    private static (ulong? Total, ulong? Used) WindowsPaging(ulong page) {
-        for (int size = 65536; size <= 4 * 1024 * 1024; size *= 2) {
-            var bytes = new byte[size];
+    private (ulong? Total, ulong? Used) WindowsPaging(ulong page) {
+        _pagingBuffer ??= new byte[65536];
+        for (int size = _pagingBuffer.Length; size <= 4 * 1024 * 1024; size *= 2) {
+            if (_pagingBuffer.Length < size) {
+                Array.Resize(ref _pagingBuffer, size);
+            }
+            var bytes = _pagingBuffer;
             int status = NtQuerySystemInformation(18, bytes, (uint)size, out uint returned);
             if (status == unchecked((int)0xc0000004)) {
                 continue;
@@ -239,9 +421,11 @@ internal sealed class ResourceSampler(string procRoot = "/proc", string sysRoot 
     }
     private unsafe void Mac(CollectorFrame frame, bool cpu, bool memory) {
         if (cpu) {
-            byte[] name = new byte[256];
-            nuint length = (nuint)name.Length;
-            if (_name is null) { _name = sysctlbyname("machdep.cpu.brand_string", name, ref length, 0, 0) == 0 ? Encoding.UTF8.GetString(name, 0, (int)length).TrimEnd('\0') : "Apple CPU"; }
+            if (_name is null) {
+                byte[] name = new byte[256];
+                nuint length = (nuint)name.Length;
+                _name = sysctlbyname("machdep.cpu.brand_string", name, ref length, 0, 0) == 0 ? Encoding.UTF8.GetString(name, 0, (int)length).TrimEnd('\0') : "Apple CPU";
+            }
             uint host = mach_host_self();
             var cores = new List<CpuCore>();
             nint data = 0;
@@ -250,7 +434,11 @@ internal sealed class ResourceSampler(string procRoot = "/proc", string sysRoot 
                 if (host_processor_info(host, 2, out uint count, out data, out size) == 0 && count <= 65536 && size >= count * 4) {
                     uint* ticks = (uint*)data;
                     for (int i = 0; i < count; i++) {
-                        cores.Add(CpuDelta(i, [ticks[i * 4], ticks[i * 4 + 3], ticks[i * 4 + 1], ticks[i * 4 + 2]]));
+                        _ticks[0] = ticks[i * 4];
+                        _ticks[1] = ticks[i * 4 + 3];
+                        _ticks[2] = ticks[i * 4 + 1];
+                        _ticks[3] = ticks[i * 4 + 2];
+                        cores.Add(CpuDelta(i, _ticks, count: 4));
                     }
                 }
             }
@@ -260,12 +448,12 @@ internal sealed class ResourceSampler(string procRoot = "/proc", string sysRoot 
                 }
                 _ = mach_port_deallocate(mach_task_self(), host);
             }
-            double[] load = new double[3];
+            double[] load = _load;
             int loads = getloadavg(load, 3);
-            byte[] boot = MacValue("kern.boottime", 16), physical = MacValue("hw.physicalcpu", 4);
-            double? uptime = boot.Length >= 8 ? Math.Max(0, DateTimeOffset.UtcNow.ToUnixTimeSeconds() - BitConverter.ToInt64(boot, 0)) : null;
+            int bootLength = MacValue("kern.boottime", ref _macBoot, 16), physicalLength = MacValue("hw.physicalcpu", ref _macPhysical, 4);
+            double? uptime = bootLength >= 8 ? Math.Max(0, DateTimeOffset.UtcNow.ToUnixTimeSeconds() - BitConverter.ToInt64(_macBoot!, 0)) : null;
             frame.CpuDetails = new(_name, cores.ToArray(), [], uptime, loads > 0 ? load[0] : null, loads > 1 ? load[1] : null,
-                loads > 2 ? load[2] : null, physical.Length == 4 ? BitConverter.ToInt32(physical, 0) : null);
+                loads > 2 ? load[2] : null, physicalLength == 4 ? BitConverter.ToInt32(_macPhysical!, 0) : null);
         }
         if (memory) {
             uint host = mach_host_self();
@@ -273,9 +461,9 @@ internal sealed class ResourceSampler(string procRoot = "/proc", string sysRoot 
                 uint* values = stackalloc uint[64];
                 uint count = 64;
                 if (host_statistics64(host, 4, values, ref count) == 0 && count >= 36 && host_page_size(host, out uint page) == 0) {
-                    byte[] swap = MacValue("vm.swapusage", 32);
+                    int swapLength = MacValue("vm.swapusage", ref _macSwap, 32);
                     frame.MemoryDetails = new(Free: (ulong)values[0] * page, Cached: (ulong)values[34] * page,
-                        SwapTotal: swap.Length >= 24 ? BitConverter.ToUInt64(swap, 0) : null, SwapUsed: swap.Length >= 24 ? BitConverter.ToUInt64(swap, 16) : null,
+                        SwapTotal: swapLength >= 24 ? BitConverter.ToUInt64(_macSwap!, 0) : null, SwapUsed: swapLength >= 24 ? BitConverter.ToUInt64(_macSwap!, 16) : null,
                         Compressed: (ulong)values[32] * page, Wired: (ulong)values[3] * page,
                         Scope: "macOS; cache is file-backed pages; compressed is physical compressor storage; available RAM is estimated from free + inactive pages");
                 }
@@ -285,10 +473,13 @@ internal sealed class ResourceSampler(string procRoot = "/proc", string sysRoot 
             }
         }
     }
-    private static byte[] MacValue(string name, int size) {
-        byte[] data = new byte[size];
+    private static int MacValue(string name, ref byte[]? data, int size) {
+        data ??= new byte[size];
         nuint length = (nuint)size;
-        return sysctlbyname(name, data, ref length, 0, 0) == 0 ? data.Take((int)length).ToArray() : [];
+        if (sysctlbyname(name, data, ref length, 0, 0) != 0 || length > (nuint)size) {
+            return 0;
+        }
+        return (int)length;
     }
     internal static string Read(string path) {
         try {

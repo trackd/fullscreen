@@ -3,6 +3,7 @@ using System.Diagnostics;
 namespace fullscreen.Monitoring;
 /// <summary>Runtime-only collector; safe to load into a remote PowerShell process without the UI or module.</summary>
 public sealed class PerformanceCollector : IDisposable {
+    private readonly FrameEncoder _encoder = new();
     private readonly SudoCollector? _sudo;
     /// <summary>Creates an unprivileged collector.</summary>
     public PerformanceCollector() { }
@@ -171,7 +172,7 @@ public sealed class PerformanceCollector : IDisposable {
     /// <summary>Captures metrics and serializes the active frame for transport.</summary>
     /// <returns>The Base64-encoded frame.</returns>
     public string CaptureBase64() =>
-        Convert.ToBase64String(FrameCodec.Encode(Capture()));
+        _encoder.EncodeBase64(Capture());
     /// <summary>Requests refresh of cached service metadata on the next applicable capture.</summary>
     public void InvalidateServices() =>
         _services?.Invalidate();
@@ -182,9 +183,10 @@ public sealed class PerformanceCollector : IDisposable {
     /// <param name="metrics">The metric groups requested for this capture.</param>
     /// <returns>The Base64-encoded frame.</returns>
     public string CaptureBase64(int metrics) =>
-        Convert.ToBase64String(FrameCodec.Encode(Capture((CollectorMetrics)metrics)));
+        _encoder.EncodeBase64(Capture((CollectorMetrics)metrics));
     /// <inheritdoc/>
     public void Dispose() {
+        _encoder.Dispose();
         _resources.Dispose();
         _disks?.Dispose();
         try {

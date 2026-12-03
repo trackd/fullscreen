@@ -16,6 +16,8 @@
   <ItemGroup>
     <ProjectReference Include="../../src/fullscreen/fullscreen.csproj" />
     <PackageReference Include="MSTest" Version="4.0.2" />
+    <!-- Standalone tests do not run inside PowerShell's application directory. -->
+    <PackageReference Include="Markdig.Signed" Version="0.44.0" PrivateAssets="all" />
     <PackageReference Include="Spectre.Console" Version="0.54.0" PrivateAssets="all" />
     <PackageReference Include="System.Management.Automation" Version="7.6.8" PrivateAssets="all" />
   </ItemGroup>

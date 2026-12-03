@@ -14,18 +14,39 @@ internal sealed class SixelChartPresenter(
 ) : IBufferedTerminalGraphicsPresenter, ITerminalGraphicsPresenterDiagnostics {
     private readonly long _started = Stopwatch.GetTimestamp();
     internal bool HasPresented => _diagnostics.PresentationCount > 0;
+    internal bool ImagesOnly { get; init; }
+    internal bool AllowUndetectedImages { get; init; }
     internal TerminalPixelMetrics PixelMetrics => metrics;
     internal bool UsesFallbackMetrics { get; init; }
     private TerminalGraphicsPresenterDiagnostics _diagnostics = new() {
         Name = "Sixel charts",
         Protocol = TerminalGraphicsProtocol.Sixel
     };
-    public TerminalGraphicsPresenterDiagnostics GetDiagnosticsSnapshot() =>
-        _diagnostics with {
-            Name = "Sixel charts" + (_previous.Count == 0 ? "" : " · " + string.Join(", ", _previous.Values.Select(placement => placement.Key.Kind).Distinct())),
+    public TerminalGraphicsPresenterDiagnostics GetDiagnosticsSnapshot() {
+        var protocol = TerminalGraphicsProtocol.None;
+        bool mixed = false;
+        bool charts = false;
+        foreach (var placement in _previous.Values) {
+            charts |= placement.ChartPayload is not null;
+            var current = placement.ChartPayload is not null ? TerminalGraphicsProtocol.Sixel : placement.ImageProtocol;
+            if (protocol != TerminalGraphicsProtocol.None && protocol != current) {
+                mixed = true;
+            }
+            protocol = current;
+        }
+        return _diagnostics with {
+            Protocol = mixed ? TerminalGraphicsProtocol.None : protocol,
+            Name = charts ? "Sixel charts · " + string.Join(", ", _previous.Values.Where(placement => placement.ChartPayload is not null).Select(placement => placement.Key.Kind).Distinct())
+                : mixed ? "Mixed image protocols" : protocol switch {
+                    TerminalGraphicsProtocol.Kitty => "Kitty images",
+                    TerminalGraphicsProtocol.ITerm2 => "Inline images (iTerm2)",
+                    TerminalGraphicsProtocol.Sixel => "Sixel images",
+                    _ => "Graphics (idle)"
+                },
             AverageEncodeDuration = _diagnostics.EncodedFrameCount == 0 ? TimeSpan.Zero : TimeSpan.FromTicks(_diagnostics.TotalEncodeDuration.Ticks / _diagnostics.EncodedFrameCount),
             EffectiveFramesPerSecond = _diagnostics.EncodedFrameCount / Math.Max(Stopwatch.GetElapsedTime(_started).TotalSeconds, double.Epsilon)
         };
+    }
     private sealed record Placement(
         Rectangle Bounds,
         Rectangle Clip,
@@ -36,7 +57,9 @@ internal sealed class SixelChartPresenter(
         SixelPayload? ChartPayload,
         Rectangle[] Windows,
         Color? Background,
-        Visual? Window
+        Visual? Window,
+        TerminalGraphicsProtocol ImageProtocol = TerminalGraphicsProtocol.None,
+        uint ImageId = 0
     ) {
         internal ReadOnlySpan<char> Payload => ChartPayload is { } chart ? chart.Span : ImagePayload.AsSpan();
     }
@@ -46,10 +69,11 @@ internal sealed class SixelChartPresenter(
     private byte[] _cropped = [];
     private readonly List<Rectangle> _windows = [];
     private readonly List<(Visual? Owner, Rectangle Bounds)> _overlays = [];
+    private bool _screenClearPending;
     public TerminalGraphicsCapabilities Capabilities => capabilities;
 
     public bool CanPresent(TerminalGraphicsCapabilities detected) =>
-        SupportsSixel(capabilities) && metrics.CellPixelWidth > 0 && metrics.CellPixelHeight > 0;
+        (AllowUndetectedImages || SupportsSixel(capabilities) || Files.ImagePreview.SupportsDirect(capabilities)) && metrics.CellPixelWidth > 0 && metrics.CellPixelHeight > 0;
     internal static bool SupportsSixel(TerminalGraphicsCapabilities detected) =>
         detected.SupportState is not (TerminalGraphicsSupportState.Disabled or TerminalGraphicsSupportState.Unsupported)
         && !detected.IsMultiplexer
@@ -119,9 +143,13 @@ internal sealed class SixelChartPresenter(
     private bool SameWindows(Placement placement) =>
         placement.Windows.AsSpan().SequenceEqual(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_windows));
     public bool HasPendingOutput(GraphicsCommandBuffer current, TerminalGraphicsPresentContext context) {
+        // This runs before the text renderer. By PresentAsync its diff state has
+        // already been reset, so retain the clear decision for the entire frame.
+        _screenClearPending = context.TextFrameKind == TerminalGraphicsTextFrameKind.Full
+            && TerminalScreenClear.Pending(context.App, context.ViewportBounds.Width, context.ViewportBounds.Height);
         // XenoAtom computes the F12 rectangle after this query. Enter presentation
         // so the final rectangle can mask graphics; unchanged payloads stay cached.
-        if (TerminalOverlayBounds.DebugVisible(context.App)) {
+        if (TerminalOverlayBounds.NativeDebugVisible(context.App)) {
             return true;
         }
 
@@ -129,7 +157,7 @@ internal sealed class SixelChartPresenter(
         RefreshWindows(context);
         int count = 0;
         foreach (var command in current) {
-            var chart = command.Content.Source as Chart;
+            var chart = ImagesOnly ? null : command.Content.Source as Chart;
             string? image = (command.Content.Source as Files.ImagePreview)?.Payload;
             if (chart is null && image is null) {
                 continue;
@@ -151,13 +179,12 @@ internal sealed class SixelChartPresenter(
                 || previous.Bounds != command.CellBounds
                 || previous.Clip != clip
                 || previous.Key != key
-                || !SameWindows(previous)
+                || image is null && !SameWindows(previous)
                 || !ReferenceEquals(previous.Window, containingWindow)
                 || image is not null && !ReferenceEquals(previous.ImagePayload, image)
                 || previous.CellWidth != pixelMetrics.CellPixelWidth
                 || previous.CellHeight != pixelMetrics.CellPixelHeight
-                || context.TextFrameKind != TerminalGraphicsTextFrameKind.None
-                && clip.Intersects(context.TextRepaintBounds)) {
+                || NeedsRepaint(previous, context)) {
                 return true;
             }
         }
@@ -192,6 +219,7 @@ internal sealed class SixelChartPresenter(
             return PresentCore(current, context, writer, cancellationToken);
         }
         finally {
+            _screenClearPending = false;
             _diagnostics = _diagnostics with {
                 LastPresentationDuration = Stopwatch.GetElapsedTime(started)
             };
@@ -216,8 +244,8 @@ internal sealed class SixelChartPresenter(
         // Resolve the visible rectangle before rasterizing. Crop pixels afterward so
         // scrolling/clipping does not stretch the time axis into the clipped region.
         foreach (var command in current) {
-            var chart = command.Content.Source as Chart;
-            // Images arrive as finished Sixel payloads from the Sixel module; they cannot be cropped.
+            var chart = ImagesOnly ? null : command.Content.Source as Chart;
+            // Encoded image payloads are retained at their fitted size; they cannot be cropped.
             string? image = (command.Content.Source as Files.ImagePreview)?.Payload;
             if (chart is null && image is null) {
                 continue;
@@ -245,7 +273,7 @@ internal sealed class SixelChartPresenter(
             if (_previous.TryGetValue(command.VisualRenderId, out var previous) && previous.Bounds == bounds
                 && previous.Clip == clip
                 && previous.Key == key
-                && SameWindows(previous)
+                && (image is not null || SameWindows(previous))
                 && ReferenceEquals(previous.Window, containingWindow)
                 && (image is null || ReferenceEquals(previous.ImagePayload, image))
                 && previous.CellWidth == cellWidth
@@ -263,7 +291,8 @@ internal sealed class SixelChartPresenter(
                     LastCacheMissCount = _diagnostics.LastCacheMissCount + 1
                 };
                 if (image is not null) {
-                    next[command.VisualRenderId] = new(bounds, clip, key, cellWidth, cellHeight, image, null, [.. _windows], null, containingWindow);
+                    var source = (Files.ImagePreview)command.Content.Source!;
+                    next[command.VisualRenderId] = new(bounds, clip, key, cellWidth, cellHeight, image, null, [], null, containingWindow, source.ActualProtocol, source.ImageId);
                     continue;
                 }
 
@@ -328,17 +357,21 @@ internal sealed class SixelChartPresenter(
                     continue;
                 }
 
-                SetBackground(writer, previous.Background);
-                SelectWindows(previous.Window);
-                Erase(writer, previous.Clip, _windows, context.ViewportBounds);
-                cleared = true;
+                DeleteImage(writer, previous);
+                // Kitty deletes its retained image separately. Erasing cells here would wipe text
+                // already repainted at the old location, for example a checklist scrolled into view.
+                if (previous.ImageProtocol != TerminalGraphicsProtocol.Kitty) {
+                    SetBackground(writer, previous.Background);
+                    SelectWindows(previous.Window);
+                    Erase(writer, previous.Clip, _windows, context.ViewportBounds);
+                    cleared = true;
+                }
             }
 
             foreach (var (id, placement) in next) {
                 cancellationToken.ThrowIfCancellationRequested();
                 bool changed = !_previous.TryGetValue(id, out var old) || old != placement;
-                bool repainted = context.TextFrameKind != TerminalGraphicsTextFrameKind.None
-                    && placement.Clip.Intersects(context.TextRepaintBounds);
+                bool repainted = NeedsRepaint(placement, context);
                 if (!changed && !repainted && !cleared) {
                     continue;
                 }
@@ -346,9 +379,12 @@ internal sealed class SixelChartPresenter(
                 // Transparent Sixel is not a retained image replacement on every
                 // terminal. Erase cells, rather than encoding background pixels.
                 if (changed && old is not null && old.Clip == placement.Clip) {
-                    SetBackground(writer, placement.Background);
-                    SelectWindows(placement.Window);
-                    Erase(writer, placement.Clip, _windows, context.ViewportBounds);
+                    DeleteImage(writer, old);
+                    if (old.ImageProtocol != TerminalGraphicsProtocol.Kitty) {
+                        SetBackground(writer, placement.Background);
+                        SelectWindows(placement.Window);
+                        Erase(writer, placement.Clip, _windows, context.ViewportBounds);
+                    }
                 }
 
                 writer.CursorPosition(
@@ -371,6 +407,15 @@ internal sealed class SixelChartPresenter(
         return ValueTask.CompletedTask;
     }
 
+    // Kitty retains placements independently of text cells. Only a full screen clear
+    // invalidates them; dirty text and unrelated overlay geometry need no upload.
+    private bool NeedsRepaint(Placement placement, TerminalGraphicsPresentContext context) =>
+        context.TextFrameKind != TerminalGraphicsTextFrameKind.None
+        && (placement.ImageProtocol != TerminalGraphicsProtocol.Kitty
+            || context.TextFrameKind == TerminalGraphicsTextFrameKind.Full
+            && _screenClearPending)
+        && placement.Clip.Intersects(context.TextRepaintBounds);
+
     private static void SetBackground(AnsiWriter writer, Color? color) {
         if (color is { } value) {
             var rgb = value.ToRgb();
@@ -382,7 +427,16 @@ internal sealed class SixelChartPresenter(
         }
     }
 
+    private static void DeleteImage(AnsiWriter writer, Placement placement) {
+        if (placement.ImageProtocol == TerminalGraphicsProtocol.Kitty) {
+            Span<char> command = stackalloc char[64];
+            command.TryWrite(System.Globalization.CultureInfo.InvariantCulture, $"\x1b_Ga=d,d=I,i={placement.ImageId},q=2;\x1b\\", out int written);
+            writer.Write(command[..written]);
+        }
+    }
+
     public void Reset() {
+        _screenClearPending = false;
         _previous.Clear();
         _next.Clear();
         _windows.Clear();

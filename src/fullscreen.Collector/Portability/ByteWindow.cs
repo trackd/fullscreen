@@ -117,6 +117,38 @@ internal readonly unsafe ref struct ByteWindow {
         return trimmed.Slice(0, end);
     }
 
+    public ByteWindow TrimWhitespace() {
+        int start = 0, end = Length;
+        while (start < end && this[start] <= ' ') {
+            start++;
+        }
+        while (end > start && this[end - 1] <= ' ') {
+            end--;
+        }
+        return Slice(start, end - start);
+    }
+
+    public WhitespaceEnumerator SplitWhitespace() => new(this);
+
+    public ref struct WhitespaceEnumerator(ByteWindow data) {
+        private ByteWindow _remaining = data;
+        public ByteWindow Current { get; private set; }
+        public readonly WhitespaceEnumerator GetEnumerator() => this;
+        public bool MoveNext() {
+            _remaining = _remaining.TrimWhitespace();
+            if (_remaining.IsEmpty) {
+                return false;
+            }
+            int length = 0;
+            while (length < _remaining.Length && _remaining[length] > ' ') {
+                length++;
+            }
+            Current = _remaining[..length];
+            _remaining = _remaining[length..];
+            return true;
+        }
+    }
+
     public SplitEnumerator Split(byte separator) =>
         new(this, separator);
     public string Utf8() =>

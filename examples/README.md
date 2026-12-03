@@ -19,6 +19,7 @@ $layout | Export-TuiDefinition -Path ./settings.tui.psd1
 | [ServiceCards.ps1](ServiceCards.ps1) | Independently expandable service cards |
 | [CommandTree.ps1](CommandTree.ps1) | Scoped commands, lazy trees and linked chart ranges |
 | [ControlGallery.ps1](ControlGallery.ps1) | Every fullscreen control, handler maps, shared state and selected objects |
+| [MediaTabs.ps1](MediaTabs.ps1) | Three web PNGs with different sizes and placement, plus inline Markdown with a web image; Kitty/iTerm2 render without optional modules |
 | [NativeControls.ps1](NativeControls.ps1) | Native widgets with populated data; filter by name |
 | [UserSessions.ps1](UserSessions.ps1) | Login sessions with expandable account processes |
 | [ContactForm.ps1](ContactForm.ps1) | Bound inputs, validation and object results |

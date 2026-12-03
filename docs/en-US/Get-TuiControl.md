@@ -40,6 +40,10 @@ property's type, default and allowed values, and NativeProperties lists the
 settings a native widget accepts in Options. An unknown literal name writes an
 ObjectNotFound error; an unmatched wildcard returns nothing.
 
+Discovery caches the control catalog. Detailed property collections are created
+only when accessed, then retained by that result; editing them does not change
+later discovery results.
+
 Native widgets keep their XenoAtom names. FTable and FLogView are fullscreen's
 object table and log view; Table and LogControl are the native widgets. Grid
 accepts Options.Rows and Options.Columns arrays such as @('Auto', '*', '2*').

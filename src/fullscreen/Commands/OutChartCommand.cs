@@ -286,12 +286,7 @@ public sealed class OutChartCommand : FullscreenCommand {
             app.Surface.PassThru = PassThru.IsPresent;
             app.WorkingDirectory = SessionState.Path.CurrentFileSystemLocation.ProviderPath;
             if (Configuration is not null) {
-                string path = SessionState.Path.GetUnresolvedProviderPathFromPSPath(Configuration, out var provider, out _);
-                if (!provider.Name.Equals("FileSystem", StringComparison.OrdinalIgnoreCase)) {
-                    throw new ArgumentException("Configuration requires a filesystem path.");
-                }
-
-                app.ImportConfiguration(File.ReadAllText(path));
+                ImportConfiguration(app);
                 if (MyInvocation.BoundParameters.ContainsKey(nameof(StartProperty))
                     || MyInvocation.BoundParameters.ContainsKey(nameof(EndProperty))
                     || MyInvocation.BoundParameters.ContainsKey(nameof(TaskNameProperty))
@@ -334,15 +329,7 @@ public sealed class OutChartCommand : FullscreenCommand {
                 app.SetSeriesRoles(SeriesRole);
             }
 
-            if (MyInvocation.BoundParameters.ContainsKey(nameof(ShowLegend))) {
-                app.Surface.Plot.ShowLegend = ShowLegend.IsPresent;
-            }
-            if (MyInvocation.BoundParameters.ContainsKey(nameof(ShowTooltips))) {
-                app.Surface.Plot.ShowTooltips = ShowTooltips.IsPresent;
-            }
-            if (MyInvocation.BoundParameters.ContainsKey(nameof(EnableZoom))) {
-                app.Surface.Plot.EnableZoom = EnableZoom.IsPresent;
-            }
+            ApplyPresentation(app);
             if (MyInvocation.BoundParameters.ContainsKey(nameof(Minimum))) {
                 app.Surface.Plot.Minimum = Minimum;
             }
@@ -369,12 +356,7 @@ public sealed class OutChartCommand : FullscreenCommand {
                 app.RefreshInterval = RefreshInterval;
             }
 
-            FullscreenHost.Run(app, PipelineStopToken, ResolveTheme(), Minimal.IsPresent, ChartRenderer);
-            if (PassThru.IsPresent) {
-                foreach (var item in app.Chosen) {
-                    WriteObject(item, false);
-                }
-            }
+            RunChart(app);
 
         }
         catch (PipelineStoppedException) {
@@ -413,15 +395,24 @@ public sealed class OutChartCommand : FullscreenCommand {
         app.Surface.PassThru = PassThru.IsPresent;
         app.WorkingDirectory = SessionState.Path.CurrentFileSystemLocation.ProviderPath;
         if (Configuration is not null) {
-            string path = SessionState.Path.GetUnresolvedProviderPathFromPSPath(Configuration, out var provider, out _);
-            if (!provider.Name.Equals("FileSystem", StringComparison.OrdinalIgnoreCase)) {
-                throw new ArgumentException("Configuration requires a filesystem path.");
-            }
-            app.ImportConfiguration(File.ReadAllText(path));
+            ImportConfiguration(app);
             if (MyInvocation.BoundParameters.ContainsKey(nameof(GraphType))) {
                 app.Configure(null, [], kind);
             }
         }
+        ApplyPresentation(app);
+        _ = app.Surface.Plot.GetRenderData(100);
+        RunChart(app);
+    }
+    private void ImportConfiguration(ObjectChartApp app) {
+        string path = SessionState.Path.GetUnresolvedProviderPathFromPSPath(Configuration!, out var provider, out _);
+        if (!provider.Name.Equals("FileSystem", StringComparison.OrdinalIgnoreCase)) {
+            throw new ArgumentException("Configuration requires a filesystem path.");
+        }
+        app.ImportConfiguration(File.ReadAllText(path));
+    }
+
+    private void ApplyPresentation(ObjectChartApp app) {
         if (MyInvocation.BoundParameters.ContainsKey(nameof(ShowLegend))) {
             app.Surface.Plot.ShowLegend = ShowLegend.IsPresent;
         }
@@ -431,7 +422,9 @@ public sealed class OutChartCommand : FullscreenCommand {
         if (MyInvocation.BoundParameters.ContainsKey(nameof(EnableZoom))) {
             app.Surface.Plot.EnableZoom = EnableZoom.IsPresent;
         }
-        _ = app.Surface.Plot.GetRenderData(100);
+    }
+
+    private void RunChart(ObjectChartApp app) {
         FullscreenHost.Run(app, PipelineStopToken, ResolveTheme(), Minimal.IsPresent, ChartRenderer);
         if (PassThru.IsPresent) {
             foreach (var item in app.Chosen) {

@@ -8,7 +8,7 @@ their page is displayed. Keep definitions data-only and behavior in the handler 
 .PARAMETER Path
 Starting directory for the file browser. Defaults to the current location.
 .PARAMETER ImagePath
-Optional image path. Pixel images require the optional Sixel module and a capable terminal.
+Optional image path. Kitty/iTerm2 render supported files directly; Sixel terminals use the optional Sixel module.
 .PARAMETER Renderable
 Optional Spectre IRenderable from an already loaded module, such as TextMate.
 .PARAMETER Theme
@@ -240,6 +240,12 @@ $layout = New-TuiDefinition -Title 'Control gallery' -State @{
                     Id = 'mediaHelp'
                     Type = 'Text'
                     Text = 'Optional: supply ImagePath or Renderable. Without them, these views are empty.'
+                }
+                @{
+                    Id = 'markdown'
+                    Type = 'Markdown'
+                    Text = "# Built-in Markdown`n`n**Bold**, *italic*, lists and tables use PowerShell's parser."
+                    Height = 4
                 }
                 @{
                     Id = 'image'

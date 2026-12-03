@@ -8,8 +8,36 @@ public static partial class FrameCodec {
     /// <param name="frame">The reusable collector frame to encode or populate.</param>
     /// <returns>The encoded frame bytes.</returns>
     public static byte[] Encode(CollectorFrame frame) {
-        using var stream = new MemoryStream();
+        using var size = new SizeWriter();
+        WriteFrame(size, frame);
+        var bytes = new byte[size.Length];
+        using var stream = new MemoryStream(bytes, writable: true);
         using var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true);
+        WriteFrame(writer, frame);
+        return bytes;
+    }
+
+    // The standalone API returns owned bytes. Count UTF-8 bytes without encoding them or growing/copying a stream.
+    // Live transport instead uses an owned FrameEncoder and serializes once into its reusable buffer.
+    private sealed class SizeWriter() : BinaryWriter(Stream.Null, Encoding.UTF8, leaveOpen: true) {
+        internal int Length { get; private set; }
+        public override void Write(bool value) => Length = checked(Length + 1);
+        public override void Write(byte value) => Length = checked(Length + 1);
+        public override void Write(int value) => Length = checked(Length + 4);
+        public override void Write(long value) => Length = checked(Length + 8);
+        public override void Write(ulong value) => Length = checked(Length + 8);
+        public override void Write(double value) => Length = checked(Length + 8);
+        public override void Write(string value) {
+            int bytes = Encoding.UTF8.GetByteCount(value);
+            int prefix = 1;
+            for (int remaining = bytes; remaining >= 128; remaining >>= 7) {
+                prefix++;
+            }
+            Length = checked(Length + prefix + bytes);
+        }
+    }
+
+    internal static void WriteFrame(BinaryWriter writer, CollectorFrame frame) {
         writer.Write(Magic);
         writer.Write(frame.MachineName);
         writer.Write(frame.Platform);
@@ -130,7 +158,6 @@ public static partial class FrameCodec {
         }
 
         WriteResources(writer, frame);
-        return stream.ToArray();
     }
 
     /// <summary>Decodes transported frame data into reusable destination buffers.</summary>

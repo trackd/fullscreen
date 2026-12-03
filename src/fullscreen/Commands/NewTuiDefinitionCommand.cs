@@ -35,7 +35,7 @@ public sealed class NewTuiDefinitionCommand : TuiDefinitionCommand {
     /// <inheritdoc/>
     protected override void ProcessRecord() {
         try {
-            var document = Definition is not null ? TuiDocument.FromObject(Definition) : TuiDocument.FromObject(new Hashtable {
+            TuiDocument document = Definition is not null ? TuiDocument.FromObject(Definition) : TuiDocument.FromObject(new Hashtable {
                 ["Version"] = 1,
                 ["Title"] = Title,
                 ["State"] = State ?? [],

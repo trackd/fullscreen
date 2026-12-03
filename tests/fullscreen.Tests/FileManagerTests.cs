@@ -61,7 +61,9 @@ public sealed class FileManagerTests {
             Send(new TerminalKeyEvent { Key = TerminalKey.Down }, () => surface.Model.Selected?.Name == "a.txt");
             Send(new TerminalTextEvent { Text = " " }, () => surface.Model.Marked.Count == 1);
             Assert.IsTrue(SpinWait.SpinUntil(() => { Tick(); return surface.Preview?.Kind == PreviewKind.Markdown; }, 5000));
-            Assert.Contains("TextMate", backend.GetOutText(), "A non-PowerShell host must explain the optional preview dependency.");
+            var markdown = Assert.ContainsSingle(surface.EnumerateVisualsDepthFirst().OfType<fullscreen.Media.MarkdownView>());
+            Assert.AreEqual("# Markdown", markdown.Text, "Markdown previews must use the built-in renderer without a PowerShell runspace.");
+            Assert.Contains("Markdown", backend.GetOutText());
             string currentPath = surface.Model.CurrentPath, selectedPath = surface.Model.Selected!.Value.FullPath;
             int previewWidth = surface.EnumerateVisualsDepthFirst().OfType<XenoAtom.Terminal.UI.Controls.ScrollViewer>().First().Bounds.Width;
             Send(new TerminalKeyEvent { Key = TerminalKey.Right }, () => !surface.HasFocus);

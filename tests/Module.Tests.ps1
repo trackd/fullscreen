@@ -50,6 +50,17 @@ Describe 'Module exports and packaging' {
         @(Get-Command -Module fullscreen -CommandType Cmdlet | Where-Object { $_.Parameters.ContainsKey('Theme') }).Count | Should -Be 11
     }
 
+    It 'Renders native Markdown with the host parser and ships no duplicate Markdig assembly' {
+        $assembly = (Get-Command fullscreen\Invoke-Tui).ImplementingType.Assembly
+        $view = [Activator]::CreateInstance($assembly.GetType('fullscreen.Media.MarkdownView'), [object[]]@('# Host parser fixture', '', ''))
+        $renderer = $view.GetType().BaseType.Assembly.GetType('XenoAtom.Terminal.UI.Rendering.VisualSnapshotRenderer').GetMethod('Render')
+        $snapshot = $renderer.Invoke($null, [object[]]@($view, 60, 10, $null))
+        ($snapshot.ToMarkupLines() -join "`n") | Should -Match 'Host parser fixture'
+        $parser = [AppDomain]::CurrentDomain.GetAssemblies() | Where-Object { $_.GetName().Name -eq 'Markdig.Signed' } | Select-Object -First 1
+        $parser.Location | Should -Be (Join-Path $PSHOME 'Markdig.Signed.dll')
+        Get-ChildItem (Join-Path $PSScriptRoot '../output/lib') -Filter '*Markdig*' -File | Should -BeNullOrEmpty
+    }
+
     It 'Keeps removed dependencies, compatibility copies and debug symbols out of the package' {
         $assembly = (Get-Command fullscreen\Show-SystemMonitor).ImplementingType.Assembly
         $context = [Runtime.Loader.AssemblyLoadContext]::GetLoadContext($assembly)

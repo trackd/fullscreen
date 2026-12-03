@@ -15,10 +15,10 @@
     <InternalsVisibleTo Include="fullscreen.Tests" />
     <ProjectReference Include="../fullscreen.Collector/fullscreen.Collector.csproj" />
     <PackageReference Include="XenoAtom.Terminal.UI" Version="3.10.0" />
-    <PackageReference Include="System.Management.Automation" Version="7.6.9" PrivateAssets="all"
+    <PackageReference Include="System.Management.Automation" Version="7.6.10" PrivateAssets="all"
       ExcludeAssets="runtime" />
-    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.14"
-      PrivateAssets="all" ExcludeAssets="runtime" />
     <ProjectReference Include="../fullscreen.ALC/fullscreen.ALC.csproj" />
+    <!-- Compile against PowerShell's parser; use the host's assembly at runtime. -->
+    <PackageReference Include="Markdig.Signed" Version="0.44.0" PrivateAssets="all" ExcludeAssets="runtime" />
   </ItemGroup>
 </Project>

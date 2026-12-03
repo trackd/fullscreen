@@ -31,6 +31,12 @@ public sealed record UserViewRow(
 /// <summary>Account groups own process rows; login sessions describe the account, not inferred process logins.</summary>
 public sealed class UserView {
     private readonly ProcessView _groupSort = new();
+    private Dictionary<string, List<UserSessionRow>> _sessions = new(StringComparer.Ordinal);
+    private Dictionary<string, List<ProcessRow>> _owned = new(StringComparer.Ordinal);
+    private readonly List<string> _accounts = [];
+    private readonly List<string> _retired = [];
+    private readonly HashSet<string> _accountKeys = new(StringComparer.Ordinal);
+    internal int ExpansionVersion { get; private set; }
     private readonly HashSet<string> _expanded = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ProcessView> _processViews = new(StringComparer.Ordinal);
     /// <summary>Gets or sets the field used to sort account totals and their processes.</summary>
@@ -65,6 +71,7 @@ public sealed class UserView {
         if (row is null || !IncludeProcesses) {
             return;
         }
+        ExpansionVersion++;
 
         string key = "user:" + row.UserName;
         if (Tree && row.Process is { } process && _processViews.TryGetValue(row.UserName, out var view)) {
@@ -117,41 +124,95 @@ public sealed class UserView {
         Offset = Math.Clamp(Offset, Math.Max(0, index - page + 1), index);
     }
 
-    private static ProcessRow Aggregate(UserViewRow row, ProcessRow[] owned) =>
-        new(row.ProcessCount, row.UserName, row.CpuPercent, row.WorkingSet, owned.Sum(process => process.Threads),
-            GpuPercent: owned.Any(process => process.GpuPercent.HasValue) ? owned.Sum(process => process.GpuPercent ?? 0) : null,
-            GpuMemory: owned.Any(process => process.GpuMemory.HasValue) ? owned.Aggregate(0UL, (sum, process) => sum + (process.GpuMemory ?? 0)) : null,
-            ParentId: owned.Min(process => process.ParentId),
-            UserName: row.UserName,
-            CpuTimeTicks: owned.Sum(process => process.CpuTimeTicks),
-            Status: row.Status,
-            DiskBytesPerSecond: owned.Any(process => process.DiskBytesPerSecond.HasValue) ? owned.Sum(process => process.DiskBytesPerSecond ?? 0) : null,
-            NetworkBytesPerSecond: owned.Any(process => process.NetworkBytesPerSecond.HasValue) ? owned.Sum(process => process.NetworkBytesPerSecond ?? 0) : null);
-
+    private static ProcessRow Aggregate(UserViewRow row, ReadOnlySpan<ProcessRow> owned) {
+        int threads = 0;
+        int? parent = null;
+        long cpu = 0;
+        double? gpu = null, disk = null, network = null;
+        ulong? memory = null;
+        foreach (ref readonly var process in owned) {
+            threads = checked(threads + process.Threads);
+            cpu = checked(cpu + process.CpuTimeTicks);
+            if (process.ParentId.HasValue && (!parent.HasValue || process.ParentId < parent)) {
+                parent = process.ParentId;
+            }
+            if (process.GpuPercent.HasValue) {
+                gpu = (gpu ?? 0) + process.GpuPercent;
+            }
+            if (process.GpuMemory.HasValue) {
+                memory = (memory ?? 0) + process.GpuMemory;
+            }
+            if (process.DiskBytesPerSecond.HasValue) {
+                disk = (disk ?? 0) + process.DiskBytesPerSecond;
+            }
+            if (process.NetworkBytesPerSecond.HasValue) {
+                network = (network ?? 0) + process.NetworkBytesPerSecond;
+            }
+        }
+        return new(row.ProcessCount, row.UserName, row.CpuPercent, row.WorkingSet, threads,
+            GpuPercent: gpu, GpuMemory: memory, ParentId: parent, UserName: row.UserName,
+            CpuTimeTicks: cpu, Status: row.Status, DiskBytesPerSecond: disk, NetworkBytesPerSecond: network);
+    }
     /// <summary>Groups named sessions and owned processes from the supplied frame.</summary>
     /// <param name="frame">The reusable metric snapshot to read or fill.</param>
     public void Update(CollectorFrame frame) {
         bool windows = frame.Platform.Contains("Windows", StringComparison.OrdinalIgnoreCase);
         var comparer = windows ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-        var sessions = frame.Users.Take(frame.UserCount).Where(row => !string.IsNullOrWhiteSpace(row.UserName) && (!windows || row.IsNamedWindowsSession)).GroupBy(row => row.UserName, comparer).ToDictionary(group => group.Key, group => group.ToArray(), comparer);
-        var processes = frame.Processes.Take(IncludeProcesses ? frame.ProcessCount : 0).Where(row => !string.IsNullOrWhiteSpace(row.UserName) && sessions.ContainsKey(row.UserName)).GroupBy(row => row.UserName!, comparer).ToDictionary(
-            group => group.Key,
-            group => group.ToArray(),
-            comparer
-        );
-        var groups = new List<(UserViewRow Row, ProcessRow[] Owned, bool Matches, ProcessRow Total)>();
-        var accounts = sessions.Keys;
+        if (!ReferenceEquals(_sessions.Comparer, comparer)) {
+            _sessions = new(comparer);
+            _owned = new(comparer);
+        }
+        foreach (var bucket in _sessions.Values) {
+            bucket.Clear();
+        }
+        foreach (var bucket in _owned.Values) {
+            bucket.Clear();
+        }
+        _accounts.Clear();
+        for (int i = 0; i < frame.UserCount; i++) {
+            var login = frame.Users[i];
+            if (string.IsNullOrWhiteSpace(login.UserName) || windows && !login.IsNamedWindowsSession) {
+                continue;
+            }
+            if (!_sessions.TryGetValue(login.UserName, out var bucket)) {
+                bucket = [];
+                _sessions.Add(login.UserName, bucket);
+            }
+            if (bucket.Count == 0) {
+                _accounts.Add(login.UserName);
+            }
+            bucket.Add(login);
+        }
+        if (IncludeProcesses) {
+            for (int i = 0; i < frame.ProcessCount; i++) {
+                var process = frame.Processes[i];
+                if (string.IsNullOrWhiteSpace(process.UserName) || !_sessions.TryGetValue(process.UserName, out var logins) || logins.Count == 0) {
+                    continue;
+                }
+                if (!_owned.TryGetValue(process.UserName, out var bucket)) {
+                    bucket = [];
+                    _owned.Add(process.UserName, bucket);
+                }
+                bucket.Add(process);
+            }
+        }
+        var groups = new List<(UserViewRow Row, List<ProcessRow> Owned, bool Matches, ProcessRow Total)>();
+        var accounts = _accounts;
+        _accountKeys.Clear();
         foreach (string account in accounts) {
-            var logins = sessions.GetValueOrDefault(account) ?? [];
-            var owned = processes.GetValueOrDefault(account) ?? [];
+            _accountKeys.Add("user:" + account);
+        }
+        foreach (string account in accounts) {
+            var logins = _sessions[account].ToArray();
+            var owned = _owned.GetValueOrDefault(account) ?? [];
             bool matches = account.Contains(Filter, StringComparison.OrdinalIgnoreCase)
                 || logins.Any(row => row.Session.Contains(Filter, StringComparison.OrdinalIgnoreCase)
                 || row.Host.Contains(Filter, StringComparison.OrdinalIgnoreCase)
                 || row.ClientName.Contains(Filter, StringComparison.OrdinalIgnoreCase)
                 || row.State.Contains(Filter, StringComparison.OrdinalIgnoreCase));
-            ProcessRow[] visible = matches ? owned : [.. owned.Where(row => row.Name.Contains(Filter, StringComparison.OrdinalIgnoreCase)
+            List<ProcessRow> visible = matches ? owned : [.. owned.Where(row => row.Name.Contains(Filter, StringComparison.OrdinalIgnoreCase)
                 || row.Id.ToString(System.Globalization.CultureInfo.InvariantCulture).Contains(Filter, StringComparison.Ordinal))];
-            if (!matches && visible.Length == 0) {
+            if (!matches && visible.Count == 0) {
                 continue;
             }
 
@@ -165,11 +226,11 @@ public sealed class UserView {
                 " #" + row.SessionId : row.Session)
                 ),
                 logins.Length == 0 ? "No login recorded" : string.Join(", ", logins.Select(row => row.State).Distinct()),
-                visible.Length,
+                visible.Count,
                 visible.Sum(row => row.CpuPercent),
                 visible.Sum(row => row.WorkingSet)
             ) { Logins = logins };
-            groups.Add((header, owned, matches, Aggregate(header, visible)));
+            groups.Add((header, owned, matches, Aggregate(header, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(visible))));
         }
 
         _groupSort.Sort = Sort;
@@ -195,7 +256,7 @@ public sealed class UserView {
                 view.Ascending = Ascending;
                 view.Tree = Tree;
                 view.Filter = matches ? "" : Filter;
-                view.Update(owned);
+                view.Update(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(owned));
                 for (int index = 0; index < view.Count; index++) {
                     var row = view.Rows[index];
                     rows.Add(new UserViewRow(
@@ -224,8 +285,24 @@ public sealed class UserView {
             SelectedKey = rows.FirstOrDefault()?.Key;
         }
 
-        _expanded.RemoveWhere(key => !accounts.Any(account => key == "user:" + account));
-        foreach (string account in _processViews.Keys.Where(account => !processes.ContainsKey(account)).ToArray()) {
+        _expanded.RemoveWhere(key => !_accountKeys.Contains(key));
+        _retired.Clear();
+        foreach (var pair in _sessions) {
+            if (pair.Value.Count == 0) {
+                _retired.Add(pair.Key);
+            }
+        }
+        foreach (string account in _retired) {
+            _sessions.Remove(account);
+            _owned.Remove(account);
+        }
+        _retired.Clear();
+        foreach (string account in _processViews.Keys) {
+            if (!_owned.TryGetValue(account, out var bucket) || bucket.Count == 0) {
+                _retired.Add(account);
+            }
+        }
+        foreach (string account in _retired) {
             _processViews.Remove(account);
         }
         Offset = Math.Clamp(Offset, 0, Math.Max(0, rows.Count - 1));

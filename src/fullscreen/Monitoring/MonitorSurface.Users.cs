@@ -63,9 +63,20 @@ public sealed partial class MonitorSurface {
         Users.IncludeProcesses = IncludeUserProcesses;
         Users.Sort = Model.Sort;
         Users.Ascending = Model.Ascending;
+        var projection = (_userFrameVersion, Frame.CapturedAt, Frame.ProcessCount, Frame.UserCount,
+            Users.Filter, Users.IncludeProcesses, Users.Sort, Users.Ascending, Users.Tree, Users.ExpansionVersion);
+        if (_userProjection == projection && _userProjectionRevision == Revision) {
+            return;
+        }
         Users.Update(Frame);
+        _userProjection = projection;
+        _userProjectionRevision = Revision;
         PruneSessionMarks();
     }
+
+    private (int FrameVersion, DateTimeOffset CapturedAt, int ProcessCount, int UserCount,
+        string? Filter, bool IncludeProcesses, ProcessSort Sort, bool Ascending, bool Tree, int ExpansionVersion) _userProjection;
+    private int _userProjectionRevision = -1;
 
     internal void ShowUserSessions() {
         ColumnsOpen = false;

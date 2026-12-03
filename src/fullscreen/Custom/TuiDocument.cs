@@ -50,6 +50,7 @@ public sealed partial class TuiDocument {
         "Progress",
         "Border",
         "Code",
+        "Markdown",
         "Image",
         "Rule",
         "Tabs",
@@ -412,13 +413,20 @@ public sealed partial class TuiDocument {
                 throw new ArgumentException("SelectionBind and Bind must use different state keys.");
             }
 
-            if (node.Path is null || node.Path.Length > 4096 || node.SecondaryPath is null
+            if (node.Protocol is not null && (!Enum.TryParse<Media.ImageProtocol>(node.Protocol, true, out var imageProtocol) || !Enum.IsDefined(imageProtocol))) {
+                throw new ArgumentException("Protocol must be Auto, Kitty, Sixel, or Inline (iTerm2).");
+            }
+            if (node.Path is null || node.Path.Length > 4096 || node.BaseDirectory?.Length > 4096 || node.SecondaryPath is null
                 || node.SecondaryPath.Length > 4096
                 || node.RefreshInterval is < 100 or > 60000
                 || node.View is null
                 || !Enum.TryParse<Monitoring.MonitorView>(node.View, true, out var monitorView)
                 || !Enum.IsDefined(monitorView)) {
                 throw new ArgumentException("Path must be at most 4096 characters; RefreshInterval is 100–60000 ms; View is Processes, Services, Network, Gpu, Users or Dashboard.");
+            }
+
+            if (node.Type == "Markdown" && node.Path.Length > 0 && (node.Text.Length > 0 || node.Bind.Length > 0)) {
+                throw new ArgumentException("Markdown accepts Text/Bind or a real file Path. Use BaseDirectory for relative images in inline Markdown.");
             }
 
             if (!node.IsContainer && node.Children.Count != 0
@@ -428,7 +436,7 @@ public sealed partial class TuiDocument {
 
             if (node.Bind.Length != 0 && !NativeTuiControls.Contains(node.Type)
                 && node.Type is not ("Text" or "TextBox" or "TextArea" or "CheckBox" or "Select" or "Progress" or "Code"
-                or "Image"
+                or "Image" or "Markdown"
                 or "Chart"
                 or "FTable"
                 or "FLogView"
@@ -583,6 +591,16 @@ public sealed class TuiNode {
     public string EnumType { get; set; } = "DayOfWeek";
     /// <summary>Gets or sets the source text to parse or display.</summary>
     public string Text { get; set; } = "";
+    /// <summary>Allows Image controls to enlarge small source images. Defaults to false.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AllowUpscale { get; set; }
+    /// <summary>Image transport: Auto, Kitty, Sixel, or Inline (iTerm2).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public string? Protocol {
+        get => _protocol;
+        set => _protocol = string.IsNullOrEmpty(value) ? null : value;
+    }
+    private string? _protocol;
     /// <summary>Gets or sets the title displayed on a tab.</summary>
     public string TabTitle { get; set; } = "";
     /// <summary>Gets or sets the state key bound to the control&apos;s value.</summary>
@@ -603,6 +621,9 @@ public sealed class TuiNode {
     public string RangeBind { get; set; } = "";
     /// <summary>Gets or sets the filesystem or resource path.</summary>
     public string Path { get; set; } = "";
+    /// <summary>Base directory for relative images in inline Markdown.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public string? BaseDirectory { get; set; }
     /// <summary>Gets or sets the secondary directory used by a two-pane file manager.</summary>
     public string SecondaryPath { get; set; } = "";
     /// <summary>Gets or sets the resource or monitor view index.</summary>

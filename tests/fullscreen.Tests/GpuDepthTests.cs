@@ -105,14 +105,19 @@ public sealed class GpuDepthTests {
     public async Task AppleFootprintRunsOffTheSamplingThreadAndCannotPublishAfterDisposal() {
         var started = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var release = new ManualResetEventSlim();
-        int callingThread = Environment.CurrentManagedThreadId;
         using var sampler = new AppleGpuMemorySampler(_ => {
             started.TrySetResult(Environment.CurrentManagedThreadId);
             if (!release.Wait(TimeSpan.FromSeconds(5))) { throw new IOException("Fixture timed out."); }
             return "{\"processes\":[{\"pid\":42,\"categories\":{}}]}";
         }, _ => 100);
         try {
-            sampler.Schedule([new(42, "fixture", 0, 0, 1, StartTimeTicks: 100)], 1, [42]);
+            // A pool thread can run the worker after this test yields at await.
+            // Use a dedicated sampling thread so thread identity proves offloading.
+            int callingThread = await Task.Factory.StartNew(() => {
+                int thread = Environment.CurrentManagedThreadId;
+                sampler.Schedule([new(42, "fixture", 0, 0, 1, StartTimeTicks: 100)], 1, [42]);
+                return thread;
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).WaitAsync(TimeSpan.FromSeconds(5));
             Assert.AreNotEqual(callingThread, await started.Task.WaitAsync(TimeSpan.FromSeconds(5)));
             Assert.IsNull(sampler.Get(42, 100).Value);
             sampler.Dispose();

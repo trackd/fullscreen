@@ -68,13 +68,16 @@ public static class FullscreenHost {
             using var inputMode = WindowsConsoleInputMode.Capture();
             using var session = Terminal.Open(options: terminalOptions);
             using ITerminalGraphicsPresenter? graphics = Charts.ChartPresenters.Create(
-                session.Instance, chartRenderer, cancellationToken: cancellationToken);
+                session.Instance, chartRenderer, metrics: null, cancellationToken: cancellationToken,
+                forceImages: HasForcedImageProtocol(app.Root) || app.Root.EnumerateVisualsDepthFirst().Any(HasForcedImageProtocol));
             cancellationToken.ThrowIfCancellationRequested();
             foreach (var monitor in app.Root.EnumerateVisualsDepthFirst().OfType<Monitoring.MonitorSurface>()) {
                 monitor.Renderer = chartRenderer;
             }
 
-            Files.ImagePreview.SixelPresenter = graphics is Charts.SixelChartPresenter;
+            Files.ImagePreview.SixelPresenter = graphics is Charts.SixelChartPresenter && Charts.SixelChartPresenter.SupportsSixel(graphics.Capabilities);
+            Files.ImagePreview.Capabilities = graphics?.Capabilities ?? TerminalGraphicsCapabilities.None;
+            Files.ImagePreview.PixelMetrics = (graphics as Charts.SixelChartPresenter)?.PixelMetrics;
             var startupRefresh = OperatingSystem.IsWindows() && graphics is Charts.SixelChartPresenter
                 ? new StartupGraphicsRefresh()
                 : null;
@@ -90,10 +93,25 @@ public static class FullscreenHost {
             }, new TerminalRunOptions { GraphicsPresenter = graphics });
         }
         finally {
+            ReleaseImages(app.Root);
             Files.ImagePreview.SixelPresenter = false;
+            Files.ImagePreview.Capabilities = TerminalGraphicsCapabilities.None;
+            Files.ImagePreview.PixelMetrics = null;
             Volatile.Write(ref s_running, 0);
         }
     }
+
+    internal static void ReleaseImages(Visual root) {
+        if (root is Files.ImagePreview rootImage) {
+            rootImage.Dispose();
+        }
+        foreach (var image in root.EnumerateVisualsDepthFirst().OfType<Files.ImagePreview>()) {
+            image.Dispose();
+        }
+    }
+
+    private static bool HasForcedImageProtocol(Visual visual) => visual is Files.ImagePreview { Protocol: not Media.ImageProtocol.Auto }
+        or Media.MarkdownView { Protocol: not Media.ImageProtocol.Auto };
 
     internal static TerminalOptions CreateTerminalOptions() {
         // Window/cell-size replies must enter the VT decoder. Native Windows key
