@@ -99,8 +99,7 @@ public static class SudoCollectorHost {
                 break;
             }
             idle.Change(15000, Timeout.Infinite);
-            var frame = collector.Capture((CollectorMetrics)metrics);
-            Console.WriteLine(Convert.ToBase64String(FrameCodec.Encode(frame)));
+            Console.WriteLine(collector.CaptureBase64(metrics));
         }
     }
 }

@@ -3,11 +3,17 @@ namespace fullscreen.Monitoring;
 public static partial class FrameCodec {
     private static void WriteResources(BinaryWriter writer, CollectorFrame frame) {
         writer.Write(frame.NetworkCount);
-        foreach (var network in frame.Networks.Take(frame.NetworkCount)) { writer.Write(network.Addresses); }
+        for (int i = 0; i < frame.NetworkCount; i++) {
+            writer.Write(frame.Networks[i].Addresses);
+        }
         writer.Write(frame.ProcessCount);
-        foreach (var process in frame.Processes.Take(frame.ProcessCount)) { Write(writer, process.DiskReadBytesPerSecond); Write(writer, process.DiskWriteBytesPerSecond); }
+        for (int i = 0; i < frame.ProcessCount; i++) {
+            Write(writer, frame.Processes[i].DiskReadBytesPerSecond);
+            Write(writer, frame.Processes[i].DiskWriteBytesPerSecond);
+        }
         writer.Write(frame.GpuCount);
-        foreach (var gpu in frame.Gpus.Take(frame.GpuCount)) {
+        for (int i = 0; i < frame.GpuCount; i++) {
+            var gpu = frame.Gpus[i];
             Write(writer, gpu.MemoryClockMHz);
             Write(writer, gpu.PcieReceiveBytes);
             Write(writer, gpu.PcieSendBytes);

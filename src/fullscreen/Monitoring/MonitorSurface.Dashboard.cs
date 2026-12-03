@@ -8,7 +8,15 @@ namespace fullscreen.Monitoring;
 
 public sealed partial class MonitorSurface {
     /// <summary>Gets or sets the reusable metric snapshot to read or fill.</summary>
-    public CollectorFrame Frame { get; set; } = new();
+    public CollectorFrame Frame {
+        get => _frame;
+        set {
+            _frame = value;
+            _userFrameVersion++;
+        }
+    }
+    private CollectorFrame _frame = new();
+    private int _userFrameVersion;
     /// <summary>Gets or sets the display label identifying the collection source.</summary>
     public string SourceLabel { get; set; } = Environment.MachineName;
     /// <summary>Gets or sets the latest source error, or null when collection is healthy.</summary>
