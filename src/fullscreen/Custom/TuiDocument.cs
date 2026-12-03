@@ -596,7 +596,11 @@ public sealed class TuiNode {
     public bool AllowUpscale { get; set; }
     /// <summary>Image transport: Auto, Kitty, Sixel, or Inline (iTerm2).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public string? Protocol { get; set; }
+    public string? Protocol {
+        get => _protocol;
+        set => _protocol = string.IsNullOrEmpty(value) ? null : value;
+    }
+    private string? _protocol;
     /// <summary>Gets or sets the title displayed on a tab.</summary>
     public string TabTitle { get; set; } = "";
     /// <summary>Gets or sets the state key bound to the control&apos;s value.</summary>

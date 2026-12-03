@@ -76,7 +76,7 @@ public static class ChartPresenters {
             ChartRenderer.Regis when evidence.Regis => new RegisChartPresenterPrototype(terminal, evidence),
             ChartRenderer.Auto or ChartRenderer.Sixel when SixelChartPresenter.SupportsSixel(capabilities)
                 && metrics is { CellPixelWidth: > 0, CellPixelHeight: > 0 } value => new SixelChartPresenter(capabilities, value) { UsesFallbackMetrics = fallbackMetrics },
-            ChartRenderer.Auto when Files.ImagePreview.SupportsDirect(capabilities)
+            _ when Files.ImagePreview.SupportsDirect(capabilities)
                 && metrics is { CellPixelWidth: > 0, CellPixelHeight: > 0 } imageMetrics => new SixelChartPresenter(capabilities, imageMetrics) { ImagesOnly = true },
             _ when forceImages && metrics is { } forcedMetrics => new SixelChartPresenter(capabilities, forcedMetrics) { ImagesOnly = true, AllowUndetectedImages = true },
             _ => null

@@ -47,7 +47,8 @@ public sealed partial class TextMatePreview : Visual {
             // Unknown extensions (.txt) are plain text; only a missing module or a forced language shows a notice.
             string? notice = null;
             try {
-                next = RenderMarkdown && _language is ("markdown" or "md" or ".md" or ".markdown")
+                var language = _language.AsSpan().TrimStart('.');
+                next = RenderMarkdown && (language.Equals("markdown", StringComparison.OrdinalIgnoreCase) || language.Equals("md", StringComparison.OrdinalIgnoreCase))
                     ? new Media.MarkdownView(Text, baseDirectory: _path is null ? "" : System.IO.Path.GetDirectoryName(_path) ?? "")
                     : _language is not null
                     && SyntaxPreview.Render(Text, _language, _path, _forced, out notice) is { } renderable ? Spectre(renderable) : Plain(_forced || ShowMissingNotice && notice == SyntaxPreview.MissingNotice ? notice : null);

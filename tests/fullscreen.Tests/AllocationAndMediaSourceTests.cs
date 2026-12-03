@@ -13,6 +13,42 @@ namespace fullscreen.Tests;
 public sealed class AllocationAndMediaSourceTests {
     public TestContext TestContext { get; set; } = null!;
     [TestMethod]
+    [DataRow("invalid")]
+    [DataRow("pixels")]
+    [DataRow("bytes")]
+    public async Task RemoteValidationFailuresShowNoticeAndRecoverOnPathChange(string failure) {
+        using var handler = new ImageHandler();
+        if (failure == "invalid") {
+            handler.Bytes = "not an image"u8.ToArray();
+        }
+        else if (failure == "pixels") {
+            handler.Bytes = (byte[])MediaRenderingTests.Png.Clone();
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(handler.Bytes.AsSpan(16), 10000);
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(handler.Bytes.AsSpan(20), 10000);
+        }
+        else {
+            handler.Length = 16 * 1024 * 1024 + 1;
+        }
+        using var client = new HttpClient(handler);
+        using var preview = new ImagePreview("https://example.test/invalid.png") { RemoteClient = client, Protocol = ImageProtocol.Kitty };
+        await using var ui = new DesignerUxTests.UiSession(preview, () => { });
+        string Notice() => string.Join('\n', preview.EnumerateVisualsDepthFirst().OfType<XenoAtom.Terminal.UI.Controls.TextBlock>().Select(text => text.Text));
+        string expected = failure == "bytes" ? "16 MiB" : "64 megapixels";
+        Assert.IsTrue(SpinWait.SpinUntil(() => {
+            ui.Tick();
+            return Notice().Contains(expected, StringComparison.Ordinal);
+        }, 2000), Notice());
+        Assert.IsNull(preview.Payload);
+        Assert.DoesNotContain("Loading image", Notice());
+        handler.Bytes = MediaRenderingTests.Png;
+        handler.Length = null;
+        preview.Path = "https://example.test/valid.png";
+        Assert.IsTrue(SpinWait.SpinUntil(() => {
+            ui.Tick();
+            return preview.Payload is not null;
+        }, 2000));
+    }
+    [TestMethod]
     public async Task RemoteImageChangesAndHostShutdownCancelRequestsAndRetainCompletedPayloads() {
         var capabilities = ImagePreview.Capabilities;
         try {
@@ -31,7 +67,8 @@ public sealed class AllocationAndMediaSourceTests {
                     return preview.Payload is not null;
                 }, 3000));
                 Assert.AreEqual(2, handler.Requests);
-                Assert.AreEqual(1, handler.Cancellations);
+                Assert.IsTrue(SpinWait.SpinUntil(() => Volatile.Read(ref handler.Cancellations) == 1, 3000),
+                    "Cancellation completion may run after the replacement request finishes.");
                 string payload = preview.Payload!;
                 for (int i = 0; i < 10; i++) {
                     ui.Tick();
@@ -243,11 +280,12 @@ public sealed class AllocationAndMediaSourceTests {
     }
 
     private sealed class ImageHandler : HttpMessageHandler {
+        internal byte[] Bytes { get; set; } = MediaRenderingTests.Png;
         internal long? Length { get; set; }
         internal HttpStatusCode Status { get; set; } = HttpStatusCode.OK;
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) {
             cancellationToken.ThrowIfCancellationRequested();
-            var content = new ByteArrayContent(MediaRenderingTests.Png);
+            var content = new ByteArrayContent(Bytes);
             if (Length.HasValue) {
                 content.Headers.ContentLength = Length;
             }

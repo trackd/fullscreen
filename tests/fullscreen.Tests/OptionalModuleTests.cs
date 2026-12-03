@@ -17,6 +17,17 @@ namespace fullscreen.Tests;
 [TestClass]
 [DoNotParallelize]
 public sealed class OptionalModuleTests {
+    [TestMethod]
+    [DataRow("README.MD", null)]
+    [DataRow("README.MarkDown", null)]
+    [DataRow("README.txt", "MARKDOWN")]
+    [DataRow("README.txt", "MD")]
+    public void MarkdownPreviewIgnoresExtensionAndLanguageCase(string path, string? language) {
+        var preview = SyntaxPreview.File("# Native heading", path, language);
+        preview.Measure(new LayoutConstraints(0, 60, 0, 15));
+        Assert.ContainsSingle(preview.EnumerateVisualsDepthFirst().OfType<fullscreen.Media.MarkdownView>());
+        Assert.IsFalse(preview.EnumerateVisualsDepthFirst().OfType<TextBlock>().Any(text => text.Text?.Contains(SyntaxPreview.MissingNotice, StringComparison.Ordinal) == true));
+    }
     private static string Arrange(ImagePreview preview, int width = 40, int height = 10) {
         preview.Measure(new LayoutConstraints(0, width, 0, height));
         preview.Arrange(new Rectangle(0, 0, width, height));

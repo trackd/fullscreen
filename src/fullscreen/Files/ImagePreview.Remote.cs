@@ -48,7 +48,7 @@ public sealed partial class ImagePreview : IDisposable {
         catch (OperationCanceledException) when (token.IsCancellationRequested) {
             return;
         }
-        catch (Exception exception) when (exception is HttpRequestException or IOException or OperationCanceledException) {
+        catch (Exception exception) when (exception is HttpRequestException or IOException or InvalidDataException or OperationCanceledException) {
             error = exception.Message;
         }
         if (token.IsCancellationRequested) {

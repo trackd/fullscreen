@@ -13,6 +13,22 @@ namespace fullscreen.Tests;
 [TestClass]
 [DoNotParallelize]
 public sealed class DesignerWorkflowTests {
+    [TestMethod]
+    [DataRow("Image")]
+    [DataRow("Markdown")]
+    public void MediaProtocolNormalizesEmptyValuesAndDesignerKeepsAutoDefault(string type) {
+        var document = new TuiDocument { Root = new() { Id = "media", Type = type, Protocol = "" } };
+        Assert.IsNull(document.Root.Protocol);
+        using var designer = new TuiDesignerApp(document, (_, _) => { });
+        ((TextBox)Editor(designer, "Width")).Text = "30";
+        Assert.IsTrue(designer.ApplyProperties());
+        Assert.AreEqual(30, designer.Document.Root.Width);
+        designer.Document.Validate();
+        using var app = new CustomTuiApp(designer.Document);
+        Assert.AreEqual(fullscreen.Media.ImageProtocol.Auto, type == "Image"
+            ? ((fullscreen.Files.ImagePreview)app.Controls["media"]).Protocol
+            : ((fullscreen.Media.MarkdownView)app.Controls["media"]).Protocol);
+    }
     private static Visual Editor(TuiDesignerApp designer, string name) {
         return ((Dictionary<string, Visual>)typeof(TuiDesignerApp).GetField("_editors", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(designer)!)[name];
     }

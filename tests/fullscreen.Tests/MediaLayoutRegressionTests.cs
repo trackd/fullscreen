@@ -17,6 +17,28 @@ namespace fullscreen.Tests;
 [DoNotParallelize]
 public sealed class MediaLayoutRegressionTests {
     [TestMethod]
+    [DataRow(ChartRenderer.Sixel)]
+    [DataRow(ChartRenderer.Regis)]
+    public void UnsupportedChartRendererRetainsDetectedKittyImages(ChartRenderer renderer) {
+        var capabilities = new TerminalGraphicsCapabilities {
+            SupportedProtocols = [TerminalGraphicsProtocol.Kitty], PreferredProtocol = TerminalGraphicsProtocol.Kitty,
+            SupportState = TerminalGraphicsSupportState.Confirmed, SupportsStaticImages = true
+        };
+        using var backend = new XenoAtom.Terminal.Backends.InMemoryTerminalBackend(new TerminalSize(80, 24), new TerminalCapabilities {
+            Graphics = capabilities, AnsiEnabled = true, ColorLevel = TerminalColorLevel.TrueColor,
+            IsInputRedirected = false, IsOutputRedirected = false
+        });
+        var options = new TerminalOptions { ImplicitStartInput = true };
+        options.Graphics.DisableProbing = true;
+        options.Graphics.PreferredProtocol = TerminalGraphicsProtocol.Kitty;
+        using var session = Terminal.Open(backend, options, force: true);
+        TerminalFeatureProbe.Record(session.Instance, new(true, true, false, false, null));
+        using var presenter = Assert.IsInstanceOfType<SixelChartPresenter>(ChartPresenters.Create(session.Instance, renderer));
+        Assert.IsTrue(presenter.ImagesOnly);
+        Assert.IsTrue(presenter.Capabilities.SupportedProtocols.Contains(TerminalGraphicsProtocol.Kitty));
+        Assert.IsTrue(presenter.CanPresent(capabilities));
+    }
+    [TestMethod]
     public async Task MarkdownProtocolChangesReuseTheDocumentAndReencodeAtTheSameSize() {
         string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".png");
         var capabilities = ImagePreview.Capabilities;
