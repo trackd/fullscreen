@@ -120,6 +120,7 @@ public sealed class ObjectChartInteractionTests {
         });
         long time = Stopwatch.GetTimestamp();
         void Tick() {
+            root.UpdateDiagnostics(ChartRenderer.Sixel, presenter);
             time += Stopwatch.Frequency / 10;
             typeof(TerminalApp).GetMethod("Tick", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(terminal, [time]);
         }

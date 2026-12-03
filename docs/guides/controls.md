@@ -165,8 +165,9 @@ designer and definition export commands.
 | PerformanceMonitor | Live local system monitor, including its existing views and charts. |
 | UserList | Login sessions and optional per-account process expansion. |
 | Chart | Numeric, interval, hierarchical and relationship charts. |
-| Code | Source preview with optional TextMate highlighting. |
-| Image | Image preview through the optional Sixel module. |
+| Code | Built-in Markdown by default, or source with optional TextMate highlighting. |
+| Markdown | Native Markdown document with local images; `Path` supplies the source document location. |
+| Image | Kitty PNG and iTerm2 PNG/JPEG/GIF previews; optional Sixel conversion. |
 | Spectre | Runtime Spectre renderables embedded in a custom layout. |
 
 Use `Get-TuiControl -Name Chart` for the current property and event catalog.
@@ -252,7 +253,41 @@ at the same row position.
 
 ### Example 7: Highlight source and show an image
 
-Code uses the optional TextMate module and Image the optional Sixel module; each shows plain text or an install notice when its module is missing. Image needs a Sixel terminal.
+Code with an explicit language uses optional TextMate highlighting. Markdown is
+built in. Image sends PNG directly to Kitty terminals and PNG/JPEG/GIF to iTerm2
+terminals; Sixel terminals use the optional Sixel module for conversion.
+Images automatically fit the available control space while preserving aspect
+ratio. Omit Width/Height to use the source's native footprint, shrinking when
+space is limited. Small images are not enlarged unless `AllowUpscale = $true`
+is supplied in the Image control's Property hashtable. Explicit Width/Height
+set the bounding box; they do not enable upscaling by themselves.
+Set `Protocol` to `Auto` (default), `Kitty`, `Sixel`, or `Inline` (iTerm2) in the
+Image control's Property hashtable. Explicit selections override detection and
+never silently switch protocols. Markdown accepts the same setting for its
+images. Kitty sends PNG files directly; RGB/RGBA and palette-indexed Kitty
+payloads require pixel decoding, which the built-in file path does not perform.
+Sixel conversion still uses the optional Sixel module.
+Use the `Markdown` control for documents without a TextMate dependency:
+
+```powershell
+$document = New-TuiControl Markdown -Id guide -Bind guide
+$scroll = New-TuiControl ScrollViewer -Id viewport -Child $document
+New-TuiDefinition -Title 'Guide' -Root $scroll -State @{
+    guide = "# Getting started`n`nA **native** Markdown document."
+} | Invoke-Tui
+```
+
+Markdown supports headings, emphasis, links, lists, task lists, quotes, code
+blocks, tables and local or HTTP(S) images. Put it in a ScrollViewer for long documents.
+Use `Text` or `Bind` for inline Markdown. Use `Path` alone to read a real Markdown
+file; its relative images resolve from that file's directory. Inline documents
+can set `BaseDirectory` for relative images; the default is the definition's
+directory. Image URLs download asynchronously with a 20-second timeout and a
+16 MiB limit, then remain cached by the control. Layout changes reflow retained native controls;
+they do not reparse the document. Code blocks use padded panels with a distinct
+background and accent text color. Named fences display their language and can
+use TextMate highlighting; plain code needs no optional module.
+
 This example creates a one-pixel PNG in the temporary directory, so it needs no
 repository assets.
 

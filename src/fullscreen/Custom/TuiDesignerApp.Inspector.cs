@@ -72,7 +72,7 @@ public sealed partial class TuiDesignerApp {
             MaxWidth = 36
         };
         fields.Children.Add(_documentProperties);
-        var properties = TuiControlCatalog.All.SelectMany(control => TuiControlCatalog.Properties(control.Name)).DistinctBy(property => property.Name).ToArray();
+        var properties = TuiControlCatalog.All.SelectMany(control => TuiControlCatalog.GetProperties(control.Name)).DistinctBy(property => property.Name).ToArray();
         foreach (var property in properties.OrderBy(property => property.Name == "Text" ? 0 : 1)) {
             Visual editor = property.Name == "Text" ? _text : property.Choices.Length > 0 ? new Select<string>(property.Choices) : property.Type == "Boolean" ? new CheckBox(property.Name) : property.Type is "String[]" or "Dictionary`2" ? new TextArea {
                 MinHeight = 1,
@@ -162,7 +162,7 @@ public sealed partial class TuiDesignerApp {
     }
 
     private void ShowPropertyHelp() {
-        var lines = TuiControlCatalog.Properties(_inspectedType).Where(property => PropertyGroup(property.Name) == _propertyGroup).Select(property => property.Name +
+        var lines = TuiControlCatalog.GetProperties(_inspectedType).Where(property => PropertyGroup(property.Name) == _propertyGroup).Select(property => property.Name +
             " · " + property.Description);
         Dialog? dialog = null;
         dialog = new Dialog {
@@ -205,7 +205,7 @@ public sealed partial class TuiDesignerApp {
         "\0" + string.Join('\0', _editors.Select(pair => pair.Key +
         "=" + EditorText(pair.Value)));
     private void UpdateInspector(string type) {
-        var allowed = TuiControlCatalog.Properties(type);
+        var allowed = TuiControlCatalog.GetProperties(type);
         foreach (var row in _propertyRows) {
             var metadata = allowed.FirstOrDefault(property => property.Name == row.Key);
             row.Value.IsVisible = metadata is not null && PropertyGroup(row.Key) == _propertyGroup
@@ -298,7 +298,7 @@ public sealed partial class TuiDesignerApp {
             candidate.Title = _title.Text ?? "";
             node.Type = EditorText(_editors["Type"]);
             TuiControlCatalog.ResetUnsupported(node);
-            foreach (var metadata in TuiControlCatalog.Properties(node.Type)) {
+            foreach (var metadata in TuiControlCatalog.GetProperties(node.Type)) {
                 var property = typeof(TuiNode).GetProperty(metadata.Name)!;
                 string text = EditorText(_editors[metadata.Name]);
                 try {
@@ -324,7 +324,7 @@ public sealed partial class TuiDesignerApp {
                 candidate.Validate();
             }
             catch (ArgumentException error) {
-                invalidProperty = TuiControlCatalog.Properties(node.Type).FirstOrDefault(property => error.Message.Contains(property.Name, StringComparison.OrdinalIgnoreCase))?.Name;
+                invalidProperty = TuiControlCatalog.GetProperties(node.Type).FirstOrDefault(property => error.Message.Contains(property.Name, StringComparison.OrdinalIgnoreCase))?.Name;
                 throw new ArgumentException($"Control '{node.Id}' ({node.Type}): {error.Message}", error);
             }
 

@@ -323,8 +323,11 @@ public sealed partial class CustomTuiApp : IFullscreenApp {
             case "Code":
                 control = new CodeControl(text, node.Language ?? "markdown", forced: node.Language is not null);
                 break;
+            case "Markdown":
+                control = new Media.MarkdownView(text, ImagePath(node.Path), string.IsNullOrEmpty(node.BaseDirectory) ? _directory : ImagePath(node.BaseDirectory)) { Protocol = Enum.Parse<Media.ImageProtocol>(node.Protocol ?? "Auto", true) };
+                break;
             case "Image":
-                control = new ImageControl(ImagePath(value is null ? node.Path : text), node.Text.Length == 0 ? null : node.Text);
+                control = new ImageControl(ImagePath(value is null ? node.Path : text), node.Text.Length == 0 ? null : node.Text) { AllowUpscale = node.AllowUpscale, Protocol = Enum.Parse<Media.ImageProtocol>(node.Protocol ?? "Auto", true) };
                 break;
             case "Spectre":
                 var spectre = new SpectreView();
@@ -657,7 +660,7 @@ public sealed partial class CustomTuiApp : IFullscreenApp {
             CultureInfo.InvariantCulture
         );
     private string ImagePath(string path) =>
-        path.Length == 0 ? "" : Path.GetFullPath(path, _directory);
+        path.Length == 0 ? "" : Files.ImagePreview.IsRemote(path) ? path : Path.GetFullPath(path, _directory);
     private static bool IsInput(Visual control) =>
         control is TextBox or TextArea or CheckBox or Select<string> || NativeTuiControls.IsInput(control);
     private static object? Read(Visual control) =>
@@ -668,6 +671,7 @@ public sealed partial class CustomTuiApp : IFullscreenApp {
             Select<string> select => select.SelectedIndex >= 0 && select.SelectedIndex < select.Items.Count ? select.Items[select.SelectedIndex] : "",
             TextBlock text => text.Text,
             CodeControl code => code.Text,
+            Media.MarkdownView markdown => markdown.Text,
             ImageControl image => image.Path,
             ProgressBar bar => bar.Value,
             _ => NativeTuiControls.Read(control)
@@ -849,6 +853,9 @@ public sealed partial class CustomTuiApp : IFullscreenApp {
                     break;
                 case CodeControl code:
                     code.Text = text;
+                    break;
+                case Media.MarkdownView markdown:
+                    markdown.Text = text;
                     break;
                 case ImageControl image:
                     image.Path = ImagePath(text);

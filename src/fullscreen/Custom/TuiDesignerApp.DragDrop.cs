@@ -100,7 +100,7 @@ public sealed partial class TuiDesignerApp {
         }
 
         foreach (var (type, visual) in _palette) {
-            Color color = CategoryColor(TuiControlCatalog.Describe(type).Category);
+            Color color = CategoryColor(TuiControlCatalog.Get(type).Category);
             var button = (Button)((TooltipHost)visual).Content!;
             var normal = _theme.Body.WithForeground(color).WithBackground(Color.Mix(_theme.Background, color, 0.08f));
             var active = normal.WithBackground(Color.Mix(_theme.Background, color, 0.22f));
@@ -136,14 +136,14 @@ public sealed partial class TuiDesignerApp {
 
         _paletteQuery = query;
         foreach (var item in _palette) {
-            var info = TuiControlCatalog.Describe(item.Type);
+            var info = TuiControlCatalog.Get(item.Type);
             item.Visual.IsVisible = item.Type.Contains(query, StringComparison.OrdinalIgnoreCase)
                 || info.Category.Contains(query, StringComparison.OrdinalIgnoreCase)
                 || info.Description.Contains(query, StringComparison.OrdinalIgnoreCase);
         }
 
         foreach (var category in _paletteCategories) {
-            category.Visual.IsVisible = _palette.Any(item => item.Visual.IsVisible && TuiControlCatalog.Describe(item.Type).Category == category.Category);
+            category.Visual.IsVisible = _palette.Any(item => item.Visual.IsVisible && TuiControlCatalog.Get(item.Type).Category == category.Category);
         }
 
         _paletteEmpty.IsVisible = !_palette.Any(item => item.Visual.IsVisible);

@@ -10,7 +10,7 @@ Describe 'ReusableControls' -Tag 'Integration' {
             [bool]((Get-Help -Name $commandName -Full).Description.Text) | Should -BeTrue -Because "Missing control help: $commandName"
         }
         $catalog = @(Get-TuiControl)
-        ($catalog.Count) | Should -Be (90) -Because 'Control catalog is incomplete.'
+        ($catalog.Count) | Should -Be (91) -Because 'Control catalog is incomplete.'
         ((Get-TuiControl FTable).Binding) | Should -BeLike ('*original*') -Because 'Control catalog is incomplete.'
         ((Get-TuiControl Spectre).Binding) | Should -BeLike ('*IRenderable*') -Because 'Control catalog is incomplete.'
         (@(Get-TuiControl '*View').Count) | Should -Be (2) -Because 'Catalog filters or metadata failed.'

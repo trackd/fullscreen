@@ -2,6 +2,7 @@ using System.Collections;
 using System.Management.Automation;
 using fullscreen.Custom;
 using fullscreen.Hosting;
+using fullscreen.Themes;
 
 namespace fullscreen.Commands;
 /// <summary>Run a custom fullscreen TUI from a native PowerShell definition, JSON or PSD1 file.</summary>
@@ -63,18 +64,22 @@ public sealed class InvokeTuiCommand : CustomTuiCommand {
     public Charts.ChartRenderer ChartRenderer { get; set; }
 
     /// <inheritdoc/>
-    protected override void EndProcessing() =>
+    protected override void EndProcessing() {
         RunCustom(stop => {
-            var theme = ResolveTheme();
-            var document = Path is not null ? TuiDocument.Load(FilePath(Path)) : TuiDocument.FromObject(Definition!);
-            var dispatch = CreateDispatcher(document, Handler, OnEvent, OnTick);
+            ThemePalette theme = ResolveTheme();
+            string? source = Path is not null ? FilePath(Path) : null;
+            TuiDocument document = source is not null ? TuiDocument.Load(source) : TuiDocument.FromObject(Definition!);
+            Func<TuiEvent, Hashtable, TuiReply?>? dispatch = Handler is { Count: > 0 } || OnEvent is not null || OnTick is not null
+                ? CreateDispatcher(document, Handler, OnEvent, OnTick) : null;
+            bool ticks = OnTick is not null || Handler is not null && Handler.Keys.Cast<object>()
+                .Any(key => string.Equals(key as string, ":Tick", StringComparison.OrdinalIgnoreCase));
             using var app = new CustomTuiApp(
                 document,
                 State,
                 dispatch,
-                dispatch,
+                ticks ? dispatch : null,
                 TickInterval,
-                directory: SessionState.Path.CurrentFileSystemLocation.Path,
+                directory: source is null ? SessionState.Path.CurrentFileSystemLocation.ProviderPath : System.IO.Path.GetDirectoryName(source),
                 cancellationToken: stop
             );
             FullscreenHost.Run(app, stop, theme, Minimal.IsPresent, ChartRenderer);
@@ -85,28 +90,29 @@ public sealed class InvokeTuiCommand : CustomTuiCommand {
             result.Properties.Add(new PSNoteProperty("LastEvent", app.LastEvent));
             WriteObject(result, false);
         }, "FullscreenInvokeTuiFailed");
+    }
+
     internal static Func<TuiEvent, Hashtable, TuiReply?> CreateDispatcher(
         TuiDocument document,
         Hashtable? handlers,
         ScriptBlock? onEvent,
         ScriptBlock? onTick
     ) {
+        if (handlers is not { Count: > 0 }) {
+            return (ev, state) => {
+                ScriptBlock? script = ev.Kind == "Tick" ? onTick : onEvent;
+                return script is null ? null : Callback(script, ev, state);
+            };
+        }
         var allowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             ":Start",
             ":Tick"
         };
-        void Visit(TuiNode node) {
-            foreach (string kind in TuiControlCatalog.Describe(node.Type).Events) {
-                allowed.Add(node.Id + ":" + kind);
-            }
-
-            foreach (var child in node.Children) {
-                Visit(child);
-            }
+        AddControlEvents(document.Root, allowed);
+        foreach (var command in document.Commands) {
+            allowed.Add(command.Id + ":Command");
         }
-
-        Visit(document.Root);
         var map = new Dictionary<string, ScriptBlock>(StringComparer.OrdinalIgnoreCase);
         if (handlers is not null) {
             foreach (DictionaryEntry entry in handlers) {
@@ -132,6 +138,15 @@ public sealed class InvokeTuiCommand : CustomTuiCommand {
         };
     }
 
+    private static void AddControlEvents(TuiNode node, HashSet<string> allowed) {
+        foreach (string kind in TuiControlCatalog.Get(node.Type).Events) {
+            allowed.Add(node.Id + ":" + kind);
+        }
+        foreach (var child in node.Children) {
+            AddControlEvents(child, allowed);
+        }
+    }
+
     /// <summary>Invokes a PowerShell event handler and converts its response to a TUI reply.</summary>
     /// <param name="script">The PowerShell callback script.</param>
     /// <param name="ev">The control interaction delivered to the callback.</param>
@@ -151,21 +166,33 @@ public sealed class InvokeTuiCommand : CustomTuiCommand {
             throw new ArgumentException("TUI handlers must emit no output or one hashtable with State, Close and/or Value. Assign other command output to a variable.");
         }
 
-        object? Get(string key) {
-            foreach (DictionaryEntry pair in response) {
-                if (string.Equals(pair.Key.ToString(), key, StringComparison.OrdinalIgnoreCase)) {
-                    return pair.Value is PSObject item && item.BaseObject is not PSCustomObject ? item.BaseObject : pair.Value;
-                }
+        return ReadReply(response);
+    }
+
+    private static TuiReply ReadReply(IDictionary response) {
+        object? update = null, close = null, value = null;
+        bool hasState = false, hasClose = false, hasValue = false;
+        foreach (DictionaryEntry pair in response) {
+            string? key = pair.Key.ToString();
+            if (!hasState && string.Equals(key, "State", StringComparison.OrdinalIgnoreCase)) {
+                update = Unwrap(pair.Value);
+                hasState = true;
             }
-
-            return null;
+            else if (!hasClose && string.Equals(key, "Close", StringComparison.OrdinalIgnoreCase)) {
+                close = Unwrap(pair.Value);
+                hasClose = true;
+            }
+            else if (!hasValue && string.Equals(key, "Value", StringComparison.OrdinalIgnoreCase)) {
+                value = Unwrap(pair.Value);
+                hasValue = true;
+            }
         }
-
-        object? update = Get("State");
         if (update is not null && update is not IDictionary) {
             throw new ArgumentException("Handler State must be a dictionary.");
         }
 
-        return new(update as IDictionary, LanguagePrimitives.IsTrue(Get("Close")), Get("Value"));
+        return new(update as IDictionary, LanguagePrimitives.IsTrue(close), value);
     }
+
+    private static object? Unwrap(object? value) => value is PSObject item && item.BaseObject is not PSCustomObject ? item.BaseObject : value;
 }

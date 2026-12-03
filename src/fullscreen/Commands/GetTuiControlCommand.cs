@@ -16,56 +16,24 @@ public sealed class GetTuiControlCommand : PSCmdlet {
     /// <inheritdoc/>
     protected override void ProcessRecord() {
         foreach (string name in Name) {
-            var pattern = new WildcardPattern(name, WildcardOptions.IgnoreCase);
-            bool found = false;
-            foreach (var control in TuiControlCatalog.All.OrderBy(control => control.Category).ThenBy(control => control.Name)) {
-                if (pattern.IsMatch(control.Name)) {
-                    found = true;
-                    var result = new PSObject();
-                    result.TypeNames.Insert(0, "fullscreen.TuiControl");
-                    void Add(
-                        string property,
-                        object value
-                    ) =>
-                        result.Properties.Add(new PSNoteProperty(property, value));
-                    Add("Name", control.Name);
-                    Add("Category", control.Category);
-                    Add("Description", control.Description);
-                    Add("ReusedBy", control.ReusedBy);
-                    Add("Binding", control.Binding);
-                    Add("Events", control.Events);
-                    Add("Properties", control.Properties);
-                    Add("Live", control.Live);
-                    Add("NativeProperties", control.NativeProperties.Select(property => {
-                        var detail = new PSObject();
-                        detail.Properties.Add(new PSNoteProperty("Name", property.Name));
-                        detail.Properties.Add(new PSNoteProperty("Type", property.Type));
-                        detail.Properties.Add(new PSNoteProperty("Choices", property.Choices));
-                        detail.Properties.Add(new PSNoteProperty("Description", property.Description));
-                        return detail;
-                    }).ToArray());
-                    Add("PropertyDetails", TuiControlCatalog.Properties(control.Name).Select(property => {
-                        var detail = new PSObject();
-                        detail.Properties.Add(new PSNoteProperty("Name", property.Name));
-                        detail.Properties.Add(new PSNoteProperty("Type", property.Type));
-                        detail.Properties.Add(new PSNoteProperty("DefaultValue", property.DefaultValue));
-                        detail.Properties.Add(new PSNoteProperty("Choices", property.Choices));
-                        detail.Properties.Add(new PSNoteProperty("Group", property.Group));
-                        detail.Properties.Add(new PSNoteProperty("Description", property.Description));
-                        return detail;
-                    }).ToArray());
-                    WriteObject(result, false);
+            if (!WildcardPattern.ContainsWildcardCharacters(name)) {
+                string? canonical = TuiDocument.ControlTypes.FirstOrDefault(candidate => candidate.Equals(name, StringComparison.OrdinalIgnoreCase));
+                if (canonical is not null) {
+                    WriteObject(TuiControlProjection.Create(TuiControlCatalog.Get(canonical)), false);
                 }
+                else {
+                    WriteError(new ErrorRecord(new ArgumentException($"Unknown TUI control '{name}'."),
+                        "FullscreenTuiControlNotFound", ErrorCategory.ObjectNotFound, name));
+                }
+                continue;
             }
-
-            if (!found && !WildcardPattern.ContainsWildcardCharacters(name)) {
-                WriteError(new ErrorRecord(
-                    new ArgumentException($"Unknown TUI control '{name}'."),
-                    "FullscreenTuiControlNotFound",
-                    ErrorCategory.ObjectNotFound,
-                    name
-                ));
+            var pattern = new WildcardPattern(name, WildcardOptions.IgnoreCase);
+            foreach (var control in TuiControlCatalog.Sorted) {
+                if (pattern.IsMatch(control.Name)) {
+                    WriteObject(TuiControlProjection.Create(control), false);
+                }
             }
         }
     }
+
 }

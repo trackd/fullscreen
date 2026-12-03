@@ -12,6 +12,8 @@ public sealed partial class TextMatePreview : Visual {
     private readonly bool _forced;
     private Visual _content = new TextBlock("");
     private string? _loaded;
+    internal bool ShowMissingNotice { get; init; } = true;
+    internal bool RenderMarkdown { get; init; } = true;
     /// <summary>Gets or sets the source text to parse or display.</summary>
     [Bindable]
     public partial string Text { get; set; }
@@ -45,8 +47,10 @@ public sealed partial class TextMatePreview : Visual {
             // Unknown extensions (.txt) are plain text; only a missing module or a forced language shows a notice.
             string? notice = null;
             try {
-                next = _language is not null
-                    && SyntaxPreview.Render(Text, _language, _path, _forced, out notice) is { } renderable ? Spectre(renderable) : Plain(_forced || notice == SyntaxPreview.MissingNotice ? notice : null);
+                next = RenderMarkdown && _language is ("markdown" or "md" or ".md" or ".markdown")
+                    ? new Media.MarkdownView(Text, baseDirectory: _path is null ? "" : System.IO.Path.GetDirectoryName(_path) ?? "")
+                    : _language is not null
+                    && SyntaxPreview.Render(Text, _language, _path, _forced, out notice) is { } renderable ? Spectre(renderable) : Plain(_forced || ShowMissingNotice && notice == SyntaxPreview.MissingNotice ? notice : null);
             }
             catch (Exception error) when (error is not OutOfMemoryException) {
                 next = Plain(_forced ? error.Message : null);
@@ -68,9 +72,8 @@ public sealed partial class TextMatePreview : Visual {
         return view;
     }
 
-    private TextBlock Plain(string? notice) =>
-        new(FileReader.Sanitize(notice is null ? Text : notice +
-        "\n\n" + Text, true));
+    private Visual Plain(string? notice) =>
+        Media.MultilineText.Create(notice is null ? Text : notice + "\n\n" + Text);
     /// <inheritdoc/>
     protected override void ArrangeCore(in Rectangle finalRect) =>
         _content.Arrange(finalRect);

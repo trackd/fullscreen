@@ -21,6 +21,14 @@ public static class ChartPresenters {
         ChartRenderer renderer = ChartRenderer.Auto,
         TerminalPixelMetrics? metrics = null,
         CancellationToken cancellationToken = default
+    ) => Create(terminal, renderer, metrics, false, cancellationToken);
+
+    internal static ITerminalGraphicsPresenter? Create(
+        TerminalInstance terminal,
+        ChartRenderer renderer,
+        TerminalPixelMetrics? metrics,
+        bool forceImages,
+        CancellationToken cancellationToken = default
     ) {
         ArgumentNullException.ThrowIfNull(terminal);
         if (!Enum.IsDefined(renderer)) {
@@ -32,19 +40,45 @@ public static class ChartPresenters {
             ? TerminalProbeResult.Unknown
             : TerminalFeatureProbe.Get(terminal, cancellationToken);
         var capabilities = evidence.Completed ? evidence.Capabilities : terminal.Graphics.Capabilities;
+        // DA1 has no Kitty/iTerm2 bit. Preserve passive direct-image detection alongside DA1's Sixel result.
+        var passive = terminal.Graphics.Capabilities;
+        if (Files.ImagePreview.SupportsDirect(passive) && capabilities.SupportState != TerminalGraphicsSupportState.Disabled) {
+            capabilities = new TerminalGraphicsCapabilities {
+                SupportState = passive.SupportState,
+                SupportedProtocols = [.. capabilities.SupportedProtocols.Union(passive.SupportedProtocols.Where(protocol => protocol is TerminalGraphicsProtocol.Kitty or TerminalGraphicsProtocol.ITerm2))],
+                PreferredProtocol = passive.PreferredProtocol,
+                IsMultiplexer = passive.IsMultiplexer,
+                SupportsStaticImages = true,
+                SupportsRealTimeUpdates = capabilities.SupportsRealTimeUpdates,
+                PixelMetrics = capabilities.PixelMetrics ?? passive.PixelMetrics,
+                DetectionSource = capabilities.DetectionSource + " + " + passive.DetectionSource,
+                Diagnostics = capabilities.Diagnostics
+            };
+        }
         bool fallbackMetrics = (metrics ?? evidence.Metrics) is not { CellPixelWidth: > 0, CellPixelHeight: > 0 }
             && capabilities.PixelMetrics is not { CellPixelWidth: > 0, CellPixelHeight: > 0 };
+        var imageMetricsCandidate = metrics ?? evidence.Metrics ?? capabilities.PixelMetrics;
         metrics = FullscreenHost.ResolveChartMetrics(
             capabilities,
             metrics ?? evidence.Metrics ?? terminal.Graphics.Capabilities.PixelMetrics,
             terminal.Size);
+        if (metrics is null && (forceImages || Files.ImagePreview.SupportsDirect(capabilities))) {
+            metrics = imageMetricsCandidate is { CellPixelWidth: > 0, CellPixelHeight: > 0 }
+                ? imageMetricsCandidate
+                : new TerminalPixelMetrics(terminal.Size.Columns * 8, terminal.Size.Rows * 16, 8, 16, terminal.Size.Columns, terminal.Size.Rows);
+        }
         ITerminalGraphicsPresenter? presenter = renderer switch {
+            ChartRenderer.Native when (forceImages || SixelChartPresenter.SupportsSixel(capabilities) || Files.ImagePreview.SupportsDirect(capabilities))
+                && metrics is { } nativeImageMetrics => new SixelChartPresenter(capabilities, nativeImageMetrics) { ImagesOnly = true, AllowUndetectedImages = forceImages },
             ChartRenderer.Native => null,
             // ChartRenderer.Drcs => new DrcsChartPresenter(capabilities),
             // ChartRenderer.DrcsUniversal => new DrcsChartPresenter(capabilities, DrcsFontScope.Universal),
             ChartRenderer.Regis when evidence.Regis => new RegisChartPresenterPrototype(terminal, evidence),
             ChartRenderer.Auto or ChartRenderer.Sixel when SixelChartPresenter.SupportsSixel(capabilities)
                 && metrics is { CellPixelWidth: > 0, CellPixelHeight: > 0 } value => new SixelChartPresenter(capabilities, value) { UsesFallbackMetrics = fallbackMetrics },
+            ChartRenderer.Auto when Files.ImagePreview.SupportsDirect(capabilities)
+                && metrics is { CellPixelWidth: > 0, CellPixelHeight: > 0 } imageMetrics => new SixelChartPresenter(capabilities, imageMetrics) { ImagesOnly = true },
+            _ when forceImages && metrics is { } forcedMetrics => new SixelChartPresenter(capabilities, forcedMetrics) { ImagesOnly = true, AllowUndetectedImages = true },
             _ => null
         };
         if (presenter is not null) {
@@ -68,6 +102,6 @@ public static class ChartPresenters {
     ) =>
         app is { IsGraphicsPresentationEnabled: true }
         && Presenters.TryGetValue(app.Terminal, out var presenter)
-        && (presenter is SixelChartPresenter || presenter is DrcsChartPresenter && kind <= GraphKind.BoxPlot
+        && (presenter is SixelChartPresenter { ImagesOnly: false } || presenter is DrcsChartPresenter && kind <= GraphKind.BoxPlot
         || presenter is RegisChartPresenterPrototype && RegisChartPresenterPrototype.Supports(kind));
 }

@@ -32,11 +32,16 @@ public sealed class DiagnosticsTests {
         ui.Key(TerminalKey.F12, () => TerminalOverlayBounds.DebugVisible(ui.App));
         ui.Tick();
         ui.Tick();
-        Assert.AreEqual(5, chrome.DiagnosticsBounds.Height);
-        var native = TerminalOverlayBounds.Debug(ui.App);
-        Assert.AreEqual(native.Bottom - 1, chrome.DiagnosticsBounds.Y, "Details must share the existing overlay's bottom border.");
-        Assert.AreEqual(native.Width, chrome.DiagnosticsBounds.Width);
+        Assert.AreEqual(11, chrome.DiagnosticsBounds.Height);
+        Assert.IsLessThanOrEqualTo(78, chrome.DiagnosticsBounds.Width);
+        Assert.AreEqual(1, chrome.DiagnosticsBounds.Y);
+        Assert.AreEqual(chrome.DiagnosticsBounds, TerminalOverlayBounds.Debug(ui.App));
         Assert.IsLessThan(height, chrome.DiagnosticsBounds.Bottom, "Details must not be pinned to the viewport footer.");
+        string current = string.Concat(System.Xml.Linq.XDocument.Parse(ui.App.CaptureSvg()).Descendants()
+            .Where(element => element.Name.LocalName == "text").Select(element => element.Value));
+        Assert.Contains("Diagnostics", current);
+        Assert.Contains("Graphics", current);
+        Assert.DoesNotContain("Wake64", current, "The compact inspector must replace the verbose upstream overlay.");
         Assert.AreSame(focus, ui.App.FocusedElement);
         Assert.Contains($"{width}x{height} cells", ui.Output);
         Assert.Contains("Native -> Native", ui.Output);
@@ -56,6 +61,12 @@ public sealed class DiagnosticsTests {
         var details = ui.App.Root.EnumerateVisualsDepthFirst().OfType<TerminalDiagnosticsOverlay>().Single();
         Assert.IsFalse(details.IsHitTestVisible);
         Assert.AreEqual(chrome.DiagnosticsBounds, TerminalOverlayBounds.Window(details), "Graphics must mask only the painted details, not the viewport-sized host.");
+        int originalHeight = chrome.DiagnosticsBounds.Height;
+        ui.Mouse(TerminalMouseKind.Down, TerminalMouseButton.Left, chrome.DiagnosticsBounds.X + 3,
+            chrome.DiagnosticsBounds.Y + 7, () => chrome.DiagnosticsBounds.Height > originalHeight);
+        Assert.AreSame(focus, ui.App.FocusedElement, "Expanding diagnostics must preserve the editor's focus.");
+        ui.Mouse(TerminalMouseKind.Up, TerminalMouseButton.Left, chrome.DiagnosticsBounds.X + 3,
+            chrome.DiagnosticsBounds.Y + 7, () => true);
         ui.Key(TerminalKey.F12, () => chrome.DiagnosticsBounds.Height == 0);
         Assert.AreSame(focus, ui.App.FocusedElement);
         var modalEditor = new TextBox("Modal draft");
@@ -65,6 +76,9 @@ public sealed class DiagnosticsTests {
         ui.App.Focus(modalEditor);
         ui.Key(TerminalKey.F12, () => chrome.DiagnosticsBounds.Height > 0);
         ui.Tick();
+        Assert.AreSame(modalEditor, ui.App.FocusedElement);
+        int expandedHeight = chrome.DiagnosticsBounds.Height;
+        ui.Key(TerminalKey.F12, () => chrome.DiagnosticsBounds.Height > expandedHeight, TerminalModifiers.Shift);
         Assert.AreSame(modalEditor, ui.App.FocusedElement);
         Assert.AreSame(details, ui.App.Root.EnumerateVisualsDepthFirst().Last(visual => ReferenceEquals(visual.Parent, ui.App.Root)), "The complete F12 overlay must stay above modal windows.");
         ui.Key(TerminalKey.F12, () => chrome.DiagnosticsBounds.Height == 0);

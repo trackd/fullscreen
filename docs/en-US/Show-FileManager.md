@@ -42,7 +42,8 @@ press ? for the full key reference.
 
 With PassThru, the selected paths are returned when you accept them. Syntax
 highlighting uses the optional TextMate module (L chooses the language), and
-image previews use the optional Sixel module in a Sixel-capable terminal; a
+Markdown rendering is built in. Image previews use Kitty/iTerm2 directly, or
+the optional Sixel module in a Sixel-capable terminal; a
 notice is shown otherwise.
 
 ## EXAMPLES

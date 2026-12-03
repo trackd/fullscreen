@@ -210,7 +210,7 @@ $handler = @{
         }
 """);
         foreach (var node in Nodes(document.Root)) {
-            foreach (string kind in TuiControlCatalog.Describe(node.Type).Events) {
+            foreach (string kind in TuiControlCatalog.Get(node.Type).Events) {
                 if (kind == "Expand" && !node.Lazy) {
                     continue;
                 }
@@ -288,6 +288,7 @@ if (-not $result.Cancelled) {
             "FLogView" => "collection of plain-text or JSON log lines; replace to refresh.",
             "Spectre" => "runtime Spectre IRenderable or $null; keep live objects out of layout defaults.",
             "Code" => "source text (Markdown unless Language is set); assign state to update the display.",
+            "Markdown" => "Markdown source; assign state to update the document.",
             "Image" => "image file path; assign state to show another image.",
             _ => "display value converted to text; assign state to update the display."
         };

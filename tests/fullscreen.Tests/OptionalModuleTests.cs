@@ -35,7 +35,7 @@ public sealed class OptionalModuleTests {
     public void TextMatePreviewFallsBackToPlainText() {
         static string Text(TextMatePreview preview) {
             preview.Measure(new LayoutConstraints(0, 60, 0, 10));
-            return preview.EnumerateVisualsDepthFirst().OfType<TextBlock>().Single().Text ?? "";
+            return string.Join('\n', preview.EnumerateVisualsDepthFirst().OfType<TextBlock>().Select(line => line.Text));
         }
         Assert.AreEqual(SyntaxPreview.MissingNotice + "\n\nvar a = 1;", Text(SyntaxPreview.File("var a = 1;", "a.cs")), "Without TextMate the file stays readable, with an install notice.");
         Assert.AreEqual("plain", Text(SyntaxPreview.File("plain", "LICENSE")), "Files without an extension are plain text.");
@@ -91,5 +91,40 @@ public sealed class OptionalModuleTests {
             Assert.Contains("\x1b[40X", output.ToString(), "A removed image must erase its cells.");
         }
         finally { ImagePreview.SixelPresenter = false; Runspace.DefaultRunspace = previousRunspace; }
+    }
+
+    [TestMethod]
+    public void UnsupportedDirectFormatFallsBackToSixelWithNativeSizeLimitAndOptionalUpscaling() {
+        string path = System.IO.Path.GetTempFileName();
+        // A GIF header with native dimensions; the mocked module owns decoding.
+        File.WriteAllBytes(path, [71, 73, 70, 56, 57, 97, 160, 0, 160, 0]);
+        using var runspace = RunspaceFactory.CreateRunspace(InitialSessionState.CreateDefault2());
+        runspace.Open();
+        var previousRunspace = Runspace.DefaultRunspace;
+        Runspace.DefaultRunspace = runspace;
+        ImagePreview.SixelPresenter = true;
+        ImagePreview.Capabilities = new TerminalGraphicsCapabilities {
+            SupportState = TerminalGraphicsSupportState.Confirmed,
+            SupportedProtocols = [TerminalGraphicsProtocol.Kitty, TerminalGraphicsProtocol.Sixel]
+        };
+        try {
+            using (var setup = PowerShell.Create(RunspaceMode.CurrentRunspace)) {
+                setup.AddScript("New-Module -Name Sixel -ScriptBlock { function ConvertTo-Sixel { param($Path, $Width, $Height, $Protocol, [switch]$Force) $global:FittedCalls += \"$Width x $Height;\"; $s = [psobject]::new(\"$([char]27)P0;1q#0~$([char]27)\\\"); $s.PSObject.Properties.Add([psnoteproperty]::new('Height', $Height)); $s } } | Import-Module").Invoke();
+            }
+            var preview = new ImagePreview(path);
+            Arrange(preview, 100, 100);
+            Assert.AreEqual(TerminalGraphicsProtocol.Sixel, preview.ActualProtocol);
+            Assert.IsNotNull(preview.Payload);
+            Assert.AreEqual("20 x 10;", runspace.SessionStateProxy.GetVariable("FittedCalls"));
+            preview.AllowUpscale = true;
+            Arrange(preview, 101, 100);
+            Assert.AreEqual("20 x 10;101 x 51;", runspace.SessionStateProxy.GetVariable("FittedCalls"));
+        }
+        finally {
+            ImagePreview.SixelPresenter = false;
+            ImagePreview.Capabilities = TerminalGraphicsCapabilities.None;
+            Runspace.DefaultRunspace = previousRunspace;
+            File.Delete(path);
+        }
     }
 }

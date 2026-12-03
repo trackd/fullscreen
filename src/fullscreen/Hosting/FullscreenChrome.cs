@@ -1,4 +1,6 @@
+using XenoAtom.Terminal;
 using XenoAtom.Terminal.UI;
+using XenoAtom.Terminal.UI.Commands;
 using XenoAtom.Terminal.UI.Controls;
 using XenoAtom.Terminal.UI.Geometry;
 using XenoAtom.Terminal.UI.Input;
@@ -12,7 +14,13 @@ internal sealed class FullscreenChrome : Visual {
     private readonly Visual _content;
     private readonly Button _close;
     private readonly TerminalDiagnosticsOverlay _diagnostics = new();
+    private const string DiagnosticsDetailsCommand = "Fullscreen.Diagnostics.Details";
+    private Command? _diagnosticsCommand;
     private Visual? _layer;
+    private Visual? _diagnosticsFocus;
+    private long _diagnosticsUpdated;
+    private ITerminalGraphicsPresenter? _diagnosticsPresenter;
+    private Charts.ChartRenderer _diagnosticsRenderer;
     internal Rectangle CloseBounds => _close.Bounds;
     internal Rectangle DiagnosticsBounds => _diagnostics.PaintedBounds;
     internal IReadOnlyList<string> DiagnosticsLines => _diagnostics.Lines;
@@ -21,11 +29,28 @@ internal sealed class FullscreenChrome : Visual {
         if (App is not { } app) {
             return;
         }
-        bool visible = Charts.TerminalOverlayBounds.DebugVisible(app);
-        _diagnostics.IsVisible = visible;
-        if (!visible) {
+        bool toggled = Charts.TerminalOverlayBounds.ConsumeDebugToggle(app);
+        if (toggled) {
+            _diagnostics.IsVisible = !_diagnostics.IsVisible;
+            if (!_diagnostics.IsVisible) {
+                Charts.TerminalOverlayBounds.StopDebugMetrics(app);
+            }
+            app.RequestFullRender();
+        }
+        if (!_diagnostics.IsVisible) {
+            _diagnostics.Refresh();
             return;
         }
+        _diagnosticsFocus = app.FocusedElement;
+        BringDiagnosticsToFront();
+        long timestamp = System.Diagnostics.Stopwatch.GetTimestamp();
+        if (!toggled && ReferenceEquals(graphics, _diagnosticsPresenter) && requested == _diagnosticsRenderer
+            && timestamp - _diagnosticsUpdated < System.Diagnostics.Stopwatch.Frequency / 4) {
+            return;
+        }
+        _diagnosticsUpdated = timestamp;
+        _diagnosticsPresenter = graphics;
+        _diagnosticsRenderer = requested;
         var capabilities = graphics?.Capabilities ?? app.Terminal.Graphics.Capabilities;
         var pixels = graphics is Charts.SixelChartPresenter sixel ? sixel.PixelMetrics : capabilities.PixelMetrics;
         string geometry = pixels is { } size
@@ -33,18 +58,33 @@ internal sealed class FullscreenChrome : Visual {
             : "pixel geometry unavailable";
         string actual = graphics switch {
             null => "Native",
+            Charts.SixelChartPresenter { ImagesOnly: true } => "Native",
             Charts.SixelChartPresenter => "Sixel",
             Charts.RegisChartPresenterPrototype => "Regis",
             _ => graphics.GetType().Name
         };
-        _diagnostics.TerminalDetails = $"Terminal: {app.Terminal.Size.Columns}x{app.Terminal.Size.Rows} cells; TERM={Safe(Environment.GetEnvironmentVariable("TERM"))}; program={Safe(Environment.GetEnvironmentVariable("TERM_PROGRAM"))}";
-        _diagnostics.GraphicsDetails = $"Graphics: {requested} -> {actual}; {capabilities.SupportState}; source={Safe(capabilities.DetectionSource)}";
-        _diagnostics.GeometryDetails = $"Geometry: {geometry}" + (graphics is Charts.SixelChartPresenter { UsesFallbackMetrics: true } ? " (8x16 fallback)" : "");
-        _diagnostics.Refresh();
-        if (_layer is WindowLayer layer && !ReferenceEquals(layer.EnumerateVisualsDepthFirst().LastOrDefault(visual => ReferenceEquals(visual.Parent, layer)), _diagnostics)) {
-            layer.RemoveWindow(_diagnostics);
-            layer.AddWindow(_diagnostics);
+        _diagnostics.TerminalDetails = $"{app.Terminal.Size.Columns}x{app.Terminal.Size.Rows} cells · {Safe(Environment.GetEnvironmentVariable("TERM_PROGRAM"))}";
+        _diagnostics.GraphicsDetails = $"{requested} -> {actual}; source={Safe(capabilities.DetectionSource)}";
+        int kitty = 0, inline = 0, sixelImages = 0;
+        foreach (var visual in _content.EnumerateVisualsDepthFirst()) {
+            if (visual is not Files.ImagePreview { Payload: not null } image) {
+                continue;
+            }
+            switch (image.ActualProtocol) {
+                case XenoAtom.Terminal.TerminalGraphicsProtocol.Kitty:
+                    kitty++;
+                    break;
+                case XenoAtom.Terminal.TerminalGraphicsProtocol.ITerm2:
+                    inline++;
+                    break;
+                case XenoAtom.Terminal.TerminalGraphicsProtocol.Sixel:
+                    sixelImages++;
+                    break;
+            }
         }
+        _diagnostics.ImageDetails = kitty + inline + sixelImages == 0 ? "none ready" : $"Kitty {kitty}  ·  Inline {inline}  ·  Sixel {sixelImages} ready";
+        _diagnostics.GeometryDetails = geometry + (graphics is Charts.SixelChartPresenter { UsesFallbackMetrics: true } ? " (8x16 fallback)" : "");
+        _diagnostics.Refresh();
     }
 
     private static string Safe(string? value) =>
@@ -82,7 +122,23 @@ internal sealed class FullscreenChrome : Visual {
     protected override void OnAttachedToApp(TerminalApp app) {
         base.OnAttachedToApp(app);
         _layer = Parent;
+        Charts.TerminalOverlayBounds.Register(app, _diagnostics);
         _layer?.PointerPressedRouted += OnLayerPointerPressed;
+        _diagnosticsCommand = new Command {
+            Id = DiagnosticsDetailsCommand,
+            LabelMarkup = "Expand diagnostics details",
+            Gesture = new KeyGesture(TerminalKey.F12, TerminalModifiers.Shift),
+            Presentation = CommandPresentation.None,
+            CanExecute = _ => _diagnostics.IsVisible,
+            IsVisible = _ => _diagnostics.IsVisible,
+            ConsumesGestureWhenUnavailable = false,
+            Execute = _ => {
+                _diagnostics.ToggleDetails();
+                BringDiagnosticsToFront();
+            }
+        };
+        // Scoped command routing climbs through the root even when a modal disables global commands.
+        app.Root.AddCommand(_diagnosticsCommand);
         if (_layer is WindowLayer layer) {
             layer.AddWindow(_diagnostics);
         }
@@ -90,14 +146,28 @@ internal sealed class FullscreenChrome : Visual {
 
     protected override void OnDetachedFromApp(TerminalApp app) {
         _layer?.PointerPressedRouted -= OnLayerPointerPressed;
+        if (_diagnosticsCommand is not null) {
+            app.Root.Commands.Remove(_diagnosticsCommand);
+            _diagnosticsCommand = null;
+        }
         if (_layer is WindowLayer layer) {
             layer.RemoveWindow(_diagnostics);
         }
         _layer = null;
+        Charts.TerminalOverlayBounds.Unregister(app);
         base.OnDetachedFromApp(app);
     }
 
     private void OnLayerPointerPressed(object? sender, PointerEventArgs e) {
+        if (!e.Handled && e.RoutingPhase == RoutingPhase.Preview
+            && e.RawEvent?.Button == XenoAtom.Terminal.TerminalMouseButton.Left && _diagnostics.HandlePointer(e)) {
+            e.Handled = true;
+            if (_diagnosticsFocus is { IsVisible: true, IsEnabled: true } focus && App is { } app && focus.App == app && app.FocusedElement != focus) {
+                app.Focus(focus);
+            }
+            BringDiagnosticsToFront();
+            return;
+        }
         if (e.Handled
             || e.RoutingPhase != RoutingPhase.Preview
             || e.RawEvent?.Button != XenoAtom.Terminal.TerminalMouseButton.Left
@@ -109,6 +179,15 @@ internal sealed class FullscreenChrome : Visual {
         e.Handled = true;
         _app.RequestClose();
     }
+
+    private void BringDiagnosticsToFront() {
+        if (_diagnostics.IsVisible && _layer is WindowLayer layer
+            && !ReferenceEquals(layer.EnumerateVisualsDepthFirst().LastOrDefault(visual => ReferenceEquals(visual.Parent, layer)), _diagnostics)) {
+            layer.RemoveWindow(_diagnostics);
+            layer.AddWindow(_diagnostics);
+        }
+    }
+
 
     protected override int ChildrenCount => 2;
 
