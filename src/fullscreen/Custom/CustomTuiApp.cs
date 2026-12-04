@@ -321,7 +321,8 @@ public sealed partial class CustomTuiApp : IFullscreenApp {
 
                 break;
             case "Code":
-                control = new CodeControl(text, node.Language ?? "markdown", forced: node.Language is not null);
+            case "TextMate":
+                control = new CodeControl(text, node.Language ?? "markdown", forced: node.Language is not null) { PreferTextMate = true };
                 break;
             case "Markdown":
                 control = new Media.MarkdownView(text, ImagePath(node.Path), string.IsNullOrEmpty(node.BaseDirectory) ? _directory : ImagePath(node.BaseDirectory)) { Protocol = Enum.Parse<Media.ImageProtocol>(node.Protocol ?? "Auto", true) };

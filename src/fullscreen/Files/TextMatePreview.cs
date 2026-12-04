@@ -14,6 +14,7 @@ public sealed partial class TextMatePreview : Visual {
     private string? _loaded;
     internal bool ShowMissingNotice { get; init; } = true;
     internal bool RenderMarkdown { get; init; } = true;
+    internal bool PreferTextMate { get; init; }
     /// <summary>Gets or sets the source text to parse or display.</summary>
     [Bindable]
     public partial string Text { get; set; }
@@ -48,10 +49,12 @@ public sealed partial class TextMatePreview : Visual {
             string? notice = null;
             try {
                 var language = _language.AsSpan().TrimStart('.');
-                next = RenderMarkdown && (language.Equals("markdown", StringComparison.OrdinalIgnoreCase) || language.Equals("md", StringComparison.OrdinalIgnoreCase))
-                    ? new Media.MarkdownView(Text, baseDirectory: _path is null ? "" : System.IO.Path.GetDirectoryName(_path) ?? "")
-                    : _language is not null
-                    && SyntaxPreview.Render(Text, _language, _path, _forced, out notice) is { } renderable ? Spectre(renderable) : Plain(_forced || ShowMissingNotice && notice == SyntaxPreview.MissingNotice ? notice : null);
+                bool markdown = RenderMarkdown && (language.Equals("markdown", StringComparison.OrdinalIgnoreCase) || language.Equals("md", StringComparison.OrdinalIgnoreCase));
+                object? rendered = _language is not null && (!markdown || PreferTextMate)
+                    ? SyntaxPreview.Render(Text, _language, _path, _forced, out notice) : null;
+                next = rendered is Visual native ? native : rendered is not null ? Spectre(rendered)
+                    : markdown ? new Media.MarkdownView(Text, baseDirectory: _path is null ? "" : System.IO.Path.GetDirectoryName(_path) ?? "")
+                    : Plain(_forced || ShowMissingNotice && notice == SyntaxPreview.MissingNotice ? notice : null);
             }
             catch (Exception error) when (error is not OutOfMemoryException) {
                 next = Plain(_forced ? error.Message : null);

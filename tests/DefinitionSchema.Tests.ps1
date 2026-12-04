@@ -1,6 +1,18 @@
 BeforeAll { Import-Module (Join-Path $PSScriptRoot '../output/fullscreen.psd1') -Force }
 
 Describe 'Definition schema contracts' {
+    It 'Preserves source bindings for the <ControlType> control' -ForEach @(
+        @{ ControlType = 'TextMate' }
+        @{ ControlType = 'Code' }
+    ) {
+        $control = New-TuiControl -Type $ControlType -Id source -Bind source -Property @{ Language = 'powershell' }
+        $definition = New-TuiDefinition -Root $control -State @{ source = 'Get-Process' }
+        $copy = ($definition | ConvertTo-Json -Depth 64) | New-TuiDefinition
+        $copy.Root.Type | Should -BeExactly $ControlType
+        $copy.Root.Language | Should -BeExactly 'powershell'
+        $copy.Root.Bind | Should -BeExactly 'source'
+        $copy.State.source | Should -BeExactly 'Get-Process'
+    }
     It 'Round-trips the versioned starter through JSON' {
         $starter = New-TuiDefinition
         $clone = ($starter | ConvertTo-Json -Depth 64) | New-TuiDefinition

@@ -287,7 +287,7 @@ if (-not $result.Cancelled) {
             "FTable" => "collection of row objects; replace the collection to refresh rows.",
             "FLogView" => "collection of plain-text or JSON log lines; replace to refresh.",
             "Spectre" => "runtime Spectre IRenderable or $null; keep live objects out of layout defaults.",
-            "Code" => "source text (Markdown unless Language is set); assign state to update the display.",
+            "Code" or "TextMate" => "source text (Markdown unless Language is set); assign state to update the display.",
             "Markdown" => "Markdown source; assign state to update the document.",
             "Image" => "image file path; assign state to show another image.",
             _ => "display value converted to text; assign state to update the display."
