@@ -4,6 +4,15 @@ using System.Management.Automation.Language;
 using fullscreen.Themes;
 
 namespace fullscreen.Commands;
+
+/// <summary>Accepts a credential's password wherever a sudo SecureString is expected.</summary>
+public sealed class SudoPasswordTransformationAttribute : ArgumentTransformationAttribute {
+    /// <inheritdoc/>
+    public override object Transform(EngineIntrinsics engineIntrinsics, object inputData) {
+        object value = inputData is PSObject wrapped ? wrapped.BaseObject : inputData;
+        return value is PSCredential credential ? credential.Password : value;
+    }
+}
 /// <summary>Converts monitor view names and aliases to the monitor view enumeration.</summary>
 public sealed class MonitorViewTransformationAttribute : ArgumentTransformationAttribute {
     /// <inheritdoc/>

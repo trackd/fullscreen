@@ -171,9 +171,16 @@ $layout = New-TuiDefinition -Title 'Control gallery' -State @{
                 }
                 @{
                     Id = 'details'
-                    Type = 'Code'
+                    Type = 'TextMate'
                     Bind = 'details'
                     Height = 4
+                }
+                @{
+                    Id = 'codeAlias'
+                    Type = 'Code'
+                    Text = 'Get-Process | Select-Object -First 5'
+                    Language = 'powershell'
+                    Height = 3
                 }
                 @{
                     Id = 'trend'

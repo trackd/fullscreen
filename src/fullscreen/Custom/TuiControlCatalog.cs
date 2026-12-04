@@ -280,7 +280,7 @@ public static class TuiControlCatalog {
                 "SelectionBind",
                 "RangeBind"
             ], false),
-            "Code" => ("Display", "Built-in Markdown by default; optional TextMate syntax highlighting when Language is set.", "ffile, fmc, fobject", "Bind: source text", [], [
+            "Code" or "TextMate" => ("Display", "TextMate source rendering: native XenoAtom with TextMate 0.4.0+, legacy Spectre bridge for older versions. Code is an alias; Markdown falls back to the built-in renderer without TextMate.", "ffile, fmc, fobject", "Bind: source text", [], [
                 "Bind",
                 "Language"
             ], false),

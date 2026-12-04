@@ -1,6 +1,20 @@
 # Chart cookbook
 
-Use [Out-Chart](../en-US/Out-Chart.md) for parameters and pipeline contracts. These recipes cover calculated axes, selections and specialized chart inputs. See [terminal graphics](terminal-graphics.md) for renderer setup.
+Use [Out-Chart](../en-US/Out-Chart.md) for parameters and pipeline contracts. These recipes
+cover calculated axes, selections and specialized chart inputs. See [terminal
+graphics](terminal-graphics.md) for renderer setup.
+
+Choose a recipe:
+
+- [Basic plots and selections](#basic-plots-and-selections)
+- [Live data](#live-data)
+- [Comparisons and error bounds](#comparisons-and-error-bounds)
+- [Specialized numeric charts](#specialized-numeric-charts)
+- [Hierarchies and schedules](#hierarchies-and-schedules)
+- [Relationships](#relationships)
+- [Stacked composition](#stacked-composition)
+
+## Basic plots and selections
 
 ### Example 1: Choose properties interactively
 
@@ -16,8 +30,8 @@ Open the complete process objects and use X, Y and G to choose fields and style.
 Get-Process | Out-Chart -XProperty ProcessName -YProperty CPU, WorkingSet64 -GraphType Bars
 ```
 
-Compare properties on a shared scale. Choose properties with comparable units
-for a useful comparison, or toggle individual properties in the Y menu.
+Compare properties on a shared scale. Choose properties with comparable units for a useful
+comparison, or toggle individual properties in the Y menu.
 
 ### Example 3: Plot scalar numbers
 
@@ -43,8 +57,8 @@ Get-Process | Out-Chart -XProperty @{
 } -GraphType Bars
 ```
 
-The viewer retains the complete Process objects. Add or edit calculated fields
-inside the X/Y menus, or use Memory MB for Top/Bottom ranking.
+The viewer retains the complete Process objects. Add or edit calculated fields inside the
+X/Y menus, or use Memory MB for Top/Bottom ranking.
 
 ### Example 5: Return an interactively chosen subset
 
@@ -53,8 +67,8 @@ $subset = Get-Process | Out-Chart -YProperty WorkingSet64 -PassThru
 $subset | Select-Object ProcessName, CPU, WorkingSet64
 ```
 
-Choose Top 30 (or another filter) inside the viewer, then press Q or F10 to
-return those original Process objects. Escape cancels without returning rows.
+Choose Top 30 (or another filter) inside the viewer, then press Q or F10 to return those
+original Process objects. Escape cancels without returning rows.
 
 ### Example 6: Aggregate filtered objects
 
@@ -62,8 +76,10 @@ return those original Process objects. Escape cancels without returning rows.
 Get-Process | Out-Chart -GroupBy ProcessName -YProperty WorkingSet64 -Aggregate Sum -GraphType HorizontalBars
 ```
 
-Grouping keeps the original member objects available for inspection and PassThru.
-GroupBy without Aggregate counts members. Row filters run before aggregation.
+Grouping keeps the original member objects available for inspection and PassThru. GroupBy
+without Aggregate counts members. Row filters run before aggregation.
+
+## Live data
 
 ### Example 7: Refresh a live snapshot
 
@@ -74,12 +90,16 @@ Out-Chart -Refresh {
 ```
 
 Refresh runs on the UI thread; keep the script quick. Space pauses/resumes.
-Unchanged, reused PowerShell records containing only scalar note properties
-reuse their existing chart data. Replacement objects, calculated expressions,
-adapted getters and nested mutable values retain conservative refresh behavior
-so inspection sources and externally computed values do not become stale.
-Opening the data table freezes refresh until it closes. Applying a table subset
-or selecting a range pauses refresh for stable inspection.
+
+Unchanged, reused PowerShell records containing only scalar note properties reuse their
+existing chart data. Replacement objects, calculated expressions, adapted getters and nested
+mutable values retain conservative refresh behavior so inspection sources and externally
+computed values do not become stale.
+
+Opening the data table freezes refresh until it closes. Applying a table subset or selecting
+a range pauses refresh for stable inspection.
+
+## Comparisons and error bounds
 
 ### Example 8: Show absolute error bounds
 
@@ -96,9 +116,9 @@ $measurements = 1..12 | ForEach-Object {
 $measurements | Out-Chart -XProperty Time -YProperty Mean -LowerProperty Low -UpperProperty High -GraphType ErrorBars
 ```
 
-Low and High are absolute lower/upper values. The Chart menu can export SVG,
-plot-only PNG, CSV or configuration JSON. Reopen saved settings with
-Out-Chart's Configuration parameter (using the file saved in the viewer).
+Low and High are absolute lower/upper values. The Chart menu can export SVG, plot-only PNG,
+CSV or configuration JSON. Reopen saved settings with Out-Chart's Configuration parameter
+(using the file saved in the viewer).
 
 ### Example 9: Compare columns with target and forecast lines
 
@@ -114,10 +134,10 @@ $measurements = 1..12 | ForEach-Object {
 $measurements | Out-Chart -XProperty Sample -YProperty Actual, Target, Forecast -GraphType ColumnLine -SeriesRole Column, Line, Line -ShowLegend
 ```
 
-All three measurements share one Y axis. Change roles and colors in Graph /
-Series styles; click a legend entry to toggle visibility without losing source
-rows. Change GraphType to Line, Area or Bars to compare the same generated
-response-time data. Areas overlay rather than stack.
+All three measurements share one Y axis. Change roles and colors in Graph / Series styles;
+click a legend entry to toggle visibility without losing source rows. Change GraphType to
+Line, Area or Bars to compare the same generated response-time data. Areas overlay rather
+than stack.
 
 ### Example 10: Show proportional pie slices
 
@@ -143,9 +163,9 @@ $weights = @(
 $weights | Out-Chart -XProperty Category -YProperty Weight -GraphType Pie -ShowLegend
 ```
 
-One selected Y property supplies nonnegative weights; input rows are slices.
-Zero/missing weights have no slice; an all-zero total displays an empty state.
-Row legend entries show weights and percentages and select the original row.
+One selected Y property supplies nonnegative weights; input rows are slices. Zero/missing
+weights have no slice; an all-zero total displays an empty state. Row legend entries show
+weights and percentages and select the original row.
 
 ### Example 11: Compare semicircular load lanes
 
@@ -171,10 +191,10 @@ $loads = @(
 $loads | Out-Chart -XProperty Resource -YProperty Load -GraphType Gauge -Minimum 0 -Maximum 100 -ShowLegend
 ```
 
-Input rows become concentric semicircular lanes with a green-to-red load
-gradient. Change GraphType to RadialBars for full-circle lanes colored by row.
-Both modes default to 0-100, reject negatives, and visibly mark values outside
-the configured range with an exclamation mark. Missing lanes retain their slot.
+Input rows become concentric semicircular lanes with a green-to-red load gradient. Change
+GraphType to RadialBars for full-circle lanes colored by row. Both modes default to 0-100,
+reject negatives, and visibly mark values outside the configured range with an exclamation
+mark. Missing lanes retain their slot.
 
 ### Example 12: Compare resource profiles on radar spokes
 
@@ -204,11 +224,12 @@ $profiles = @(
 $profiles | Out-Chart -XProperty Resource -YProperty Actual, Target -GraphType Radar -Minimum 0 -Maximum 100 -ShowLegend
 ```
 
-At least three ordered input rows form category spokes; Y properties are
-compared series using one shared numeric scale. Signed values are supported
-with automatic bounds. Missing values break polygon edges rather than becoming
-zero. Click a vertex or segment to select its nearest original row, or click
-a series legend entry to toggle visibility.
+At least three ordered input rows form category spokes; Y properties are compared series
+using one shared numeric scale. Signed values are supported with automatic bounds. Missing
+values break polygon edges rather than becoming zero. Click a vertex or segment to select
+its nearest original row, or click a series legend entry to toggle visibility.
+
+## Specialized numeric charts
 
 ### Example 13: Inspect signed cumulative changes
 
@@ -242,9 +263,9 @@ $changes = @(
 $changes | Out-Chart -XProperty Category -YProperty Change -GraphType Waterfall -ShowLegend
 ```
 
-Starts at zero and draws each signed increment between its cumulative start
-and end. Positive/negative bars use success/error colors. Bounds refer to
-cumulative endpoints, not the individual increments.
+Starts at zero and draws each signed increment between its cumulative start and end.
+Positive/negative bars use success/error colors. Bounds refer to cumulative endpoints, not
+the individual increments.
 
 ### Example 14: Inspect a signed matrix with missing cells
 
@@ -284,10 +305,9 @@ $matrix = @(
 $matrix | Out-Chart -XProperty Category -YProperty Actual, Target -GraphType Heatmap -Minimum -25 -Maximum 25 -ShowLegend
 ```
 
-Y properties are named matrix rows; the six objects are ordered columns.
-The shared legend shows the color range and missing-cell convention. Zero is
-colored normally, while missing values stay blank. Click a cell to inspect
-its original object and selected series.
+Y properties are named matrix rows; the six objects are ordered columns. The shared legend
+shows the color range and missing-cell convention. Zero is colored normally, while missing
+values stay blank. Click a cell to inspect its original object and selected series.
 
 ### Example 15: Compare market size and composition
 
@@ -312,8 +332,8 @@ $markets = @(
 $markets | Out-Chart -XProperty Market -YProperty Alpha, Beta -GraphType Marimekko -ShowLegend
 ```
 
-Widths encode totals 40, 20 and 60; each column stacks to 100 percent.
-Legend entries toggle components; selection retains the original market row.
+Widths encode totals 40, 20 and 60; each column stacks to 100 percent. Legend entries toggle
+components; selection retains the original market row.
 
 ### Example 16: Inspect fixed-amount price reversals
 
@@ -329,8 +349,10 @@ $prices = foreach ($price in 100, 110, 108, 104, 95, 100, 111, 106, 90) {
 $prices | Out-Chart -XProperty Time -YProperty Close -GraphType Kagi -ReversalAmount 5 -ShowLegend
 ```
 
-The two-unit retracement at 108 is omitted. Five-unit reversals create new
-columns; original dates remain available through axis labels and inspection.
+The two-unit retracement at 108 is omitted. Five-unit reversals create new columns; original
+dates remain available through axis labels and inspection.
+
+## Hierarchies and schedules
 
 ### Example 17: Aggregate exclusive profiling samples by frame hierarchy
 
@@ -370,10 +392,13 @@ $frames = @(
 $frames | Out-Chart -GraphType Flamegraph -FrameNameProperty Name -ShowLegend
 ```
 
-Main has 15 inclusive samples, worker has 13 (4 self), and parse has 9.
-These three depths occupy three rows, leaving empty height in a large terminal.
-Click zooms into a frame; U/0 returns to its parent/all roots and / searches names.
-Add FlameReverse to put roots at the top. No setup or external profiler is needed.
+Main has 15 inclusive samples, worker has 13 (4 self), and parse has 9. These three depths
+occupy three rows, leaving empty height in a large terminal.
+
+Click zooms into a frame; U/0 returns to its parent/all roots and / searches names. Add
+FlameReverse to put roots at the top.
+
+No setup or external profiler is needed.
 
 ### Example 18: Inspect overlapping schedule intervals and a release milestone
 
@@ -401,9 +426,11 @@ $tasks = @(
 $tasks | Out-Chart -GraphType Gantt -ProgressProperty Progress -ShowLegend -Title 'Schedule (UTC)'
 ```
 
-Input rows keep separate lanes. Completed fractions color the left portion of
-each interval; Release is a zero-duration milestone. Use Up/Down to scroll tasks,
-wheel to zoom time when `-EnableZoom` is set, and click an interval then D to inspect the original record.
+Input rows keep separate lanes. Completed fractions color the left portion of each interval;
+Release is a zero-duration milestone. Use Up/Down to scroll tasks, wheel to zoom time when
+`-EnableZoom` is set, and click an interval then D to inspect the original record.
+
+## Relationships
 
 ### Example 20: Draw a flow with separate nodes and connections
 
@@ -440,8 +467,8 @@ $edges = @(
 Out-Chart -Nodes $nodes -Edges $edges -GraphType FlowChart -Title 'Approval' -ShowLegend
 ```
 
-Connections are separate records, not nested Links or a parent hierarchy.
-Click a node or edge and press Enter to inspect its original record.
+Connections are separate records, not nested Links or a parent hierarchy. Click a node or
+edge and press Enter to inspect its original record.
 
 ### Example 21: Draw an undirected network
 
@@ -476,8 +503,10 @@ $edges = @(
 Out-Chart -Nodes $nodes -Edges $edges -GraphType NetworkDiagram -Title 'LAN' -ShowLegend
 ```
 
-Directed defaults to true. Set it to false for an undirected connection;
-NetworkDiagram can show both kinds. Layout is deterministic for unchanged data.
+Directed defaults to true. Set it to false for an undirected connection; NetworkDiagram can
+show both kinds. Layout is deterministic for unchanged data.
+
+## Stacked composition
 
 ### Example 22: Stack additive outcome counts
 
@@ -505,8 +534,8 @@ $outcomes = @(
 $outcomes | Out-Chart -XProperty Day -YProperty NoRetry, Retried, Failed -GraphType StackedArea -ShowLegend
 ```
 
-These are disjoint nonnegative request outcomes. The total area is the number
-of requests; individual bands preserve each outcome's contribution.
+These are disjoint nonnegative request outcomes. The total area is the number of requests;
+individual bands preserve each outcome's contribution.
 
 ### Example 23: Compare normalized composition with missing and idle samples
 
@@ -546,5 +575,5 @@ $outcomes = @(
 $outcomes | Out-Chart -XProperty Day -YProperty NoRetry, Retried, Failed -GraphType PercentStackedArea -ShowLegend -Theme Monokai
 ```
 
-The complete nonzero samples total 100 percent. Missing and zero-total samples
-leave gaps rather than inventing shares. Inspection still returns raw counts.
+The complete nonzero samples total 100 percent. Missing and zero-total samples leave gaps
+rather than inventing shares. Inspection still returns raw counts.

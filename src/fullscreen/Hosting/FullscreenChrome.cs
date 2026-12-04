@@ -12,6 +12,7 @@ namespace fullscreen.Hosting;
 internal sealed class FullscreenChrome : Visual {
     private readonly IFullscreenApp _app;
     private readonly Visual _content;
+    private readonly Themes.ThemePalette _palette;
     private readonly Button _close;
     private readonly TerminalDiagnosticsOverlay _diagnostics = new();
     private const string DiagnosticsDetailsCommand = "Fullscreen.Diagnostics.Details";
@@ -83,6 +84,9 @@ internal sealed class FullscreenChrome : Visual {
             }
         }
         _diagnostics.ImageDetails = kitty + inline + sixelImages == 0 ? "none ready" : $"Kitty {kitty}  ·  Inline {inline}  ·  Sixel {sixelImages} ready";
+        if (graphics is Charts.SixelChartPresenter images && images.Kitty.Transmission == true) {
+            _diagnostics.ImageDetails += $" · placeholders {images.Kitty.GetSupport(KittyFeatures.UnicodePlaceholders).ToString().ToLowerInvariant()}";
+        }
         _diagnostics.GeometryDetails = geometry + (graphics is Charts.SixelChartPresenter { UsesFallbackMetrics: true } ? " (8x16 fallback)" : "");
         _diagnostics.Refresh();
     }
@@ -96,6 +100,7 @@ internal sealed class FullscreenChrome : Visual {
 
     internal FullscreenChrome(IFullscreenApp app, Themes.ThemePalette palette) {
         _app = app;
+        _palette = palette;
         _content = app.Root;
         _close = new Button("×") {
             MinHeight = 1,
@@ -121,6 +126,7 @@ internal sealed class FullscreenChrome : Visual {
     // to themselves; preview pointer presses there so the close target stays live.
     protected override void OnAttachedToApp(TerminalApp app) {
         base.OnAttachedToApp(app);
+        app.Root.SetStyle(_palette.Controls);
         _layer = Parent;
         Charts.TerminalOverlayBounds.Register(app, _diagnostics);
         _layer?.PointerPressedRouted += OnLayerPointerPressed;

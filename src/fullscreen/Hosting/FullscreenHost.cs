@@ -66,6 +66,12 @@ public static class FullscreenHost {
             });
             var terminalOptions = CreateTerminalOptions();
             using var inputMode = WindowsConsoleInputMode.Capture();
+            using var output = ConsoleFrameOutput.Install();
+            if (output is not null) {
+                // Preserve the scoped writer: the default backend's UTF-8 setup
+                // resets Console.Out. Our writer already encodes UTF-8 directly.
+                terminalOptions.PreferUtf8Output = false;
+            }
             using var session = Terminal.Open(options: terminalOptions);
             using ITerminalGraphicsPresenter? graphics = Charts.ChartPresenters.Create(
                 session.Instance, chartRenderer, metrics: null, cancellationToken: cancellationToken,
@@ -107,6 +113,9 @@ public static class FullscreenHost {
         }
         foreach (var image in root.EnumerateVisualsDepthFirst().OfType<Files.ImagePreview>()) {
             image.Dispose();
+        }
+        if (root.App is { } app) {
+            Media.ImageSourceCache.Release(app);
         }
     }
 

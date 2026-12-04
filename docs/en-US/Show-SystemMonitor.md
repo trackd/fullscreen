@@ -24,7 +24,7 @@ Show-SystemMonitor [-RefreshRate <int>] [-SampleInterval <int>] [-Filter <string
  [-SortBy <ProcessSort>] [-View <MonitorView>] [-GraphType <GraphKind>] [-ChartRenderer <ChartRenderer>] [-Tree] [-Column <ProcessColumn[]>]
  [-ExcludeColumn <ProcessColumn[]>] [-NetworkColumn <NetworkColumn[]>]
  [-ExcludeNetworkColumn <NetworkColumn[]>] [-GpuColumn <GpuColumn[]>]
- [-ExcludeGpuColumn <GpuColumn[]>] [-TimeoutSeconds <int>] [-Sudo] [-SudoPrompt <scriptblock>] [-Theme <Object>] [-Minimal]
+ [-ExcludeGpuColumn <GpuColumn[]>] [-TimeoutSeconds <int>] [-Sudo <securestring>] [-Theme <Object>] [-Minimal]
  [<CommonParameters>]
 ```
 
@@ -35,7 +35,7 @@ Show-SystemMonitor -Session <PSSession> [-RefreshRate <int>] [-SampleInterval <i
  [-Filter <string>] [-SortBy <ProcessSort>] [-View <MonitorView>] [-GraphType <GraphKind>] [-ChartRenderer <ChartRenderer>] [-Tree]
  [-Column <ProcessColumn[]>] [-ExcludeColumn <ProcessColumn[]>] [-NetworkColumn <NetworkColumn[]>]
  [-ExcludeNetworkColumn <NetworkColumn[]>] [-GpuColumn <GpuColumn[]>]
- [-ExcludeGpuColumn <GpuColumn[]>] [-TimeoutSeconds <int>] [-Sudo] [-SudoPrompt <scriptblock>] [-Theme <Object>] [-Minimal]
+ [-ExcludeGpuColumn <GpuColumn[]>] [-TimeoutSeconds <int>] [-Sudo <securestring>] [-Theme <Object>] [-Minimal]
  [<CommonParameters>]
 ```
 
@@ -47,7 +47,7 @@ Show-SystemMonitor -ComputerName <string> [-RefreshRate <int>] [-SampleInterval 
  [-Column <ProcessColumn[]>] [-ExcludeColumn <ProcessColumn[]>] [-NetworkColumn <NetworkColumn[]>]
  [-ExcludeNetworkColumn <NetworkColumn[]>] [-GpuColumn <GpuColumn[]>]
  [-ExcludeGpuColumn <GpuColumn[]>] [-Credential <pscredential>] [-ConfigurationName <string>]
- [-TimeoutSeconds <int>] [-Sudo] [-SudoPrompt <scriptblock>] [-Theme <Object>] [-Minimal] [<CommonParameters>]
+ [-TimeoutSeconds <int>] [-Sudo <securestring>] [-Theme <Object>] [-Minimal] [<CommonParameters>]
 ```
 
 ## ALIASES
@@ -69,9 +69,11 @@ Available metrics depend on the operating system, hardware, drivers and access.
 Missing values are not measured zero. VMs report the guest's view; GPU shared
 memory and per-process totals are not necessarily physical VRAM usage.
 
-Linux sudo is opt-in through -Sudo. -SudoPrompt can supply a SecureString when
-non-interactive sudo is insufficient; see those parameters for authentication
-behavior. Remote collection uses the target computer's permissions.
+Linux sudo is opt-in by supplying -Sudo. Pass a SecureString or PSCredential;
+null or empty reuses -Credential.Password when supplied, otherwise permits only
+passwordless/cached sudo. Remote collection starts with the remote account's
+permissions and, when Sudo is supplied, can elevate protected telemetry reads
+with sudo on the target. The UI and monitor actions retain the account's permissions.
 
 See the system monitor guide for views, metric interpretation and troubleshooting.
 
@@ -115,17 +117,27 @@ Start in Users and continue sampling dashboard metrics when switching views.
 ftop -View Users -SampleInterval 2000
 ```
 
-### Example 5: Opt in to sudo and provide an optional password prompt
+### Example 5: Opt in to passwordless sudo or supply a password
 
 ```powershell
-Show-SystemMonitor -View Gpu -Sudo -SudoPrompt {
-    param($request)
-    Read-Host -Prompt "Sudo on $($request.Target): $($request.Reason)" -AsSecureString
-}
+Show-SystemMonitor -View Gpu -Sudo $null
+
+$sudoPassword = Read-Host -Prompt 'Sudo password on the collector host' -AsSecureString
+Show-SystemMonitor -View Gpu -Sudo $sudoPassword
 ```
 
-The callback is skipped when ordinary permissions or non-interactive sudo are
-enough. Omit SudoPrompt for unattended operation using `-Sudo` alone.
+Null or an empty SecureString reuses Credential.Password when supplied, otherwise
+permits only passwordless or cached sudo. Sudo also accepts a PSCredential directly:
+
+```powershell
+$credential = Get-Credential -UserName 'linux-user'
+Show-SystemMonitor -ComputerName linux-host -Credential $credential -Sudo $credential
+Show-SystemMonitor -ComputerName linux-host -Credential $credential -Sudo $null
+```
+
+A supplied nonempty sudo password takes precedence and is used only when
+authentication is required, before the UI starts. Omitting Sudo disables elevation,
+even with Credential. There is no implicit password prompt.
 
 ## PARAMETERS
 
@@ -533,37 +545,22 @@ HelpMessage: ''
 
 ### -Sudo
 
-Permit sudo for protected Linux device telemetry. Disabled by default, including
-when explicitly passed as `-Sudo:$false`. The collector first tries its current
-permissions, then an isolated non-interactive sudo reader when needed. This does
-not elevate the UI, process inspection or monitor actions. Applies to the target
-computer when using Session or ComputerName.
+Opt into sudo for protected Linux device telemetry. Pass a SecureString password
+or PSCredential (its Password is used; its username is ignored). Null or an empty
+SecureString reuses an explicitly supplied Credential.Password, or otherwise permits
+only passwordless or cached sudo. A nonempty explicit sudo password takes precedence.
+Omit Sudo to disable sudo, even with Credential. The collector first tries its
+current permissions and non-interactive sudo; a nonempty password authenticates once before the UI starts
+only when required. Rejected authentication leaves unprivileged telemetry available.
+
+Passwords go through sudo's standard input on the collector host, never process
+arguments or logs. The caller retains ownership of the supplied SecureString;
+the monitor disposes its temporary copy. Sudo authenticates the collector's current
+user. It does not elevate the UI, process inspection or monitor actions. Applies
+to the target computer when using Session or ComputerName.
 
 ```yaml
-Type: System.Management.Automation.SwitchParameter
-DefaultValue: ''
-SupportsWildcards: false
-Aliases: []
-ParameterSets:
-- Name: (All)
-  Position: Named
-  IsRequired: false
-  ValueFromPipeline: false
-  ValueFromPipelineByPropertyName: false
-  ValueFromRemainingArguments: false
-```
-
-### -SudoPrompt
-
-Optional password callback, requiring Sudo. Receives a request with Target and
-Reason properties and must return one SecureString or no output to cancel.
-Runs only when authentication is needed, before the fullscreen UI starts.
-Plaintext strings and multiple results are rejected. Credentials are sent to
-sudo through standard input on the collector host and are not retained for
-later prompts. A rejected authentication continues with unprivileged telemetry.
-
-```yaml
-Type: System.Management.Automation.ScriptBlock
+Type: System.Security.SecureString
 DefaultValue: ''
 SupportsWildcards: false
 Aliases: []

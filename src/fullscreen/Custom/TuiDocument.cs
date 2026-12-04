@@ -50,6 +50,7 @@ public sealed partial class TuiDocument {
         "Progress",
         "Border",
         "Code",
+        "TextMate",
         "Markdown",
         "Image",
         "Rule",
@@ -435,7 +436,7 @@ public sealed partial class TuiDocument {
             }
 
             if (node.Bind.Length != 0 && !NativeTuiControls.Contains(node.Type)
-                && node.Type is not ("Text" or "TextBox" or "TextArea" or "CheckBox" or "Select" or "Progress" or "Code"
+                && node.Type is not ("Text" or "TextBox" or "TextArea" or "CheckBox" or "Select" or "Progress" or "Code" or "TextMate"
                 or "Image" or "Markdown"
                 or "Chart"
                 or "FTable"
@@ -575,7 +576,7 @@ public sealed class TuiNode {
     public string Id { get; set; } = "";
 
     private string? _language;
-    /// <summary>Code control TextMate language id or extension; blank is Markdown.</summary>
+    /// <summary>TextMate/Code control language id or extension; blank is Markdown.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Language {
         get => _language;

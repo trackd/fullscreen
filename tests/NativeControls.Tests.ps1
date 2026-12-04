@@ -4,7 +4,9 @@ BeforeAll {
 }
 Describe 'Native widget composition' {
     It 'Separates Fullscreen controls from native widgets and exposes their configurable properties' {
-        @(Get-TuiControl).Count | Should -Be 91
+        @(Get-TuiControl).Count | Should -Be 92
+        (Get-TuiControl TextMate).Properties | Should -Contain 'Language'
+        (Get-TuiControl Code).Description | Should -Match 'alias'
         ((Get-TuiControl FTable).Binding) | Should -Match 'original'
         ((Get-TuiControl FLogView).Description) | Should -Match 'Severity'
         ((Get-TuiControl Table).Description) | Should -Match 'Native XenoAtom'

@@ -38,6 +38,12 @@ Property supplies control-specific options listed by Get-TuiControl and cannot
 override named base parameters. See the control cookbook for styling, charts,
 composite widgets and specialized input formats.
 
+TextMate highlights source supplied through Text or Bind. Code is a compatibility
+name for the same control. TextMate versions earlier than 0.4.0 use the Spectre
+bridge; 0.4.0 and newer provide native XenoAtom output. The native API is still
+under development. Markdown remains a separate built-in control, and Spectre
+continues to accept runtime IRenderable objects from the caller.
+
 ## EXAMPLES
 
 ### Example 1: Create a bound text control

@@ -3,6 +3,7 @@ using System.Management.Automation;
 namespace fullscreen.Files;
 /// <summary>Creates syntax-highlighted text and Markdown previews.</summary>
 public static class SyntaxPreview {
+    private static readonly Version NativeOutputVersion = new(0, 4, 0);
     internal const string MissingNotice = "Install-Module TextMate for syntax highlighting.";
     /// <summary>Creates a Markdown preview visual.</summary>
     /// <param name="text">The source text to parse or display.</param>
@@ -34,7 +35,7 @@ public static class SyntaxPreview {
     // Test-TextMate decides which extensions have grammars.
     private static string? Language(string fileName) =>
         Path.GetExtension(fileName) is { Length: > 1 } extension ? extension : null;
-    /// <summary>Returns a Spectre renderable, or null with a notice when the module is missing or has no grammar.</summary>
+    /// <summary>Returns a native visual for TextMate 0.4.0+, or the legacy Spectre renderable.</summary>
     internal static object? Render(string text, string language, string? path, bool forced, out string? notice) {
         using var pipeline = OptionalModule.Open("TextMate");
         notice = pipeline is null ? MissingNotice : null;
@@ -51,7 +52,11 @@ public static class SyntaxPreview {
             pipeline.AddParameter(language.StartsWith('.') ? "Extension" : "Language", language);
         }
 
-        if (pipeline.Invoke() is not [{ BaseObject: true }]) {
+        // Inspect the selected formatter, rather than an arbitrary loaded module
+        // version. Keep metadata discovery in the same round trip as the grammar check.
+        pipeline.AddStatement().AddCommand("Microsoft.PowerShell.Core\\Get-Command")
+            .AddParameter("Name", "TextMate\\Format-TextMate").AddParameter("ErrorAction", ActionPreference.Stop);
+        if (pipeline.Invoke() is not [{ BaseObject: true }, { BaseObject: CommandInfo formatter }]) {
             notice = $"TextMate has no grammar for '{language}'.";
             return null;
         }
@@ -61,6 +66,10 @@ public static class SyntaxPreview {
         // TextMate's path context, including Markdown's relative link base.
         bool fileInput = path is not null && System.IO.File.Exists(path) && new FileInfo(path).Length <= 65536;
         pipeline.AddCommand("TextMate\\Format-TextMate").AddParameter("Language", language).AddParameter("ErrorAction", ActionPreference.Stop);
+        bool native = formatter.Module?.Version >= NativeOutputVersion;
+        if (native) {
+            pipeline.AddParameter("OutputFormat", "Fullscreen");
+        }
         // TextMate treats direct arguments as paths and pipeline input as source.
         if (fileInput) {
             pipeline.AddParameter("InputObject", path);
@@ -75,6 +84,10 @@ public static class SyntaxPreview {
             throw new InvalidOperationException("Format-TextMate did not return one renderable.");
         }
 
-        return output[0].BaseObject;
+        object result = output[0].BaseObject;
+        if (native && result is not XenoAtom.Terminal.UI.Visual) {
+            throw new InvalidOperationException("TextMate Fullscreen output did not return a compatible XenoAtom visual. Load fullscreen before TextMate and verify the native adapter is included in the TextMate build.");
+        }
+        return result;
     }
 }

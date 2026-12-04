@@ -47,6 +47,38 @@ Describe 'Repository documentation' {
         $unexpected | Should -BeNullOrEmpty
     }
 
+    It 'Resolves local section links in guides and maintainer references' {
+        $files = Get-ChildItem (Join-Path $projectRoot 'docs/guides'), (Join-Path $projectRoot 'docs/maintainers') -Filter '*.md' -File
+        foreach ($file in $files) {
+            $text = Get-Content -LiteralPath $file.FullName -Raw
+            $text = [regex]::Replace($text, '(?ms)^```.*?^```\s*$', '')
+            foreach ($match in [regex]::Matches($text, '\]\(([^)]+#[^)]+|#[^)]+)\)')) {
+                $target = $match.Groups[1].Value.Trim('<', '>')
+                if ($target -match '^(https?:|mailto:)') {
+                    continue
+                }
+                $parts = $target -split '#', 2
+                $targetPath = if ($parts[0]) { Join-Path $file.DirectoryName $parts[0] } else { $file.FullName }
+                $targetText = Get-Content -LiteralPath $targetPath -Raw
+                $targetText = [regex]::Replace($targetText, '(?ms)^```.*?^```\s*$', '')
+                $anchors = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+                $counts = @{}
+                foreach ($heading in [regex]::Matches($targetText, '(?m)^#{1,6}\s+(.+?)\s*$')) {
+                    $slug = [regex]::Replace($heading.Groups[1].Value.ToLowerInvariant(), '[^\p{L}\p{N}\p{M} _-]', '').Replace(' ', '-')
+                    if ($counts.ContainsKey($slug)) {
+                        $counts[$slug]++
+                        $slug += '-' + $counts[$slug]
+                    }
+                    else {
+                        $counts[$slug] = 0
+                    }
+                    $null = $anchors.Add($slug)
+                }
+                $anchors.Contains([Uri]::UnescapeDataString($parts[1])) | Should -BeTrue -Because "$($file.Name) links to section $target"
+            }
+        }
+    }
+
     It 'Keeps PowerShell examples in guides and the README parseable' {
         $files = @(Get-Item (Join-Path $projectRoot 'README.md')) +
             @(Get-ChildItem (Join-Path $projectRoot 'docs/guides') -Filter '*.md' -File)

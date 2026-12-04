@@ -71,16 +71,25 @@ Describe 'Parameter binding and passive completion' {
         { & $Call } | Should -Throw -ExceptionType ([Management.Automation.ParameterBindingException])
     }
 
-    It 'Requires explicit sudo opt in before invoking a sudo callback' {
-        foreach ($call in @(
-            { Show-SystemMonitor -SudoPrompt { throw 'Callback must not run' } -ErrorAction Stop }
-            { Show-SystemMonitor -Sudo:$false -SudoPrompt { throw 'Callback must not run' } -ErrorAction Stop }
-        )) {
-            $failure = $null
-            try { & $call }
-            catch { $failure = $_ }
-            $failure | Should -Not -BeNullOrEmpty
-            $failure.FullyQualifiedErrorId | Should -Match '^SudoPromptRequiresSudo'
+    It 'Binds sudo credentials and passwords while rejecting plaintext' {
+        $command = Get-Command Show-SystemMonitor
+        $command.Parameters.Sudo.ParameterType | Should -Be ([Security.SecureString])
+        $command.Parameters.ContainsKey('SudoPrompt') | Should -BeFalse
+        $empty = [Security.SecureString]::new()
+        $password = ConvertTo-SecureString 'binding-fixture' -AsPlainText -Force
+        $credential = [Management.Automation.PSCredential]::new('fixture-user', $password)
+        try {
+            foreach ($value in @($null, $empty, $password, $credential, [Management.Automation.PSCredential]::Empty)) {
+                # Invalid Theme stops after binding without opening a terminal.
+                { Show-SystemMonitor -Sudo $value -Theme @{ Accent = 'invalid' } -ErrorAction Stop } |
+                    Should -Throw "*parameter 'Theme'*"
+            }
+            { Show-SystemMonitor -Sudo 'plaintext-fixture' -ErrorAction Stop } |
+                Should -Throw -ExceptionType ([Management.Automation.ParameterBindingException])
+        }
+        finally {
+            $empty.Dispose()
+            $password.Dispose()
         }
     }
 
