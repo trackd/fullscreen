@@ -16,8 +16,15 @@ public sealed class TextMateIntegrationTests {
     private sealed class ModuleFixture : IDisposable {
         private readonly string _directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), Guid.NewGuid().ToString("N"));
         private readonly Runspace? _previous = Runspace.DefaultRunspace;
-        internal readonly Runspace Runspace = RunspaceFactory.CreateRunspace(InitialSessionState.CreateDefault2());
+        internal readonly Runspace Runspace = CreateFixtureRunspace();
         internal readonly TextBlock Native = new("Native TextMate output");
+        private static Runspace CreateFixtureRunspace() {
+            var state = InitialSessionState.CreateDefault2();
+            // This runspace loads only our generated fixture module. Avoid inheriting
+            // the runner's script policy without changing process or machine policy.
+            state.AuthorizationManager = new AuthorizationManager("Fullscreen.TextMateFixture");
+            return RunspaceFactory.CreateRunspace(state);
+        }
         internal ModuleFixture(string version) {
             Directory.CreateDirectory(_directory);
             File.WriteAllText(System.IO.Path.Combine(_directory, "TextMate.psd1"), $"@{{ RootModule = 'TextMate.psm1'\n ModuleVersion = '{version}'\n FunctionsToExport = @('Test-TextMate','Format-TextMate') }}");
