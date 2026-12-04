@@ -36,16 +36,15 @@ public static class ChartPresenters {
         }
         cancellationToken.ThrowIfCancellationRequested();
 
-        var evidence = renderer == ChartRenderer.Native
-            ? TerminalProbeResult.Unknown
-            : TerminalFeatureProbe.Get(terminal, cancellationToken);
+        // Image transports are independent of the selected chart renderer.
+        var evidence = TerminalFeatureProbe.Get(terminal, cancellationToken);
         var capabilities = evidence.Completed ? evidence.Capabilities : terminal.Graphics.Capabilities;
         // DA1 has no Kitty/iTerm2 bit. Preserve passive direct-image detection alongside DA1's Sixel result.
         var passive = terminal.Graphics.Capabilities;
         if (Files.ImagePreview.SupportsDirect(passive) && capabilities.SupportState != TerminalGraphicsSupportState.Disabled) {
             capabilities = new TerminalGraphicsCapabilities {
                 SupportState = passive.SupportState,
-                SupportedProtocols = [.. capabilities.SupportedProtocols.Union(passive.SupportedProtocols.Where(protocol => protocol is TerminalGraphicsProtocol.Kitty or TerminalGraphicsProtocol.ITerm2))],
+                SupportedProtocols = [.. capabilities.SupportedProtocols.Union(passive.SupportedProtocols.Where(protocol => protocol == TerminalGraphicsProtocol.ITerm2 || protocol == TerminalGraphicsProtocol.Kitty && evidence.Kitty.Transmission != false))],
                 PreferredProtocol = passive.PreferredProtocol,
                 IsMultiplexer = passive.IsMultiplexer,
                 SupportsStaticImages = true,
@@ -82,6 +81,10 @@ public static class ChartPresenters {
             _ => null
         };
         if (presenter is not null) {
+            if (presenter is SixelChartPresenter images) {
+                images.Kitty = evidence.Kitty;
+                images.OutputTerminal = terminal;
+            }
             Register(terminal, presenter);
         }
         else {

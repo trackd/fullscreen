@@ -23,25 +23,32 @@ internal sealed record TerminalProbeResult(
     bool Regis,
     TerminalPixelMetrics? Metrics
 ) {
+    internal KittyCapabilities Kitty { get; init; }
     internal static TerminalProbeResult Unknown { get; } = new(false, false, false, false, null);
     internal static TerminalProbeResult Incomplete { get; } = new(true, false, false, false, null);
 
     internal TerminalGraphicsCapabilities Capabilities => new() {
-        SupportState = Sixel || Regis ? TerminalGraphicsSupportState.Confirmed : TerminalGraphicsSupportState.Unsupported,
-        PreferredProtocol = Sixel ? TerminalGraphicsProtocol.Sixel : TerminalGraphicsProtocol.None,
-        SupportedProtocols = Sixel ? [TerminalGraphicsProtocol.Sixel] : [],
-        SupportsStaticImages = Sixel || Regis,
+        SupportState = Sixel || Regis || Kitty.Transmission == true ? TerminalGraphicsSupportState.Confirmed : TerminalGraphicsSupportState.Unsupported,
+        PreferredProtocol = Sixel ? TerminalGraphicsProtocol.Sixel : Kitty.Transmission == true ? TerminalGraphicsProtocol.Kitty : TerminalGraphicsProtocol.None,
+        SupportedProtocols = (Sixel, Kitty.Transmission == true) switch {
+            (true, true) => [TerminalGraphicsProtocol.Sixel, TerminalGraphicsProtocol.Kitty],
+            (true, false) => [TerminalGraphicsProtocol.Sixel],
+            (false, true) => [TerminalGraphicsProtocol.Kitty],
+            _ => []
+        },
+        SupportsStaticImages = Sixel || Regis || Kitty.Transmission == true,
         SupportsRealTimeUpdates = Sixel || Regis,
         PixelMetrics = Metrics,
-        DetectionSource = Completed ? "VT DA1" : "VT unavailable",
-        Diagnostics = [Completed ? "Graphics features confirmed by DA1." : "No complete DA1 reply; using terminal cells."]
+        DetectionSource = !Completed ? "VT unavailable" : Kitty.Transmission is not null ? "VT graphics" : "VT DA1",
+        Diagnostics = [Completed ? "Graphics capabilities assessed by fenced VT replies." : "No complete DA1 reply; using terminal cells."]
     };
 }
 
 /// <summary>Owns one fenced startup query before XenoAtom starts reading input.</summary>
 internal static class TerminalFeatureProbe {
     internal const string DeviceQuery = "\x1b[c";
-    internal const string Query = "\x1b[16t\x1b[14t\x1b[18t\x1b[c";
+    internal const string Query = KittyFeatureProbe.Query + "\x1b[16t\x1b[14t\x1b[18t\x1b[c";
+    internal const string KittyQuery = KittyFeatureProbe.Query + DeviceQuery;
     internal const int TimeoutMilliseconds = 1500;
     private static readonly ConditionalWeakTable<TerminalInstance, TerminalProbeResult> Results = [];
     private static readonly TerminalProbeCache ConsoleCache = new();
@@ -92,6 +99,7 @@ internal static class TerminalFeatureProbe {
             attempted = true;
             transport.Write(DeviceQuery);
             bool negotiated = false;
+            KittyCapabilities kitty = default;
             var sequence = new StringBuilder();
             var keys = new List<ConsoleKeyInfo>();
             int cellWidth = 0, cellHeight = 0, pixelWidth = 0, pixelHeight = 0;
@@ -119,7 +127,7 @@ internal static class TerminalFeatureProbe {
                 string response = sequence.ToString();
                 sequence.Clear();
                 if (TryDeviceAttributes(response, out bool sixel, out bool regis)) {
-                    if (!negotiated && (sixel || regis)) {
+                    if (!negotiated) {
                         // ConPTY can answer DA1 locally while forwarding size queries.
                         // Request geometry only after graphics are advertised.
                         negotiated = true;
@@ -127,7 +135,7 @@ internal static class TerminalFeatureProbe {
                         columns = size.Columns;
                         rows = size.Rows;
                         keys.Clear();
-                        transport.Write(Query);
+                        transport.Write(sixel || regis ? Query : KittyQuery);
                         continue;
                     }
                     TerminalPixelMetrics? metrics = null;
@@ -140,7 +148,11 @@ internal static class TerminalFeatureProbe {
                         rows = Math.Clamp(rows, 1, 1000);
                         metrics = new(columns * cellWidth, rows * cellHeight, cellWidth, cellHeight, columns, rows);
                     }
-                    return new(true, true, sixel, regis, metrics);
+                    return new(true, true, sixel, regis, metrics) { Kitty = kitty };
+                }
+                if (KittyFeatureProbe.TryRead(response, ref kitty)) {
+                    keys.Clear();
+                    continue;
                 }
                 if (TrySize(response, out int report, out int width, out int height)) {
                     switch (report) {
@@ -176,7 +188,9 @@ internal static class TerminalFeatureProbe {
         if (sequence[0] == '\u009b') {
             return sequence.Length > 1 && sequence[^1] is >= '@' and <= '~';
         }
-        return sequence.Length >= 3 && sequence[1] == '[' && sequence[^1] is >= '@' and <= '~';
+        if (sequence.Length >= 3 && sequence[1] == '[') { return sequence[^1] is >= '@' and <= '~'; }
+        return sequence.Length >= 4 && sequence[0] == '\x1b' && sequence[1] is '_' or 'P'
+            && sequence[^2] == '\x1b' && sequence[^1] == '\\';
     }
 
     private static ReadOnlySpan<char> CsiBody(string response) {

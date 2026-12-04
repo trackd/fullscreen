@@ -45,7 +45,7 @@ public sealed class TerminalProbeTests {
                 int offset = Math.Max(response.LastIndexOf("\x1b[?", StringComparison.Ordinal), response.LastIndexOf("\u009b?", StringComparison.Ordinal));
                 int end = offset < 0 ? -1 : response.IndexOf('c', offset);
                 string? attributes = end < 0 ? null : response[offset..(end + 1)];
-                if (attributes is not null && attributes.TrimEnd('c').Split(';').Skip(1).Any(flag => flag is "3" or "4")) {
+                if (attributes is not null) {
                     var pending = _reply.ToArray();
                     _reply.Clear();
                     foreach (char character in attributes) {
@@ -88,8 +88,8 @@ public sealed class TerminalProbeTests {
         Assert.AreEqual(sixel, result.Sixel);
         Assert.AreEqual(regis, result.Regis);
         if (!sixel && !regis) {
-            CollectionAssert.AreEqual(new[] { TerminalFeatureProbe.DeviceQuery }, transport.Queries,
-                "A negative DA1 must not issue geometry queries that ConPTY can leave behind.");
+            CollectionAssert.AreEqual(new[] { TerminalFeatureProbe.DeviceQuery, TerminalFeatureProbe.KittyQuery }, transport.Queries,
+                "A negative DA1 may query Kitty extensions, but must not issue geometry queries that ConPTY can leave behind.");
         }
     }
 
