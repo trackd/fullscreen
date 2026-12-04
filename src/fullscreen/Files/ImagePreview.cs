@@ -27,6 +27,9 @@ public sealed partial class ImagePreview : Visual, IGraphicsRenderableVisual {
     private bool _sixel;
     private bool _upscale;
     private byte[]? _bytes;
+    private byte[]? _directBytes;
+    private string? _directPayload;
+    private (TerminalGraphicsProtocol Protocol, int Width, int Height, TerminalImageWriter.Sizing Sizing) _directKey;
     private ImageDimensions _dimensions;
     private string? _measuredPath;
     private (int Width, int Height) _imageSize;
@@ -35,6 +38,8 @@ public sealed partial class ImagePreview : Visual, IGraphicsRenderableVisual {
     private readonly TextBlock _text;
     private (int Width, int Height) _size = (-1, -1);
     private string? _loaded;
+    private string? _captionPath;
+    private string? _captionNotice;
     /// <summary>Image file; changing it converts the new image on the next layout.</summary>
     [Bindable]
     public partial string Path { get; set; }
@@ -109,6 +114,8 @@ public sealed partial class ImagePreview : Visual, IGraphicsRenderableVisual {
 
         if (Path != _loaded) {
             _bytes = null;
+            _directBytes = null;
+            _directPayload = null;
         }
         _size = size;
         _capabilities = Capabilities;
@@ -128,14 +135,18 @@ public sealed partial class ImagePreview : Visual, IGraphicsRenderableVisual {
             notice = error.Message;
         }
 
-        string info = _info ?? System.IO.Path.GetFileName(Path);
-        _text.Text = FileReader.Sanitize(notice is null ? info : info + "\n\n" + notice, true);
+        if (_captionPath != Path || _captionNotice != notice) {
+            string info = _info ?? System.IO.Path.GetFileName(Path);
+            _text.Text = FileReader.Sanitize(notice is null ? info : info + "\n\n" + notice, true);
+            _captionPath = Path;
+            _captionNotice = notice;
+        }
     }
 
     private string? Load(int width, int height) {
         Payload = null;
         _imageSize = (width, height);
-        if (IsRemote(Path) && _bytes is null) {
+        if (_isRemote && _bytes is null) {
             return _remoteError ?? "Loading image…";
         }
         if (Protocol is ImageProtocol.Kitty or ImageProtocol.Inline || Protocol == ImageProtocol.Auto && SupportsDirect(Capabilities)) {
@@ -156,9 +167,18 @@ public sealed partial class ImagePreview : Visual, IGraphicsRenderableVisual {
                     ? TerminalImageWriter.Sizing.Native
                     : (double)width * cellWidth / _dimensions.Width <= (double)height * cellHeight / _dimensions.Height
                         ? TerminalImageWriter.Sizing.Width : TerminalImageWriter.Sizing.Height;
-                Payload = ActualProtocol == TerminalGraphicsProtocol.Kitty
-                    ? TerminalImageWriter.Kitty(_bytes, _imageSize.Width, _imageSize.Height, ImageId, sizing)
-                    : TerminalImageWriter.InlineImage(_bytes, pixels.Width, pixels.Height, pixels: true);
+                var key = ActualProtocol == TerminalGraphicsProtocol.Kitty
+                    ? (ActualProtocol, sizing is TerminalImageWriter.Sizing.Cells or TerminalImageWriter.Sizing.Width ? _imageSize.Width : 0,
+                        sizing is TerminalImageWriter.Sizing.Cells or TerminalImageWriter.Sizing.Height ? _imageSize.Height : 0, sizing)
+                    : (ActualProtocol, pixels.Width, pixels.Height, TerminalImageWriter.Sizing.Cells);
+                if (!ReferenceEquals(_directBytes, _bytes) || _directKey != key) {
+                    _directPayload = ActualProtocol == TerminalGraphicsProtocol.Kitty
+                        ? TerminalImageWriter.Kitty(_bytes, _imageSize.Width, _imageSize.Height, ImageId, sizing)
+                        : TerminalImageWriter.InlineImage(_bytes, pixels.Width, pixels.Height, pixels: true);
+                    _directBytes = _bytes;
+                    _directKey = key;
+                }
+                Payload = _directPayload;
                 return null;
             }
             if (Protocol != ImageProtocol.Auto) {
@@ -173,6 +193,7 @@ public sealed partial class ImagePreview : Visual, IGraphicsRenderableVisual {
         if (pipeline is null) {
             return MissingNotice;
         }
+        _bytes ??= ReadImage();
         // The optional decoder receives a fitted cell box, not the entire control.
         // BoxPad preserves native pixels when a small image leaves spare cell space.
         if (_dimensions is { Width: > 0, Height: > 0 } dimensions) {
@@ -189,8 +210,8 @@ public sealed partial class ImagePreview : Visual, IGraphicsRenderableVisual {
         for (int target = height; ;) {
             // The host already detected Sixel support, so -Force skips the module's own protocol probe.
             pipeline.Commands.Clear();
-            using var remote = IsRemote(Path) ? new MemoryStream(_bytes!, writable: false) : null;
-            pipeline.AddCommand("Sixel\\ConvertTo-Sixel").AddParameter(remote is null ? "Path" : "Stream", remote is null ? Path : remote)
+            using var source = new MemoryStream(_bytes, writable: false);
+            pipeline.AddCommand("Sixel\\ConvertTo-Sixel").AddParameter("Stream", source)
                 .AddParameter("Width", width).AddParameter("Height", target).AddParameter("Protocol", "Sixel").AddParameter("Force").AddParameter("ErrorAction", ActionPreference.Stop);
             var output = pipeline.Invoke();
             // The payload is written to the terminal unchanged, so accept only one Sixel DCS string.
@@ -220,22 +241,20 @@ public sealed partial class ImagePreview : Visual, IGraphicsRenderableVisual {
             || capabilities.SupportedProtocols.Contains(TerminalGraphicsProtocol.ITerm2));
 
     private byte[] ReadImage() {
-        using var stream = System.IO.File.OpenRead(Path);
-        if (stream.Length is <= 0 or > 16 * 1024 * 1024) {
-            throw new InvalidDataException("Image files must be between 1 byte and 16 MiB.");
-        }
-        if (!ImageHeader.TryRead(stream, out _dimensions) || (long)_dimensions.Width * _dimensions.Height > 67_108_864) {
-            throw new InvalidDataException("The image header is invalid or exceeds 64 megapixels.");
-        }
-        byte[] bytes = new byte[checked((int)stream.Length)];
-        stream.ReadExactly(bytes);
-        return bytes;
+        var source = App is { } app ? ImageSourceCache.For(app).ReadLocal(Path) : ImageSource.ReadLocal(Path);
+        _dimensions = source.Dimensions;
+        return source.Bytes;
     }
 
     /// <summary>Reloads an image whose file contents changed without changing its path.</summary>
     public void Reload() {
+        if (Path.Length > 0 && App is { } app) {
+            ImageSourceCache.For(app).Invalidate(RemoteClient, Path);
+        }
         Dispose();
         _bytes = null;
+        _directBytes = null;
+        _directPayload = null;
         _loaded = null;
         _measuredPath = null;
         Revision++;

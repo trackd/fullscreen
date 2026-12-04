@@ -10,6 +10,7 @@ public sealed partial class ImagePreview : IDisposable {
     private CancellationTokenSource? _download;
     private string? _remotePath;
     private string? _remoteError;
+    private bool _isRemote;
 
     internal static bool IsRemote(string path) => Uri.TryCreate(path, UriKind.Absolute, out var uri)
         && uri.Scheme is "http" or "https";
@@ -23,10 +24,11 @@ public sealed partial class ImagePreview : IDisposable {
         _download = null;
         _remoteError = null;
         _remotePath = Path;
+        _isRemote = IsRemote(Path);
         if (_bytes is not null && _loaded == Path) {
             return;
         }
-        if (IsRemote(Path) && App is { } app) {
+        if (_isRemote && App is { } app) {
             _download = new CancellationTokenSource();
             _ = Download(Path, app, _download.Token);
         }
@@ -37,13 +39,10 @@ public sealed partial class ImagePreview : IDisposable {
         ImageDimensions dimensions = default;
         string? error = null;
         try {
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-            timeout.CancelAfter(TimeSpan.FromSeconds(20));
-            bytes = await DownloadImage(RemoteClient, path, timeout.Token).ConfigureAwait(false);
-            using var image = new MemoryStream(bytes, writable: false);
-            if (!ImageHeader.TryRead(image, out dimensions) || (long)dimensions.Width * dimensions.Height > 67_108_864) {
-                throw new InvalidDataException("The image header is invalid or exceeds 64 megapixels.");
-            }
+            using var lease = ImageSourceCache.For(app).Acquire(RemoteClient, path);
+            var source = await lease.Task.WaitAsync(token).ConfigureAwait(false);
+            bytes = source.Bytes;
+            dimensions = source.Dimensions;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) {
             return;

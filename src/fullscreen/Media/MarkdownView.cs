@@ -17,7 +17,7 @@ namespace fullscreen.Media;
 /// <summary>Native Markdown document. Parsing and visual construction happen only when content changes.</summary>
 public sealed partial class MarkdownView : Visual {
     private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder()
-        .UseEmphasisExtras().UseTaskLists().UsePipeTables().UseAutoLinks().Build();
+        .UseEmphasisExtras().UseTaskLists().UsePipeTables(new PipeTableOptions { UseHeaderForColumnCount = true }).UseAutoLinks().Build();
     private Visual _content = new TextBlock("");
     private string? _loadedText;
     private string? _loadedPath;

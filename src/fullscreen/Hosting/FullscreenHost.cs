@@ -108,6 +108,9 @@ public static class FullscreenHost {
         foreach (var image in root.EnumerateVisualsDepthFirst().OfType<Files.ImagePreview>()) {
             image.Dispose();
         }
+        if (root.App is { } app) {
+            Media.ImageSourceCache.Release(app);
+        }
     }
 
     private static bool HasForcedImageProtocol(Visual visual) => visual is Files.ImagePreview { Protocol: not Media.ImageProtocol.Auto }

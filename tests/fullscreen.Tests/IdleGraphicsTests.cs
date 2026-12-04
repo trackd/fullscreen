@@ -36,6 +36,15 @@ public sealed partial class IdleGraphicsTests {
         var context = (TerminalGraphicsPresentContext)Activator.CreateInstance(typeof(TerminalGraphicsPresentContext), BindingFlags.Instance | BindingFlags.NonPublic,
             null, [ui.App, ui.App.Terminal, TerminalHostKind.Fullscreen, new Rectangle(0, 0, 120, 40), 0, default(Rectangle), TerminalGraphicsTextFrameKind.None], null)!;
         Assert.IsFalse(presenter.HasPendingOutput([], context), "An open compact inspector must not force empty graphics writes on idle ticks.");
+        GraphicsCommandBuffer empty = [];
+        for (int i = 0; i < 10; i++) {
+            presenter.HasPendingOutput(empty, context);
+        }
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 100; i++) {
+            presenter.HasPendingOutput(empty, context);
+        }
+        Assert.AreEqual(0L, GC.GetAllocatedBytesForCurrentThread() - before, "Empty graphics polling must not traverse the visual tree or allocate.");
     }
 
     [TestMethod]

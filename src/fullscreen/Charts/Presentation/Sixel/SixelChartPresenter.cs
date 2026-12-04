@@ -152,6 +152,9 @@ internal sealed class SixelChartPresenter(
         if (TerminalOverlayBounds.NativeDebugVisible(context.App)) {
             return true;
         }
+        if (current.Count == 0) {
+            return _previous.Count != 0;
+        }
 
         var pixelMetrics = metrics;
         RefreshWindows(context);

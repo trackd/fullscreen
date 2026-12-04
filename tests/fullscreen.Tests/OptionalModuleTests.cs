@@ -18,6 +18,50 @@ namespace fullscreen.Tests;
 [DoNotParallelize]
 public sealed class OptionalModuleTests {
     [TestMethod]
+    [DataRow("pixels")]
+    [DataRow("bytes")]
+    [DataRow("invalid")]
+    public void SixelDecoderReceivesOnlyValidatedBoundedSources(string failure) {
+        string path = System.IO.Path.GetTempFileName();
+        byte[] source = MediaRenderingTests.Png;
+        if (failure == "pixels") {
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(source.AsSpan(16), 10000);
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(source.AsSpan(20), 10000);
+        }
+        File.WriteAllBytes(path, failure == "invalid" ? "invalid"u8.ToArray() : source);
+        if (failure == "bytes") {
+            using var file = File.OpenWrite(path);
+            file.SetLength(16 * 1024 * 1024 + 1);
+        }
+        using var runspace = RunspaceFactory.CreateRunspace(InitialSessionState.CreateDefault2());
+        runspace.Open();
+        var previousRunspace = Runspace.DefaultRunspace;
+        Runspace.DefaultRunspace = runspace;
+        try {
+            using (var setup = PowerShell.Create(RunspaceMode.CurrentRunspace)) {
+                setup.AddScript("""
+                    $global:DecoderCalls = 0
+                    New-Module -Name Sixel -ScriptBlock {
+                        function ConvertTo-Sixel {
+                            param($Path, $Stream, $Width, $Height, $Protocol, [switch]$Force)
+                            $global:DecoderCalls++
+                            "$([char]27)P0;1q#0~$([char]27)\"
+                        }
+                    } | Import-Module
+                    """).Invoke();
+            }
+            using var image = new ImagePreview(path) { Protocol = fullscreen.Media.ImageProtocol.Sixel };
+            string notice = Arrange(image);
+            Assert.IsNull(image.Payload);
+            Assert.Contains(failure == "bytes" ? "16 MiB" : "64 megapixels", notice);
+            Assert.AreEqual(0, runspace.SessionStateProxy.GetVariable("DecoderCalls"));
+        }
+        finally {
+            Runspace.DefaultRunspace = previousRunspace;
+            File.Delete(path);
+        }
+    }
+    [TestMethod]
     [DataRow("README.MD", null)]
     [DataRow("README.MarkDown", null)]
     [DataRow("README.txt", "MARKDOWN")]
@@ -65,6 +109,11 @@ public sealed class OptionalModuleTests {
     }
     [TestMethod]
     public async Task SixelModulePayloadIsConvertedOncePresentedOnceAndErased() {
+        string path = System.IO.Path.GetTempFileName();
+        byte[] image = MediaRenderingTests.Png;
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(image.AsSpan(16), 800);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(image.AsSpan(20), 320);
+        File.WriteAllBytes(path, image);
         using var runspace = RunspaceFactory.CreateRunspace(InitialSessionState.CreateDefault2());
         runspace.Open();
         var previousRunspace = Runspace.DefaultRunspace;
@@ -72,10 +121,10 @@ public sealed class OptionalModuleTests {
         ImagePreview.SixelPresenter = true;
         try {
             using (var setup = PowerShell.Create(RunspaceMode.CurrentRunspace)) {
-                setup.AddScript("New-Module -Name Sixel -ScriptBlock { function ConvertTo-Sixel { param($Path, $Width, $Height, $Protocol, [switch]$Force) $global:SixelCalls += \"$Width x $Height;\"; $s = [psobject]::new(\"$([char]27)P0;1q#0~$([char]27)\\\"); $s.PSObject.Properties.Add([psnoteproperty]::new(\"Height\", $Height + 1)); $s } } | Import-Module").Invoke();
+                setup.AddScript("New-Module -Name Sixel -ScriptBlock { function ConvertTo-Sixel { param($Path, $Stream, $Width, $Height, $Protocol, [switch]$Force) $global:SixelCalls += \"$Width x $Height;\"; $s = [psobject]::new(\"$([char]27)P0;1q#0~$([char]27)\\\"); $s.PSObject.Properties.Add([psnoteproperty]::new(\"Height\", $Height + 1)); $s } } | Import-Module").Invoke();
             }
 
-            var preview = new ImagePreview("a.png", "a.png");
+            var preview = new ImagePreview(path, "a.png");
             Assert.AreEqual("a.png", Arrange(preview));
             Arrange(preview);
             Assert.AreEqual("\x1bP0;1q#0~\x1b\\", preview.Payload);
@@ -101,7 +150,11 @@ public sealed class OptionalModuleTests {
             await presenter.PresentAsync([], context, writer, CancellationToken.None);
             Assert.Contains("\x1b[40X", output.ToString(), "A removed image must erase its cells.");
         }
-        finally { ImagePreview.SixelPresenter = false; Runspace.DefaultRunspace = previousRunspace; }
+        finally {
+            ImagePreview.SixelPresenter = false;
+            Runspace.DefaultRunspace = previousRunspace;
+            File.Delete(path);
+        }
     }
 
     [TestMethod]
@@ -120,7 +173,7 @@ public sealed class OptionalModuleTests {
         };
         try {
             using (var setup = PowerShell.Create(RunspaceMode.CurrentRunspace)) {
-                setup.AddScript("New-Module -Name Sixel -ScriptBlock { function ConvertTo-Sixel { param($Path, $Width, $Height, $Protocol, [switch]$Force) $global:FittedCalls += \"$Width x $Height;\"; $s = [psobject]::new(\"$([char]27)P0;1q#0~$([char]27)\\\"); $s.PSObject.Properties.Add([psnoteproperty]::new('Height', $Height)); $s } } | Import-Module").Invoke();
+                setup.AddScript("New-Module -Name Sixel -ScriptBlock { function ConvertTo-Sixel { param($Path, $Stream, $Width, $Height, $Protocol, [switch]$Force) $global:FittedCalls += \"$Width x $Height;\"; $s = [psobject]::new(\"$([char]27)P0;1q#0~$([char]27)\\\"); $s.PSObject.Properties.Add([psnoteproperty]::new('Height', $Height)); $s } } | Import-Module").Invoke();
             }
             var preview = new ImagePreview(path);
             Arrange(preview, 100, 100);

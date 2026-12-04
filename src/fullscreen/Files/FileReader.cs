@@ -198,6 +198,16 @@ public static class FileReader {
     /// false.</param>
     /// <returns>Text safe for terminal display.</returns>
     public static string Sanitize(string value, bool preserveLines = false) {
+        bool unsafeText = false;
+        foreach (char c in value) {
+            if (char.IsControl(c) && !(preserveLines && c is '\n' or '\r' or '\t')) {
+                unsafeText = true;
+                break;
+            }
+        }
+        if (!unsafeText) {
+            return value;
+        }
         return string.Create(value.Length, (value, preserveLines), static (chars, state) => {
             for (int i = 0; i < chars.Length; i++) {
                 char c = state.value[i];
