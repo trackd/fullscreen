@@ -209,6 +209,7 @@ internal sealed class SixelChartPresenter(
                 new(0, 0, context.ViewportBounds.Width, context.ViewportBounds.Height)
             );
             if (clip.Width <= 0 || clip.Height <= 0
+                || chart is not null && (long)command.CellBounds.Width * pixelMetrics.CellPixelWidth * command.CellBounds.Height * pixelMetrics.CellPixelHeight > 16_777_216
                 || image is not null && !placeholders && (clip != command.CellBounds || Covered(clip))) {
                 continue;
             }
@@ -307,7 +308,7 @@ internal sealed class SixelChartPresenter(
             }
 
             if (clip.Width <= 0 || clip.Height <= 0
-                || (long)bounds.Width * cellWidth * bounds.Height * cellHeight > 16_777_216
+                || chart is not null && (long)bounds.Width * cellWidth * bounds.Height * cellHeight > 16_777_216
                 || image is not null && !placeholders && clip != bounds) {
                 continue;
             }

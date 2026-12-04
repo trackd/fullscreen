@@ -19,6 +19,26 @@ public sealed class GraphicsAllocationTests {
     public TestContext TestContext { get; set; } = null!;
 
     [TestMethod]
+    public async Task OversizedChartRasterDoesNotRequestFramesThePresenterWillDiscard() {
+        using var backend = new InMemoryTerminalBackend(new TerminalSize(80, 24));
+        using var session = Terminal.Open(backend, new TerminalOptions { ImplicitStartInput = true }, force: true);
+        await using var app = new TerminalApp(new TextBlock(""), session.Instance);
+        var context = (TerminalGraphicsPresentContext)Activator.CreateInstance(typeof(TerminalGraphicsPresentContext), BindingFlags.Instance | BindingFlags.NonPublic,
+            null, [app, session.Instance, TerminalHostKind.Fullscreen, new Rectangle(0, 0, 80, 24), 0, default(Rectangle), TerminalGraphicsTextFrameKind.None], null)!;
+        using var presenter = new SixelChartPresenter(new TerminalGraphicsCapabilities {
+            SupportState = TerminalGraphicsSupportState.Confirmed, SupportedProtocols = [TerminalGraphicsProtocol.Sixel]
+        }, new TerminalPixelMetrics(640, 384, 8, 16, 80, 24));
+        GraphicsCommandBuffer commands = [];
+        commands.Add(new GraphicsCommand(1, new Rectangle(0, 0, 500, 500), new Rectangle(0, 0, 80, 24),
+            TerminalGraphicContent.FromObject(new Chart([1, 4, 2])), ImageScaleMode.Stretch, false, 0, true, null));
+        Assert.IsFalse(presenter.HasPendingOutput(commands, context), "The managed 16-megapixel guard must also apply when deciding whether output is pending.");
+        using var output = new StringWriter();
+        await presenter.PresentAsync(commands, context, new AnsiWriter(output), CancellationToken.None);
+        Assert.DoesNotContain("\x1bP", output.ToString());
+        Assert.IsFalse(presenter.HasPendingOutput(commands, context));
+    }
+
+    [TestMethod]
     public async Task CachedImagePresentationReusesPayloadsWithBoundedAllocations() {
         string path = System.IO.Path.GetTempFileName();
         File.WriteAllBytes(path, MediaRenderingTests.Png);
