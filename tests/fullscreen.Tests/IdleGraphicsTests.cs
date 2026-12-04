@@ -24,7 +24,9 @@ public sealed partial class IdleGraphicsTests {
     private static partial Regex LeakedBase64();
 
     [TestMethod]
-    public async Task UnrelatedChartUpdatesPreservePlaceholderCellsWithoutRetransmission() {
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task UnrelatedChartUpdatesPreservePlaceholderCellsWithoutRetransmission(bool allowUpscale) {
         string path = System.IO.Path.GetTempFileName();
         File.WriteAllBytes(path, MediaRenderingTests.Png);
         var oldCapabilities = ImagePreview.Capabilities;
@@ -43,7 +45,7 @@ public sealed partial class IdleGraphicsTests {
             var options = new TerminalOptions { ImplicitStartInput = true };
             options.Graphics.DisableProbing = true;
             using var session = Terminal.Open(backend, options, force: true);
-            using var image = new ImagePreview(path) { Protocol = fullscreen.Media.ImageProtocol.Kitty, MinWidth = 20, MaxWidth = 20 };
+            using var image = new ImagePreview(path) { Protocol = fullscreen.Media.ImageProtocol.Kitty, MinWidth = 20, MaxWidth = 20, AllowUpscale = allowUpscale };
             var chart = new Chart([1, 4, 2]) { MinWidth = 40, MaxWidth = 40, MinHeight = 16, MaxHeight = 16 };
             using var presenter = new SixelChartPresenter(capabilities, metrics) {
                 Kitty = new(true, KittyFeatures.UnicodePlaceholders, KittyFeatures.UnicodePlaceholders), OutputTerminal = session.Instance
@@ -62,7 +64,7 @@ public sealed partial class IdleGraphicsTests {
                 Tick();
                 var screen = new KittyScreen(80, 24);
                 screen.Read(backend.GetOutText());
-                Assert.IsTrue(screen.HasPlaceholders);
+                Assert.AreEqual(allowUpscale, screen.HasPlaceholders, "A 1x1 PNG must keep native sizing unless cell-grid upscaling is explicitly allowed.");
                 int start = backend.GetOutText().Length;
                 chart.GraphKind = GraphKind.Step;
                 Tick();
@@ -71,7 +73,7 @@ public sealed partial class IdleGraphicsTests {
                 Assert.Contains("\x1bP", changed, "The chart must actually update its Sixel raster.");
                 Assert.DoesNotContain("\x1b_Ga=t", changed);
                 screen.Read(changed);
-                Assert.IsTrue(screen.HasPlaceholders, "An unrelated chart update must not erase the retained image cells.");
+                Assert.AreEqual(allowUpscale, screen.HasPlaceholders, "An unrelated chart update must preserve the selected image path.");
             }
             finally {
                 typeof(TerminalApp).GetMethod("EndRun", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(app, null);

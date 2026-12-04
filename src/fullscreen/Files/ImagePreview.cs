@@ -54,6 +54,8 @@ public sealed partial class ImagePreview : Visual, IGraphicsRenderableVisual {
     /// <summary>The selected protocol's payload at the fitted size; retained until the image changes.</summary>
     internal string? Payload { get; private set; }
     internal object? SourceIdentity => _bytes;
+    internal bool FitsPlaceholderGrid(int columns, int rows, int cellWidth, int cellHeight) =>
+        AllowUpscale || (long)columns * cellWidth <= _dimensions.Width || (long)rows * cellHeight <= _dimensions.Height;
     internal Rectangle ImageBounds => new(Bounds.X, Bounds.Y + 2, _imageSize.Width, _imageSize.Height);
 
     /// <param name="info">Caption above the image; defaults to the file name.</param>

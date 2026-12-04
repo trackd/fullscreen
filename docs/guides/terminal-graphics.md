@@ -45,7 +45,8 @@ the virtual placement; changing the source replaces the upload. Removing the con
 closing the app deletes its owned resources.
 
 Unknown or unsupported extensions keep the existing whole-image Kitty path. Images beyond
-the placeholder coordinate range also use that fallback. Sixel and Inline rendering remain
+the placeholder coordinate range also use that fallback. Native sizes keep it when the
+cell grid would enlarge the image, unless `AllowUpscale` is enabled. Sixel and Inline rendering remain
 available. Images are static; detecting animation or composition support does not enable
 animated rendering. F12 reports the terminal's placeholder support alongside image counts.
 

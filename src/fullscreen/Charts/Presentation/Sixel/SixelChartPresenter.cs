@@ -157,6 +157,7 @@ internal sealed class SixelChartPresenter(
         && image.ImageId != 0 && !Capabilities.IsMultiplexer && TerminalScreenClear.CanInvalidate
         && Kitty.Transmission != false
         && Kitty.GetSupport(KittyFeatures.UnicodePlaceholders) == CapabilitySupport.Supported
+        && image.FitsPlaceholderGrid(bounds.Width, bounds.Height, metrics.CellPixelWidth, metrics.CellPixelHeight)
         && bounds.Width is > 0 && bounds.Height is > 0
         && bounds.Width <= KittyPlaceholder.MaximumCells && bounds.Height <= KittyPlaceholder.MaximumCells;
 
