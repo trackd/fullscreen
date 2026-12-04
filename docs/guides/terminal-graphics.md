@@ -32,6 +32,23 @@ Try the media example with an explicit transport:
 See [optional integrations](integrations.md#images-and-sixel) for supported files, sizing,
 decoding, and caching.
 
+## Kitty scrolling and clipping
+
+Startup detection checks basic Kitty transmission and extensions separately. A successful
+image query does not imply Unicode placeholder support. Missing extension replies remain
+unknown; version fallbacks apply only to kitty itself, not other compatible terminals.
+
+When placeholders are confirmed, Fullscreen keeps an owned upload and paints only the
+visible image cells. Partially clipped images stay visible while scrolling, overlays mask
+the covered cells, and returning to an image reuses its upload. A fitted-size change updates
+the virtual placement; changing the source replaces the upload. Removing the control or
+closing the app deletes its owned resources.
+
+Unknown or unsupported extensions keep the existing whole-image Kitty path. Images beyond
+the placeholder coordinate range also use that fallback. Sixel and Inline rendering remain
+available. Images are static; detecting animation or composition support does not enable
+animated rendering. F12 reports the terminal's placeholder support alongside image counts.
+
 ## Inspect graphics and timing
 
 Press **F12** for renderer selection, graphics support, cell/pixel geometry, and timing—even

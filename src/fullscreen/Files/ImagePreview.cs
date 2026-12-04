@@ -16,7 +16,8 @@ public sealed partial class ImagePreview : Visual, IGraphicsRenderableVisual {
     internal static bool SixelPresenter { get; set; }
     internal static TerminalGraphicsCapabilities Capabilities { get; set; } = TerminalGraphicsCapabilities.None;
     internal static TerminalPixelMetrics? PixelMetrics { get; set; }
-    private static int s_imageId;
+    // Keep owned uploads away from the small IDs commonly used by optional modules.
+    private static int s_imageId = 0x46000000;
     internal uint ImageId { get; } = unchecked((uint)Interlocked.Increment(ref s_imageId));
     internal TerminalGraphicsProtocol ActualProtocol { get; private set; }
     /// <summary>Selects Auto, Kitty, Sixel, or iTerm2 Inline transport. Explicit choices override detection.</summary>
@@ -52,7 +53,8 @@ public sealed partial class ImagePreview : Visual, IGraphicsRenderableVisual {
     private TerminalGraphicContent? _content;
     /// <summary>The selected protocol's payload at the fitted size; retained until the image changes.</summary>
     internal string? Payload { get; private set; }
-    private Rectangle ImageBounds => new(Bounds.X, Bounds.Y + 2, _imageSize.Width, _imageSize.Height);
+    internal object? SourceIdentity => _bytes;
+    internal Rectangle ImageBounds => new(Bounds.X, Bounds.Y + 2, _imageSize.Width, _imageSize.Height);
 
     /// <param name="info">Caption above the image; defaults to the file name.</param>
     /// <summary>Initializes a new ImagePreview instance.</summary>

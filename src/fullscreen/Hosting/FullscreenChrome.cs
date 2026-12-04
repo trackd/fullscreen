@@ -84,6 +84,9 @@ internal sealed class FullscreenChrome : Visual {
             }
         }
         _diagnostics.ImageDetails = kitty + inline + sixelImages == 0 ? "none ready" : $"Kitty {kitty}  ·  Inline {inline}  ·  Sixel {sixelImages} ready";
+        if (graphics is Charts.SixelChartPresenter images && images.Kitty.Transmission == true) {
+            _diagnostics.ImageDetails += $" · placeholders {images.Kitty.GetSupport(KittyFeatures.UnicodePlaceholders).ToString().ToLowerInvariant()}";
+        }
         _diagnostics.GeometryDetails = geometry + (graphics is Charts.SixelChartPresenter { UsesFallbackMetrics: true } ? " (8x16 fallback)" : "");
         _diagnostics.Refresh();
     }
