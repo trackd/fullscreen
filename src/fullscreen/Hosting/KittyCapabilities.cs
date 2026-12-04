@@ -36,11 +36,11 @@ internal readonly record struct KittyCapabilities(bool? Transmission, KittyFeatu
         return CapabilitySupport.Unknown;
     }
 
-    internal KittyCapabilities WithVersion(string identity) {
+    internal KittyCapabilities WithVersion(ReadOnlySpan<char> identity) {
         if (!identity.StartsWith("kitty(", StringComparison.OrdinalIgnoreCase) && !identity.StartsWith("kitty ", StringComparison.OrdinalIgnoreCase)) {
             return this;
         }
-        ReadOnlySpan<char> version = identity.AsSpan(6);
+        ReadOnlySpan<char> version = identity[6..];
         int end = 0;
         while (end < version.Length && (char.IsAsciiDigit(version[end]) || version[end] == '.')) {
             end++;
@@ -54,16 +54,16 @@ internal readonly record struct KittyCapabilities(bool? Transmission, KittyFeatu
 
     private static KittyFeatures FeaturesForVersion(Version version) {
         var supported = KittyFeatures.SourceRectangle | KittyFeatures.Png | KittyFeatures.Deflate;
-        if (version >= new Version(0, 20)) {
+        if (version.Major > 0 || version.Minor >= 20) {
             supported |= KittyFeatures.CursorMovementPolicy | KittyFeatures.Animation;
         }
-        if (version >= new Version(0, 22)) {
+        if (version.Major > 0 || version.Minor >= 22) {
             supported |= KittyFeatures.FrameComposition;
         }
-        if (version >= new Version(0, 28)) {
+        if (version.Major > 0 || version.Minor >= 28) {
             supported |= KittyFeatures.UnicodePlaceholders;
         }
-        if (version >= new Version(0, 31)) {
+        if (version.Major > 0 || version.Minor >= 31) {
             supported |= KittyFeatures.RelativePlacements;
         }
         return supported;
@@ -84,7 +84,7 @@ internal static class KittyFeatureProbe {
 
     internal static bool TryRead(string response, ref KittyCapabilities capabilities) {
         if (response.StartsWith("\x1bP>|", StringComparison.Ordinal) && response.EndsWith("\x1b\\", StringComparison.Ordinal)) {
-            capabilities = capabilities.WithVersion(response[4..^2]);
+            capabilities = capabilities.WithVersion(response.AsSpan(4, response.Length - 6));
             return true;
         }
         if (!response.StartsWith("\x1b_G", StringComparison.Ordinal) || !response.EndsWith("\x1b\\", StringComparison.Ordinal)) {

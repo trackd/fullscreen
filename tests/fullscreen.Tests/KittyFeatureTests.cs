@@ -101,6 +101,38 @@ public sealed class KittyFeatureTests {
     }
 
     [TestMethod]
+    [DataRow("kitty(0.19.9)", (int)(KittyFeatures.None))]
+    [DataRow("kitty(0.20.0)", (int)(KittyFeatures.CursorMovementPolicy | KittyFeatures.Animation))]
+    [DataRow("kitty(0.21.9)", (int)(KittyFeatures.CursorMovementPolicy | KittyFeatures.Animation))]
+    [DataRow("kitty(0.22.0)", (int)(KittyFeatures.CursorMovementPolicy | KittyFeatures.Animation | KittyFeatures.FrameComposition))]
+    [DataRow("kitty(0.27.9)", (int)(KittyFeatures.CursorMovementPolicy | KittyFeatures.Animation | KittyFeatures.FrameComposition))]
+    [DataRow("kitty(0.28.0)", (int)(KittyFeatures.CursorMovementPolicy | KittyFeatures.Animation | KittyFeatures.FrameComposition | KittyFeatures.UnicodePlaceholders))]
+    [DataRow("kitty(0.30.9)", (int)(KittyFeatures.CursorMovementPolicy | KittyFeatures.Animation | KittyFeatures.FrameComposition | KittyFeatures.UnicodePlaceholders))]
+    [DataRow("kitty(0.31.0)", (int)(KittyFeatures.CursorMovementPolicy | KittyFeatures.Animation | KittyFeatures.FrameComposition | KittyFeatures.UnicodePlaceholders | KittyFeatures.RelativePlacements))]
+    [DataRow("kitty(1.0.0)", (int)(KittyFeatures.CursorMovementPolicy | KittyFeatures.Animation | KittyFeatures.FrameComposition | KittyFeatures.UnicodePlaceholders | KittyFeatures.RelativePlacements))]
+    public void VersionFallbackPreservesEveryFeatureBoundary(string identity, int extensions) {
+        var state = default(KittyCapabilities).WithVersion(identity);
+        Assert.AreEqual((KittyFeatures)extensions | KittyFeatures.SourceRectangle | KittyFeatures.Png | KittyFeatures.Deflate, state.Supported);
+        Assert.AreEqual(KittyFeatures.All, state.Known);
+    }
+
+    [TestMethod]
+    public void WarmIdentityRepliesAllocateOnlyTheParsedVersion() {
+        const string response = "\x1bP>|kitty(0.31.0)\x1b\\";
+        KittyCapabilities state = default;
+        for (int i = 0; i < 100; i++) {
+            KittyFeatureProbe.TryRead(response, ref state);
+        }
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 100; i++) {
+            KittyFeatureProbe.TryRead(response, ref state);
+        }
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.IsLessThanOrEqualTo(3200L, allocated);
+        Assert.AreEqual(KittyFeatures.All, state.Supported);
+    }
+
+    [TestMethod]
     public void PlaceholderCellsEncodeFullIdsAndOriginalCoordinatesWithoutPaletteConversion() {
         using var output = new StringWriter();
         var writer = new AnsiWriter(output);
