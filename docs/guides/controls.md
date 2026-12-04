@@ -1,6 +1,30 @@
 # Control cookbook
 
-Use [New-TuiControl](../en-US/New-TuiControl.md) to construct definitions and [Get-TuiControl](../en-US/Get-TuiControl.md) to discover properties and events. Start with the [custom TUI guide](custom-tuis.md) for composition and callbacks.
+Use [New-TuiControl](../en-US/New-TuiControl.md) to construct definitions and
+[Get-TuiControl](../en-US/Get-TuiControl.md) to discover properties and events. Start with
+the [custom TUI guide](custom-tuis.md) for composition and callbacks.
+
+## Find the right control
+
+| Task | Control or recipe |
+| --- | --- |
+| Display a document without optional modules | [Markdown and images](#example-7-highlight-source-and-show-an-image) |
+| Highlight source with TextMate | `TextMate` (`Code` is an alias); see [integration versions](integrations.md#textmate-versions-and-native-output) |
+| Display an existing Spectre object | `Spectre`; see [runtime renderables](integrations.md#spectre-renderables) |
+| Pick original PowerShell objects | [Object picker](#example-2-compose-a-native-object-picker) |
+| Embed monitoring tools | [Tabbed components](#example-4-reuse-the-file-browser-and-monitor-in-tabs) |
+| Configure native widgets | [Slider and grid options](#example-6-configure-a-native-slider) |
+| Plot data | [Live graph](#example-1-add-a-live-graph-to-a-custom-tui) and [chart control reference](#chart-control-reference) |
+
+Discover controls and their options:
+
+```powershell
+Get-TuiControl
+(Get-TuiControl TextMate).PropertyDetails
+(Get-TuiControl DataGridControl).NativeProperties
+```
+
+## Recipes
 
 ### Example 1: Add a live graph to a custom TUI
 
@@ -20,59 +44,8 @@ $layout | Invoke-Tui -TickInterval 500 -OnTick {
 }
 ```
 
-GraphKind accepts Line, Area, Bars, Step, Scatter, Stem, Histogram, BoxPlot,
-HorizontalBars, StackedBars, Heatmap, ErrorBars, ColumnLine, Pie, Gauge, RadialBars
-Radar, Waterfall, Marimekko, Kagi, Flamegraph, Gantt, FlowChart, NetworkDiagram,
-StackedArea and PercentStackedArea. `ShowLegend = $true`
-reserves a wrapping, clickable legend above the plot. `ShowAxes = $true` enables
-supported coordinate axes and tick labels; it defaults to false for compatibility.
-Sixel is automatic on supported terminals, with terminal-cell fallback. Minimum
-and Maximum are optional numeric bounds; omit them for automatic scaling. Null
-or NaN entries leave gaps. Scalar bindings retain the timestamped-history adapter.
-ErrorBars without
-lower/upper values shows the measurements themselves; C# ChartSeries supports
-LowerValues/UpperValues, and Out-Chart accepts LowerProperty/UpperProperty.
-For named multi-series object rows, bind the collection with `Bind`, choose an
-optional `XProperty` and supply `YProperty` names. `SeriesRole` optionally assigns
-ColumnLine roles in the same order. Original runtime rows remain selection sources.
-Numeric collections and scalar history bindings remain supported.
-Stacked areas require aligned nonnegative components; missing values gap the
-whole stack. PercentStackedArea uses a fixed 0-100 percent Y range, with undefined
-zero-total samples left blank.
-These two modes use collection bindings rather than the scalar history adapter.
-Stacked compositions use a shared categorical theme color cycle; explicit
-series colors take precedence, and visibility changes preserve source colors.
-For Pie, values are nonnegative slice weights; zeros/missing values have no
-slice. Gauge uses semicircular lanes with green-to-red load colors, while
-RadialBars uses full-circle lanes; both default to 0-100 and mark out-of-range
-values. Radar uses at least three ordered category values on one shared scale.
-Minimum/Maximum customize lane/radar bounds; Pie does not accept those bounds.
-Cartesian logarithmic scales, thresholds and annotations are not supported on
-these radial modes. ReGIS falls back to cells.
-Waterfall uses the collection as signed increments from zero with cumulative
-connectors; missing entries break connectors without changing the running total.
-Heatmap uses the collection as one matrix row with a five-step shared color
-scale. Its Minimum/Maximum bounds control colors. For multiple named heatmap
-rows, bind object records with YProperty, use Out-Chart YProperty, or C# Chart.Series.
-Marimekko uses a numeric collection as one nonnegative component; multiple
-components can use object records with Bind and YProperty, Out-Chart, or C# Chart.Series. Kagi uses an ordered positive
-closing-price collection and `ReversalAmount = 5` sets a fixed five-price-unit
-reversal. Both require collection bindings, not the scalar history adapter.
-They use intrinsic horizontal spacing; Marimekko composition is 0-100 percent.
-Flamegraph binds frame records with unique FrameId, ParentId (null/empty roots),
-and finite nonnegative exclusive Weight. Optional FrameNameProperty groups
-identical sibling names and matching descendants. Inclusive widths sum self
-weights and all descendants; do not supply already-inclusive values. Field
-selectors and WeightProperty customize the schema. FlameReverse starts roots
-at the top. Each depth uses FlameFrameRows terminal rows (default 2), with unused height for shallow
-profiles. Call paths sort alphabetically, not by time; warm colors differentiate
-frames, not duration. Click zooms to a subtree, hover shows details, and F/U/0
-focuses/returns to parent/all roots; R reverses direction. C# Chart.FlameSearch
-highlights a case-insensitive name substring and FlameMatchPercent reports the
-whole-profile sample share without double-counting nested matching frames.
-Frame selection/invocation events retain the original record. Missing parents,
-cycles, duplicate IDs and invalid weights are rejected; numeric bounds and
-the scalar history adapter are unsupported.
+See the [chart control reference](#chart-control-reference) for graph families, binding
+rules, and rendering behavior.
 
 ### Example 2: Compose a native object picker
 
@@ -117,7 +90,8 @@ New-TuiDefinition -Title 'Workbench' -Root $stack -State @{
 
 ### Example 4: Reuse the file browser and monitor in tabs
 
-Each component starts collecting data only while it is displayed and stops when hidden or closed.
+Each component starts collecting data only while it is displayed and stops when hidden or
+closed.
 
 ```powershell
 $files = New-TuiControl FileBrowser -Id files -Property @{
@@ -144,16 +118,16 @@ $users = New-TuiControl UserList -Id users -Property @{
 New-TuiDefinition -Title 'User sessions' -Root $users | Invoke-Tui
 ```
 
-Omit IncludeProcesses for session-only collection. L toggles process loading;
-D opens all session details. Windows reports logon, idle, last-input, connection
-times, client name and protocol where permitted. Linux/macOS use who -u; unavailable
-or ambiguous values remain unknown. Process totals are per account, not per login.
+Omit IncludeProcesses for session-only collection. L toggles process loading; D opens all
+session details. Windows reports logon, idle, last-input, connection times, client name and
+protocol where permitted. Linux/macOS use who -u; unavailable or ambiguous values remain
+unknown. Process totals are per account, not per login.
 
-FileCommander accepts Path and SecondaryPath for its two panes. ObjectExplorer
-accepts Bind, Columns and SelectionBind for deep inspection of an object collection.
+FileCommander accepts Path and SecondaryPath for its two panes. ObjectExplorer accepts Bind,
+Columns and SelectionBind for deep inspection of an object collection.
 
-Fullscreen's custom controls are available through the same catalog, constructor,
-designer and definition export commands.
+Fullscreen's custom controls are available through the same catalog, constructor, designer
+and definition export commands.
 
 | Control | Reusable behavior |
 | --- | --- |
@@ -165,31 +139,14 @@ designer and definition export commands.
 | PerformanceMonitor | Live local system monitor, including its existing views and charts. |
 | UserList | Login sessions and optional per-account process expansion. |
 | Chart | Numeric, interval, hierarchical and relationship charts. |
-| Code | Built-in Markdown by default, or source with optional TextMate highlighting. |
-| Markdown | Native Markdown document with local images; `Path` supplies the source document location. |
+| TextMate / Code | TextMate source rendering; native XenoAtom on 0.4.0+, Spectre bridge on older modules. |
+| Markdown | Native Markdown with local/web images; Text or Bind supplies source, Path reads a real file. |
 | Image | Kitty PNG and iTerm2 PNG/JPEG/GIF previews; optional Sixel conversion. |
 | Spectre | Runtime Spectre renderables embedded in a custom layout. |
 
-Use `Get-TuiControl -Name Chart` for the current property and event catalog.
-For native widgets, inspect `(Get-TuiControl DataGridControl).NativeProperties`.
-Set `Options.ReadOnly` to `$true` and `Options.SelectionMode` to `'Row'` to select
-whole rows in a DataGridControl.
-
-Object-bound Chart controls accept SeriesColor, one RGB color per YProperty,
-and PlotBands, an array of objects with `From` and `Color` properties. For example,
-a band starting at 0 can use `'#1FA763'`, and one starting at 50 can use
-`'#D89614'`. Bands begin at absolute Y-axis values.
-PlotBands supports Line and ColumnLine. SeriesCountBind names a state key
-containing the number of leading YProperty fields to display. It retains normal
-periodic sampling unless DataVersionBind explicitly opts out. HighlightSeriesBind
-names a state key containing the YProperty name to highlight. Assign an empty
-string to clear the highlight. These properties round-trip through definition
-exports and appear in the designer.
-
-DataVersionBind names an optional state key used as an explicit data revision.
-When it is set, update the revision after editing rows in place, or replace the
-bound collection. The chart refreshes when the revision or collection changes.
-Omit it to retain periodic sampling of mutable objects.
+Use `Get-TuiControl -Name Chart` for the current property and event catalog. For native
+widgets, inspect `(Get-TuiControl DataGridControl).NativeProperties`. Set `Options.ReadOnly`
+to `$true` and `Options.SelectionMode` to `'Row'` to select whole rows in a DataGridControl.
 
 ### Example 6: Configure a native slider
 
@@ -208,17 +165,17 @@ New-TuiDefinition -Root $slider -State @{
 (Get-TuiControl Slider).NativeProperties | Format-Table Name, Type, Choices
 ```
 
-Native widgets retain XenoAtom names. Use FTable/FLogView for fullscreen's table
-and parsed log view; Table/LogControl select the native versions. EnumSelect adds
-EnumType. Grid accepts Options.Rows/Columns lengths and GridCell children with
+Native widgets retain XenoAtom names. Use FTable/FLogView for fullscreen's table and parsed
+log view; Table/LogControl select the native versions. EnumSelect adds EnumType. Grid
+accepts Options.Rows/Columns lengths and GridCell children with
 Options.Row/Column/RowSpan/ColumnSpan. Padding and Margin accept a number, two
 horizontal/vertical numbers, or four left/top/right/bottom numbers.
 
-DataGridControl supports `CellColors`, an array of rules with `Column`, `From` and `Color` properties.
-`From` is an inclusive numeric threshold and must increase within each column;
-`Color` is `#RRGGBB`. Values below the first threshold, missing values and
-non-numeric values retain their normal foreground. Rules affect display only,
-preserving sorting, selection and source values. For example:
+DataGridControl supports `CellColors`, an array of rules with `Column`, `From` and `Color`
+properties. `From` is an inclusive numeric threshold and must increase within each column;
+`Color` is `#RRGGBB`. Values below the first threshold, missing values and non-numeric
+values retain their normal foreground. Rules affect display only, preserving sorting,
+selection and source values. For example:
 
 ```powershell
 $grid = New-TuiControl -Type DataGridControl -Id 'latency' -Bind 'hops' -Property @{
@@ -242,31 +199,46 @@ $grid = New-TuiControl -Type DataGridControl -Id 'latency' -Bind 'hops' -Propert
 }
 ```
 
-For a visual latency overview, `CellRanges = @('Latency')` renders that column's
-objects with `Min`, `Avg`, `Max` and `Scale` properties as colored text-cell ranges. `Scale` is the
-shared upper bound in milliseconds. Background bands use absolute 50/150 ms
-thresholds, whiskers show min/max, and a bright dot marks the average. This
-uses no Sixel. Other columns size to content while range columns take the
-remaining width. Set `SelectionBind` to receive row-selection events from mouse
-clicks and keyboard navigation; the selected source row survives data refreshes
-at the same row position.
+For a visual latency overview, `CellRanges = @('Latency')` renders that column's objects
+with `Min`, `Avg`, `Max` and `Scale` properties as colored text-cell ranges. `Scale` is the
+shared upper bound in milliseconds.
+
+Background bands use absolute 50/150 ms thresholds, whiskers show min/max, and a bright dot
+marks the average. This uses no Sixel.
+
+Other columns size to content while range columns take the remaining width. Set
+`SelectionBind` to receive row-selection events from mouse clicks and keyboard navigation;
+the selected source row survives data refreshes at the same row position.
 
 ### Example 7: Highlight source and show an image
 
-Code with an explicit language uses optional TextMate highlighting. Markdown is
-built in. Image sends PNG directly to Kitty terminals and PNG/JPEG/GIF to iTerm2
-terminals; Sixel terminals use the optional Sixel module for conversion.
-Images automatically fit the available control space while preserving aspect
-ratio. Omit Width/Height to use the source's native footprint, shrinking when
-space is limited. Small images are not enlarged unless `AllowUpscale = $true`
-is supplied in the Image control's Property hashtable. Explicit Width/Height
-set the bounding box; they do not enable upscaling by themselves.
-Set `Protocol` to `Auto` (default), `Kitty`, `Sixel`, or `Inline` (iTerm2) in the
-Image control's Property hashtable. Explicit selections override detection and
-never silently switch protocols. Markdown accepts the same setting for its
-images. Kitty sends PNG files directly; RGB/RGBA and palette-indexed Kitty
-payloads require pixel decoding, which the built-in file path does not perform.
+TextMate (also named Code) with an explicit language uses version-aware TextMate
+highlighting. Markdown is built in. Image sends PNG directly to Kitty terminals and
+PNG/JPEG/GIF to iTerm2 terminals; Sixel terminals use the optional Sixel module for
+conversion.
+
+#### Image placement and sizing
+
+Images automatically fit the available control space while preserving aspect ratio. Omit
+Width/Height to use the source's native footprint, shrinking when space is limited. Small
+images are not enlarged unless `AllowUpscale = $true` is supplied in the Image control's
+Property hashtable. Explicit Width/Height set the bounding box; they do not enable upscaling
+by themselves.
+
+#### Image protocols
+
+Set `Protocol` to `Auto` (default), `Kitty`, `Sixel`, or `Inline` (iTerm2) in the Image
+control's Property hashtable. Explicit selections override detection and never silently
+switch protocols.
+
+Markdown accepts the same setting for its images. Kitty sends PNG files directly; RGB/RGBA
+and palette-indexed Kitty payloads require pixel decoding, which the built-in file path does
+not perform.
+
 Sixel conversion still uses the optional Sixel module.
+
+#### Markdown documents
+
 Use the `Markdown` control for documents without a TextMate dependency:
 
 ```powershell
@@ -277,19 +249,31 @@ New-TuiDefinition -Title 'Guide' -Root $scroll -State @{
 } | Invoke-Tui
 ```
 
-Markdown supports headings, emphasis, links, lists, task lists, quotes, code
-blocks, tables and local or HTTP(S) images. Put it in a ScrollViewer for long documents.
-Use `Text` or `Bind` for inline Markdown. Use `Path` alone to read a real Markdown
-file; its relative images resolve from that file's directory. Inline documents
-can set `BaseDirectory` for relative images; the default is the definition's
-directory. Image URLs download asynchronously with a 20-second timeout and a
-16 MiB limit, then remain cached by the control. Layout changes reflow retained native controls;
-they do not reparse the document. Code blocks use padded panels with a distinct
-background and accent text color. Named fences display their language and can
-use TextMate highlighting; plain code needs no optional module.
+Markdown supports headings, emphasis, links, lists, task lists, quotes, code blocks, tables
+and local or HTTP(S) images. Put it in a ScrollViewer for long documents.
 
-This example creates a one-pixel PNG in the temporary directory, so it needs no
-repository assets.
+Use `Text` or `Bind` for inline Markdown. Use `Path` alone to read a real Markdown file; its
+relative images resolve from that file's directory.
+
+Inline documents can set `BaseDirectory` for relative images; the default is the
+definition's directory. Image URLs download asynchronously with a 20-second timeout and a 16
+MiB limit.
+
+Repeated image sources share an application cache bounded to 16 entries and 32 MiB, while
+each control retains its own fitted payload. Layout changes reflow retained native controls;
+they do not reparse the document.
+
+Code blocks use padded panels with a distinct background and accent text color. Named fences
+display their language and can use TextMate highlighting; plain code needs no optional
+module.
+
+Tables use the header's column count, preserving genuine empty cells and ignoring extra body
+cells.
+
+#### Runnable source and image example
+
+This example creates a one-pixel PNG in the temporary directory, so it needs no repository
+assets.
 
 ```powershell
 $imagePath = Join-Path ([IO.Path]::GetTempPath()) ("fullscreen-preview-{0}.png" -f [guid]::NewGuid())
@@ -377,9 +361,9 @@ $layout = New-TuiDefinition -Title 'Profiling samples' -Root $chart -State @{
 $layout | Invoke-Tui
 ```
 
-Main's inclusive width is 10 samples, worker's is 8, and parse's is 5.
-WeightProperty defaults to Weight; FrameIdProperty and ParentIdProperty default
-to FrameId and ParentId. The selected original record is stored in selectedFrame.
+Main's inclusive width is 10 samples, worker's is 8, and parse's is 5. WeightProperty
+defaults to Weight; FrameIdProperty and ParentIdProperty default to FrameId and ParentId.
+The selected original record is stored in selectedFrame.
 
 ### Example 11: Bind a schedule to original task records
 
@@ -409,8 +393,8 @@ Invoke-Tui -Definition $definition -State @{ tasks = $tasks }
 ```
 
 StartProperty, EndProperty and TaskNameProperty default to Start, End and Task.
-SelectionBind receives the exact original task record when its interval is
-selected. Schedule bindings require collections, not scalar history samples.
+SelectionBind receives the exact original task record when its interval is selected.
+Schedule bindings require collections, not scalar history samples.
 
 ### Example 12: Bind separate network node and edge collections
 
@@ -446,15 +430,19 @@ Invoke-Tui -Definition $definition -State @{
 }
 ```
 
-Bind supplies nodes; EdgeBind supplies a separate edge collection. FlowChart
-uses directed ranked flow, while NetworkDiagram supports directed/undirected
-connections with bounded deterministic spring layout. NodeId values are unique;
-SourceId/TargetId must reference them. SelectionBind and Selection/Invoke events
-preserve the exact original node or edge. Empty edges allow isolated nodes.
-Numeric bounds and scalar history input are not supported for either diagram.
-Sixel labels use native terminal text in reserved, omitted pixel cells, not text
-encoded in the image. This relies on the terminal's transparent-Sixel behavior;
-use `Invoke-Tui -ChartRenderer Native` where compositing is unreliable.
+Bind supplies nodes; EdgeBind supplies a separate edge collection. FlowChart uses directed
+ranked flow, while NetworkDiagram supports directed/undirected connections with bounded
+deterministic spring layout.
+
+NodeId values are unique; SourceId/TargetId must reference them. SelectionBind and
+Selection/Invoke events preserve the exact original node or edge.
+
+Empty edges allow isolated nodes. Numeric bounds and scalar history input are not supported
+for either diagram.
+
+Sixel labels use native terminal text in reserved, omitted pixel cells, not text encoded in
+the image. This relies on the terminal's transparent-Sixel behavior; use `Invoke-Tui
+-ChartRenderer Native` where compositing is unreliable.
 
 ### Example 13: Bind named object series without losing source records
 
@@ -484,12 +472,137 @@ $definition = New-TuiDefinition -Title 'Response' -Root $chart -State @{ rows = 
 $definition | Invoke-Tui -Theme Monokai -Minimal
 ```
 
-YProperty projects up to 64 unique named numeric fields from Bind's object rows.
-XProperty optionally selects category labels or ordered numeric/date coordinates;
-without it, input order supplies the X axis. Null numeric fields remain gaps.
-SeriesRole optionally assigns one Auto/Column/Line role per field for ColumnLine.
-These literal field selectors reuse Out-Chart's projection; calculated fields
-and aggregations are not part of this bounded custom binding.
-SelectionBind and Selection/Invoke events carry the original runtime row, not a
-numeric projection object. Portable JSON/PSD1 definitions retain sample values
-and selectors; as with all serialized data, reloaded rows are new objects.
+YProperty projects up to 64 unique named numeric fields from Bind's object rows. XProperty
+optionally selects category labels or ordered numeric/date coordinates; without it, input
+order supplies the X axis.
+
+Null numeric fields remain gaps. SeriesRole optionally assigns one Auto/Column/Line role per
+field for ColumnLine.
+
+These literal field selectors reuse Out-Chart's projection; calculated fields and
+aggregations are not part of this bounded custom binding. SelectionBind and Selection/Invoke
+events carry the original runtime row, not a numeric projection object.
+
+Portable JSON/PSD1 definitions retain sample values and selectors; as with all serialized
+data, reloaded rows are new objects.
+
+## Chart control reference
+
+### Graph families
+
+| Family | GraphKind values |
+| --- | --- |
+| Cartesian | Line, Area, Bars, Step, Scatter, Stem, Histogram, BoxPlot, HorizontalBars, ErrorBars, ColumnLine |
+| Composition | StackedBars, StackedArea, PercentStackedArea, Waterfall, Marimekko |
+| Radial | Pie, Gauge, RadialBars, Radar |
+| Specialized | Heatmap, Kagi, Flamegraph, Gantt, FlowChart, NetworkDiagram |
+
+### Display and bindings
+
+`ShowLegend = $true` reserves a wrapping, clickable legend above the plot. `ShowAxes =
+$true` enables supported coordinate axes and tick labels; it defaults to false for
+compatibility.
+
+Sixel is automatic on supported terminals, with terminal-cell fallback. Minimum and Maximum
+are optional numeric bounds; omit them for automatic scaling.
+
+Null or NaN entries leave gaps. Scalar bindings retain the timestamped-history adapter.
+
+#### Error bounds
+
+ErrorBars without lower/upper values shows the measurements themselves; C# ChartSeries
+supports LowerValues/UpperValues, and Out-Chart accepts LowerProperty/UpperProperty. For
+named multi-series object rows, bind the collection with `Bind`, choose an optional
+`XProperty` and supply `YProperty` names.
+
+`SeriesRole` optionally assigns ColumnLine roles in the same order. Original runtime rows
+remain selection sources.
+
+Numeric collections and scalar history bindings remain supported.
+
+### Stacked areas
+
+Stacked areas require aligned nonnegative components; missing values gap the whole stack.
+PercentStackedArea uses a fixed 0-100 percent Y range, with undefined zero-total samples
+left blank.
+
+These two modes use collection bindings rather than the scalar history adapter. Stacked
+compositions use a shared categorical theme color cycle; explicit series colors take
+precedence, and visibility changes preserve source colors.
+
+### Pie, gauges, and radar
+
+For Pie, values are nonnegative slice weights; zeros/missing values have no slice. Gauge
+uses semicircular lanes with green-to-red load colors, while RadialBars uses full-circle
+lanes; both default to 0-100 and mark out-of-range values.
+
+Radar uses at least three ordered category values on one shared scale. Minimum/Maximum
+customize lane/radar bounds; Pie does not accept those bounds.
+
+Cartesian logarithmic scales, thresholds and annotations are not supported on these radial
+modes. ReGIS falls back to cells.
+
+### Waterfall
+
+Waterfall uses the collection as signed increments from zero with cumulative connectors;
+missing entries break connectors without changing the running total.
+
+### Heatmap
+
+Heatmap uses the collection as one matrix row with a five-step shared color scale. Its
+Minimum/Maximum bounds control colors. For multiple named heatmap rows, bind object records
+with YProperty, use Out-Chart YProperty, or C# Chart.Series.
+
+### Marimekko and Kagi
+
+Marimekko uses a numeric collection as one nonnegative component; multiple components can
+use object records with Bind and YProperty, Out-Chart, or C# Chart.Series. Kagi uses an
+ordered positive closing-price collection and `ReversalAmount = 5` sets a fixed
+five-price-unit reversal.
+
+Both require collection bindings, not the scalar history adapter. They use intrinsic
+horizontal spacing; Marimekko composition is 0-100 percent.
+
+### Flamegraphs
+
+Flamegraph binds frame records with unique FrameId, ParentId (null/empty roots), and finite
+nonnegative exclusive Weight. Optional FrameNameProperty groups identical sibling names and
+matching descendants.
+
+Inclusive widths sum self weights and all descendants; do not supply already-inclusive
+values. Field selectors and WeightProperty customize the schema.
+
+FlameReverse starts roots at the top. Each depth uses FlameFrameRows terminal rows (default
+2), with unused height for shallow profiles.
+
+Call paths sort alphabetically, not by time; warm colors differentiate frames, not duration.
+Click zooms to a subtree, hover shows details, and F/U/0 focuses/returns to parent/all
+roots; R reverses direction.
+
+C# Chart.FlameSearch highlights a case-insensitive name substring and FlameMatchPercent
+reports the whole-profile sample share without double-counting nested matching frames. Frame
+selection/invocation events retain the original record.
+
+Missing parents, cycles, duplicate IDs and invalid weights are rejected; numeric bounds and
+the scalar history adapter are unsupported.
+
+### Object series, colors, and refresh
+
+Object-bound Chart controls accept SeriesColor, one RGB color per YProperty, and PlotBands,
+an array of objects with `From` and `Color` properties. For example, a band starting at 0
+can use `'#1FA763'`, and one starting at 50 can use `'#D89614'`.
+
+Bands begin at absolute Y-axis values. PlotBands supports Line and ColumnLine.
+
+SeriesCountBind names a state key containing the number of leading YProperty fields to
+display. It retains normal periodic sampling unless DataVersionBind explicitly opts out.
+
+HighlightSeriesBind names a state key containing the YProperty name to highlight. Assign an
+empty string to clear the highlight.
+
+These properties round-trip through definition exports and appear in the designer.
+
+DataVersionBind names an optional state key used as an explicit data revision. When it is
+set, update the revision after editing rows in place, or replace the bound collection. The
+chart refreshes when the revision or collection changes. Omit it to retain periodic sampling
+of mutable objects.
