@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Management.Automation;
 using System.Management.Automation.Runspaces;
+using System.Security;
 using fullscreen.Charts;
 using fullscreen.Hosting;
 using fullscreen.Monitoring;
@@ -161,13 +162,13 @@ public sealed class ShowSystemMonitorCommand : FullscreenCommand {
     [Parameter]
     [ValidateRange(1, 120)]
     public int TimeoutSeconds { get; set; } = 15;
-    /// <summary>Permits sudo for protected Linux telemetry. Disabled by default; does not elevate monitor actions.</summary>
+    /// <summary>Opts into sudo for protected Linux telemetry. Accepts SecureString or PSCredential.
+    /// Null or empty reuses Credential.Password if supplied, otherwise uses passwordless/cached sudo.
+    /// Does not elevate monitor actions.</summary>
     [Parameter]
-    public SwitchParameter Sudo { get; set; }
-    /// <summary>Optional pre-TUI callback receiving SudoPromptRequest and returning SecureString or no output.</summary>
-    [Parameter]
-    [ValidateNotNull]
-    public ScriptBlock? SudoPrompt { get; set; }
+    [AllowNull]
+    [SudoPasswordTransformation]
+    public SecureString? Sudo { get; set; }
 
     private int _inputCount;
 
@@ -184,9 +185,6 @@ public sealed class ShowSystemMonitorCommand : FullscreenCommand {
         PSSession? ownedSession = null;
         IMonitorSource? pendingSource = null;
         try {
-            if (SudoPrompt is not null && !Sudo.IsPresent) {
-                ThrowTerminatingError(new ErrorRecord(new ArgumentException("SudoPrompt requires -Sudo."), "SudoPromptRequiresSudo", ErrorCategory.InvalidArgument, nameof(SudoPrompt)));
-            }
             var columns = new ProcessColumns();
             columns.Configure(Column, ExcludeColumn, Tree.IsPresent);
             if (ComputerName is not null) {
@@ -198,16 +196,12 @@ public sealed class ShowSystemMonitorCommand : FullscreenCommand {
             }
 
             var session = Session ?? ownedSession;
-            IMonitorSource source = session is null ? new LocalMonitorSource(Sudo.IsPresent) : new RemoteMonitorSource(session, TimeoutSeconds, Sudo.IsPresent);
+            bool useSudo = MyInvocation.BoundParameters.ContainsKey(nameof(Sudo));
+            var sudoPassword = MonitorSudo.ResolvePassword(useSudo, Sudo, Credential);
+            IMonitorSource source = session is null ? new LocalMonitorSource(useSudo) : new RemoteMonitorSource(session, TimeoutSeconds, useSudo);
             pendingSource = source;
-            if (SudoPrompt is not null) {
-                var preparation = MonitorSudo.Prepare(source, request => {
-                    try { return MonitorSudo.PasswordFromPrompt(SudoPrompt.Invoke(request)); }
-                    catch (ArgumentException error) {
-                        ThrowTerminatingError(new ErrorRecord(error, "InvalidSudoPromptResult", ErrorCategory.InvalidType, nameof(SudoPrompt)));
-                        return null;
-                    }
-                }, PipelineStopToken);
+            if (sudoPassword is { Length: > 0 }) {
+                var preparation = MonitorSudo.Prepare(source, sudoPassword, PipelineStopToken);
                 if (preparation == SudoPreparation.Failed) { WriteWarning("Sudo authentication failed; continuing with unprivileged telemetry."); }
             }
             int interval = session is not null && !MyInvocation.BoundParameters.ContainsKey(nameof(SampleInterval)) ? 2000 : SampleInterval;
