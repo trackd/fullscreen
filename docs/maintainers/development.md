@@ -37,3 +37,16 @@ Use the repository Format task and solution builds. Roslyn cannot express every 
 preference: keep auto-properties compact, but write executable blocks expanded with one
 statement per line. Isolate formatting from behavior changes so the latter can be reviewed
 independently.
+
+## Releases
+
+Run a release action from the default branch in GitHub Actions:
+
+| Action | Increment | Example |
+| --- | --- | --- |
+| Release | Minor; reset build to zero | 0.4.7 → 0.5.0 |
+| Release bugfix (+1 build) | Build | 0.4.7 → 0.4.8 |
+
+Both actions use the highest stable version from the manifest and gallery as their
+baseline. Prereleases are ignored. They share the same release queue, validate on
+Windows, Linux and macOS, and publish through the same guarded pipeline.

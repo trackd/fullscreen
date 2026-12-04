@@ -96,6 +96,7 @@ Describe 'CI ownership and release boundaries' {
     BeforeAll {
         $projectRoot = Split-Path -Parent $PSScriptRoot
         $releaseWorkflow = Get-Content -LiteralPath (Join-Path $projectRoot '.github/workflows/release.yml') -Raw
+        $bugfixWorkflow = Get-Content -LiteralPath (Join-Path $projectRoot '.github/workflows/release-bugfix.yml') -Raw
         $validationWorkflow = Get-Content -LiteralPath (Join-Path $projectRoot '.github/workflows/validate.yml') -Raw
         $codeOwnersContent = Get-Content -LiteralPath (Join-Path $projectRoot '.github/CODEOWNERS') -Raw
     }
@@ -123,10 +124,26 @@ Describe 'CI ownership and release boundaries' {
     }
 
     It 'Keeps releases manual and validation unprivileged' {
-        [regex]::Match($releaseWorkflow, '(?ms)^on:\r?\n(?<Triggers>.*?)(?=^[^\s])').Groups['Triggers'].Value.Trim() | Should -BeExactly 'workflow_dispatch:'
+        $triggers = [regex]::Match($releaseWorkflow, '(?ms)^on:\r?\n(?<Triggers>.*?)(?=^[^\s])').Groups['Triggers'].Value
+        $triggerNames = @([regex]::Matches($triggers, '(?m)^  (\w+):') | ForEach-Object { $_.Groups[1].Value })
+        $triggerNames | Should -Be @('workflow_dispatch', 'workflow_call')
         $validationWorkflow | Should -Match '(?m)^permissions:\r?\n  contents: read\s*$'
         $validationWorkflow | Should -Not -Match 'pull_request_target|workflow_run|secrets\.'
         $validationWorkflow | Should -Match '(?m)^\s+persist-credentials: false\s*$'
+    }
+
+    It 'Delegates bugfix releases to the guarded shared pipeline with a build increment' {
+        [regex]::Match($bugfixWorkflow, '(?ms)^on:\r?\n(?<Triggers>.*?)(?=^[^\s])').Groups['Triggers'].Value.Trim() | Should -BeExactly 'workflow_dispatch:'
+        $bugfixWorkflow | Should -Match '(?m)^    uses: \./\.github/workflows/release.yml\r?$'
+        $bugfixWorkflow | Should -Match '(?m)^      increment: Build\r?$'
+        $bugfixWorkflow | Should -Match '(?m)^    secrets: inherit\r?$'
+        $bugfixWorkflow | Should -Match ([regex]::Escape("if: github.repository == 'trackd/fullscreen' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)"))
+        $bugfixWorkflow | Should -Not -Match '(?m)^concurrency:'
+        $releaseWorkflow | Should -Match '(?m)^  group: release-fullscreen\r?$'
+        $releaseWorkflow | Should -Match '(?m)^  cancel-in-progress: false\r?$'
+        $releaseWorkflow | Should -Match '(?s)workflow_call:.*?increment:.*?type: string\s+default: Minor'
+        $releaseWorkflow | Should -Match ([regex]::Escape("VERSION_INCREMENT: `${{ inputs.increment || 'Minor' }}"))
+        $releaseWorkflow | Should -Match ([regex]::Escape('./.github/Get-NextReleaseVersion.ps1 -Version $baseVersion -PublishedVersion $publishedVersions -Increment $env:VERSION_INCREMENT'))
     }
 }
 
