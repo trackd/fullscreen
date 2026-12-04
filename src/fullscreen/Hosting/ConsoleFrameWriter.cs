@@ -5,7 +5,8 @@ namespace fullscreen.Hosting;
 
 // StreamWriter can split an APC packet across native writes. A concurrent Windows
 // screen-buffer query can make ConPTY insert a CPR between those fragments.
-// Keep complete Kitty packets in single raw writes, including native TextMate output.
+// Encode each complete host frame before writing it once, including native TextMate
+// output. This preserves Kitty packets and avoids per-packet rents and native writes.
 internal sealed class ConsoleFrameWriter(Stream output) : TextWriter {
     private readonly Encoder _encoder = Encoding.UTF8.GetEncoder();
     public override Encoding Encoding => Encoding.UTF8;
@@ -13,29 +14,7 @@ internal sealed class ConsoleFrameWriter(Stream output) : TextWriter {
     public override void Write(char value) => Write(new ReadOnlySpan<char>(in value));
     public override void Write(string? value) => Write(value.AsSpan());
     public override void Write(char[] buffer, int index, int count) => Write(buffer.AsSpan(index, count));
-    public override void Write(ReadOnlySpan<char> buffer) {
-        while (!buffer.IsEmpty) {
-            int packet = buffer.IndexOf("\x1b_G");
-            if (packet < 0) {
-                WriteRaw(buffer);
-                return;
-            }
-            WriteRaw(buffer[..packet]);
-            buffer = buffer[packet..];
-            int end = buffer.IndexOf("\x1b\\");
-            if (end < 0) {
-                // The buffered UI host supplies complete frames. Preserve other callers'
-                // partial writes verbatim rather than inventing packet terminators.
-                WriteRaw(buffer);
-                return;
-            }
-            end += 2;
-            WriteRaw(buffer[..end]);
-            buffer = buffer[end..];
-        }
-    }
-
-    private void WriteRaw(ReadOnlySpan<char> text) {
+    public override void Write(ReadOnlySpan<char> text) {
         if (text.IsEmpty) {
             return;
         }

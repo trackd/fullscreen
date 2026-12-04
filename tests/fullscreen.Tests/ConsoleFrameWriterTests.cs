@@ -7,7 +7,7 @@ namespace fullscreen.Tests;
 [TestClass]
 public sealed class ConsoleFrameWriterTests {
     [TestMethod]
-    public void CompleteKittyPacketsRemainSingleRawWritesWithinMixedFrames() {
+    public void CompleteMixedFrameUsesOneRawWriteWithoutChangingKittyPackets() {
         byte[] source = Enumerable.Range(0, 9000).Select(value => (byte)value).ToArray();
         string payload = TerminalImageWriter.Kitty(source, 20, 10, 123);
         string frame = "\x1b[2;3Hα" + payload + "\x1b[0m終";
@@ -16,14 +16,8 @@ public sealed class ConsoleFrameWriterTests {
         writer.Write(frame);
         writer.Flush();
         Assert.AreEqual(frame, Encoding.UTF8.GetString(output.ToArray()));
-        var packets = output.Writes.Where(bytes => bytes.AsSpan().StartsWith("\x1b_G"u8)).ToArray();
-        Assert.HasCount(3, packets);
-        Assert.AreEqual(payload, string.Concat(packets.Select(Encoding.UTF8.GetString)));
-        foreach (byte[] packet in packets) {
-            Assert.IsTrue(packet.AsSpan().EndsWith("\x1b\\"u8));
-            Assert.IsLessThanOrEqualTo(4300, packet.Length);
-            Assert.DoesNotContain("\x1b_G", Encoding.UTF8.GetString(packet)[3..]);
-        }
+        Assert.HasCount(1, output.Writes);
+        CollectionAssert.AreEqual(Encoding.UTF8.GetBytes(frame), output.Writes[0]);
     }
 
     [TestMethod]
@@ -76,6 +70,20 @@ public sealed class ConsoleFrameWriterTests {
             writer.Write(payload);
         }
         Assert.AreEqual(0L, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    [TestMethod]
+    public void EmptyWritesDoNotReachTheStreamAndSuccessiveFramesRemainSeparate() {
+        using var output = new CaptureStream();
+        using var writer = new ConsoleFrameWriter(output);
+        writer.Write("");
+        writer.Write(ReadOnlySpan<char>.Empty);
+        Assert.HasCount(0, output.Writes);
+        writer.Write("first😀");
+        writer.Write("second終");
+        Assert.HasCount(2, output.Writes);
+        CollectionAssert.AreEqual(Encoding.UTF8.GetBytes("first😀"), output.Writes[0]);
+        CollectionAssert.AreEqual(Encoding.UTF8.GetBytes("second終"), output.Writes[1]);
     }
 
     private sealed class CaptureStream : MemoryStream {
