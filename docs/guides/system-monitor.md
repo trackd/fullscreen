@@ -13,15 +13,22 @@ Run `ftop` for processes or `ftop -View Dashboard` for hardware history. See
 | 4 | GPU | Device and process activity where exposed |
 | 5 | Disks | Read/write throughput, IOPS, capacity and latency |
 | 6 | Users | Logged-in users and their processes |
-| 7 | Dashboard | CPU, memory, network and GPU overview |
+| 7 | Dashboard | CPU, memory, disk read/write, network and GPU overview |
 
-Press **?** for keys. **D** opens details, **P** pauses display, **T** toggles trees, **C**
+Press **?** for keys. **D** toggles details, **P** pauses display, **T** toggles trees, **C**
 chooses columns, and **A** or right-click opens actions.
+**Esc** dismisses the active popup or filter first; from the normal view it exits the app.
+Histories continue collecting across tabs and while an embedded monitor is hidden;
+hidden views defer rendering until shown.
 
 ### Actions and permissions
 
 Actions require confirmation and use your existing permissions. Logging off a Windows
 session closes applications and may lose unsaved work.
+
+The footer shows the current view's action keys: **F7** stops the selected process;
+services use **F5** to start, **F7** to stop and **F9** to restart. In Users, **X** opens
+the session logoff picker. **A** opens the full action menu.
 
 ### Network and disk navigation
 

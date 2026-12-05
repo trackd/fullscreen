@@ -117,7 +117,7 @@ public sealed class ServiceTests {
             foreach (var size in new[] { (150, 36), (80, 24), (35, 12) }) {
                 surface.Minimal = minimal;
                 VisualSnapshotRenderer.Render(surface, size.Item1, size.Item2);
-                Assert.AreEqual(CollectorMetrics.Services | CollectorMetrics.Cpu | CollectorMetrics.Memory | CollectorMetrics.Network | CollectorMetrics.Gpu,
+                Assert.AreEqual(CollectorMetrics.Services | CollectorMetrics.Cpu | CollectorMetrics.Memory | CollectorMetrics.Network | CollectorMetrics.Gpu | CollectorMetrics.Disks,
                     surface.RequiredMetrics);
                 surface.OpenColumns();
                 Assert.IsFalse(surface.ColumnsOpen);

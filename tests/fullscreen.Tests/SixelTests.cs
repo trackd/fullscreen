@@ -399,13 +399,18 @@ public sealed partial class SixelTests {
 
         XenoAtom.Terminal.UI.Rendering.VisualSnapshotRenderer.Render(surface, 140, 40);
         var lanes = surface.EnumerateVisualsDepthFirst().OfType<BuiltInTrend>().Where(plot => plot.Bounds.Width > 0).ToArray();
-        Assert.IsNotNull(lanes[2].PixelKey.Maximum);
-        Assert.IsNotNull(lanes[3].PixelKey.Maximum);
-        Assert.IsGreaterThan(1000d, lanes[2].PixelKey.Maximum!.Value);
-        Assert.IsLessThanOrEqualTo(20d, lanes[3].PixelKey.Maximum!.Value);
-        Assert.AreNotSame(lanes[2].PixelKey.Source, lanes[3].PixelKey.Source);
+        object receiveHistory = typeof(MonitorSurface).GetField("_receiveHistory", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(surface)!;
+        object sendHistory = typeof(MonitorSurface).GetField("_sendHistory", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(surface)!;
+        var sourceField = typeof(BuiltInTrend).GetField("_source", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var receive = lanes.Single(lane => ReferenceEquals(sourceField.GetValue(lane), receiveHistory));
+        var send = lanes.Single(lane => ReferenceEquals(sourceField.GetValue(lane), sendHistory));
+        Assert.IsNotNull(receive.PixelKey.Maximum);
+        Assert.IsNotNull(send.PixelKey.Maximum);
+        Assert.IsGreaterThan(1000d, receive.PixelKey.Maximum!.Value);
+        Assert.IsLessThanOrEqualTo(20d, send.PixelKey.Maximum!.Value);
+        Assert.AreNotSame(receive.PixelKey.Source, send.PixelKey.Source);
         var plot = new SixelPlot();
-        lanes[3].DrawPixels(plot, 240, 61);
+        send.DrawPixels(plot, 240, 61);
         var rows = new HashSet<int>();
         for (int x = 0; x < 240; x++) {
             for (int y = 0; y < 61; y++) {

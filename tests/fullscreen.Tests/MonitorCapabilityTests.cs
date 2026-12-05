@@ -183,7 +183,7 @@ public sealed class MonitorCapabilityTests {
         var frame = new CollectorFrame { Capabilities = CollectorCapabilities.ProcessOwner | capability };
         var surface = new MonitorSurface { View = MonitorView.Users, Frame = frame, IncludeUserProcesses = true };
         surface.Model.Sort = sort;
-        const CollectorMetrics summaries = CollectorMetrics.Cpu | CollectorMetrics.Memory | CollectorMetrics.Network | CollectorMetrics.Gpu;
+        const CollectorMetrics summaries = CollectorMetrics.Cpu | CollectorMetrics.Memory | CollectorMetrics.Network | CollectorMetrics.Gpu | CollectorMetrics.Disks;
         const CollectorMetrics baseline = summaries | CollectorMetrics.Users | CollectorMetrics.Processes | CollectorMetrics.Owners;
         Assert.AreEqual(baseline | metric, surface.RequiredMetrics);
         frame.Capabilities &= ~capability;
@@ -192,7 +192,7 @@ public sealed class MonitorCapabilityTests {
         surface.IncludeUserProcesses = false;
         Assert.AreEqual(summaries | CollectorMetrics.Users, surface.RequiredMetrics);
         surface.IncludeUserProcesses = true;
-        Assert.AreEqual(baseline | metric | CollectorMetrics.Cpu | CollectorMetrics.Memory | CollectorMetrics.Network | CollectorMetrics.Gpu,
+        Assert.AreEqual(baseline | metric | CollectorMetrics.Cpu | CollectorMetrics.Memory | CollectorMetrics.Network | CollectorMetrics.Gpu | CollectorMetrics.Disks,
             surface.RequiredMetrics);
     }
 

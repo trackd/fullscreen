@@ -62,7 +62,7 @@ public sealed class MonitorInteractionRegressionTests {
         try {
             Tick();
             var plots = surface.EnumerateVisualsDepthFirst().OfType<BuiltInTrend>().Where(plot => plot.Bounds.Width > 0).ToArray();
-            Assert.HasCount(view == MonitorView.Dashboard ? 5 : 2, plots);
+            Assert.HasCount(view == MonitorView.Dashboard ? 7 : 2, plots);
             foreach (var plot in plots) {
                 int column = plot.Bounds.Width * 2 / 3;
                 backend.PushEvent(new TerminalMouseEvent { Kind = TerminalMouseKind.Down, Button = TerminalMouseButton.Left, X = plot.Bounds.X + column, Y = plot.Bounds.Y + plot.Bounds.Height / 2 });

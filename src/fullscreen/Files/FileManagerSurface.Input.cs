@@ -160,6 +160,10 @@ public sealed partial class FileManagerSurface {
                 Navigate(Model.CurrentPath, false);
                 break;
             case TerminalKey.Escape:
+                if (Model.Filter.Length == 0 && Model.Marked.Count == 0) {
+                    ExitRequested = true;
+                    break;
+                }
                 Model.Filter = "";
                 Model.Marked.Clear();
                 Model.Rebuild();
@@ -537,7 +541,7 @@ public sealed partial class FileManagerSurface {
             IsModal = true,
             Width = Math.Max(24, Math.Min(76, Bounds.Width - 4)),
             Content = new VStack(
-                new TextBlock("hjkl / arrows: browse · Enter: directory / preview\n[ / ]: history · ~: home · g: path · F5: refresh\nt: new tab · {/}: switch · w: close tab\nb: bookmarks · B: toggle current bookmark (session)\n/: filter · .: hidden · s: sort · r: reverse\nSpace: mark · a: mark visible · Escape: clear marks/filter\ny: copy buffer · x: move buffer · p: paste confirmation\nF2: rename · n: create directory · right-click: menu\nTab: focus rich preview · Escape: return to files\nRight again in preview: slim parent pane\nLeft: restore parent pane / return to files\nClick PARENT / rail arrow: toggle parent pane\nShift+Up/Down or preview wheel: scroll text\nL: preview as a TextMate language\nQ: close · copies never overwrite existing items"),
+                new TextBlock("hjkl / arrows: browse · Enter: directory / preview\n[ / ]: history · ~: home · g: path · F5: refresh\nt: new tab · {/}: switch · w: close tab\nb: bookmarks · B: toggle current bookmark (session)\n/: filter · .: hidden · s: sort · r: reverse\nSpace: mark · a: mark visible · Escape: clear marks/filter, then close\ny: copy buffer · x: move buffer · p: paste confirmation\nF2: rename · n: create directory · right-click: menu\nTab: focus rich preview · Escape: return to files\nRight again in preview: slim parent pane\nLeft: restore parent pane / return to files\nClick PARENT / rail arrow: toggle parent pane\nShift+Up/Down or preview wheel: scroll text\nL: preview as a TextMate language\nQ: close · copies never overwrite existing items"),
                 new Button("Close").Click(() => dialog!.Close())
             )
         };

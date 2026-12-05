@@ -28,7 +28,7 @@ public sealed partial class MonitorSurface {
             Content = new VStack(new Button("Close").Click(() => dialog!.Close()),
                 new ScrollViewer(DetailLines(text.ToString())))
         };
-        ShowMonitorDialog(dialog);
+        ShowMonitorDialog(dialog, details: true);
     }
     /// <summary>Raised when the selected process needs an on-demand command-line lookup.</summary>
     public event Action<long, ProcessRow>? ProcessDetailRequested;
@@ -69,7 +69,7 @@ public sealed partial class MonitorSurface {
                     new TextBlock("COMMAND LINE · arguments are displayed only, never executed"),
                     new Border(_commandLineText))))
         };
-        ShowMonitorDialog(dialog);
+        ShowMonitorDialog(dialog, details: true);
         if (ProcessDetailRequested is null) {
             CompleteProcessDetails(request, "Unavailable: this source does not support command-line inspection.");
         }

@@ -149,11 +149,11 @@ public sealed partial class MonitorSurface {
     }
 
     private void RenderDashboard(CellBuffer buffer) {
-        // Replace summary cards with four generous history panels.
+        // CPU and memory above storage, with network and GPU below.
         int top = Minimal ? 0 : 2;
         Fill(buffer, 0, top, Bounds.Width, Bounds.Height - top, Body);
         int width = Math.Max(12, (Bounds.Width - 3) / 2), right = Bounds.Width - 3 - width;
-        var (upper, lower) = DashboardHeights(Bounds.Height);
+        var (upper, storage, lower) = DashboardHeights(Bounds.Height);
         int detailRows = ResourceFooterRows(width, upper);
         string cpuName = Frame.CpuDetails?.Name.Replace("(R)", "", StringComparison.Ordinal).Replace("(TM)", "", StringComparison.Ordinal).Replace(" CPU @", " @", StringComparison.Ordinal) ?? "0—100%";
         GraphPanel(buffer, 1, top, width, upper, "CPU · " + cpuName, _cpuHistory, 100, CpuPercent, Accent, false, footerRows: detailRows);
@@ -172,10 +172,13 @@ public sealed partial class MonitorSurface {
             footerRows: detailRows
         );
         if (detailRows > 0) { RenderResourceSummary(buffer, width, upper, top); }
+        var disk = StorageOverview(Frame.Disks);
+        GraphPanel(buffer, 1, upper + top, Bounds.Width - 2, storage, "DISKS · read / write", _storageRead,
+            0, disk.Read, Green, true, secondary: _storageWrite, primaryLabel: "READ", secondaryLabel: "WRITE");
         GraphPanel(
             buffer,
             1,
-            upper + top,
+            upper + storage + top,
             width,
             lower,
             "NETWORK · ↓ receive / ↑ send",
@@ -189,7 +192,7 @@ public sealed partial class MonitorSurface {
         GraphPanel(
             buffer,
             width + 2,
-            upper + top,
+            upper + storage + top,
             right,
             lower,
             "GPU · " + GpuDeviceName + " %",

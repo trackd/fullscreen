@@ -454,6 +454,6 @@ public sealed partial class MonitorSurface {
                 new Button("Close").Click(() => dialog!.Close())
             )
         };
-        ShowMonitorDialog(dialog);
+        ShowMonitorDialog(dialog, details: true);
     }
 }

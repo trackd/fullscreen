@@ -12,7 +12,7 @@ namespace fullscreen.Tests;
 
 [TestClass]
 public sealed class MinimalTests {
-    private const CollectorMetrics Summaries = CollectorMetrics.Cpu | CollectorMetrics.Memory | CollectorMetrics.Network | CollectorMetrics.Gpu;
+    private const CollectorMetrics Summaries = CollectorMetrics.Cpu | CollectorMetrics.Memory | CollectorMetrics.Network | CollectorMetrics.Gpu | CollectorMetrics.Disks;
     [TestMethod]
     public void CollectorClearsUnrequestedDataAndSkipsProcessEnumeration() {
         using var collector = new PerformanceCollector();
@@ -49,7 +49,7 @@ public sealed class MinimalTests {
         surface.View = MonitorView.Gpu;
         Assert.AreEqual(Summaries, surface.RequiredMetrics);
         surface.View = MonitorView.Dashboard;
-        Assert.AreEqual(CollectorMetrics.Cpu | CollectorMetrics.Memory | CollectorMetrics.Network | CollectorMetrics.Gpu, surface.RequiredMetrics);
+        Assert.AreEqual(CollectorMetrics.Cpu | CollectorMetrics.Memory | CollectorMetrics.Network | CollectorMetrics.Gpu | CollectorMetrics.Disks, surface.RequiredMetrics);
         surface.View = MonitorView.Processes;
         surface.ColumnSettings.Configure([ProcessColumn.Name, ProcessColumn.Cpu], null, false);
         Assert.AreEqual(Summaries | CollectorMetrics.Processes, surface.RequiredMetrics);

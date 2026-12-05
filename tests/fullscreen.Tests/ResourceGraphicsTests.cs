@@ -22,7 +22,7 @@ public sealed class ResourceGraphicsTests {
         surface.SetFrame(Fixture());
         _ = VisualSnapshotRenderer.Render(surface, 100, height);
         var plots = surface.EnumerateVisualsDepthFirst().OfType<BuiltInTrend>().Where(plot => plot.IsVisible).ToArray();
-        Assert.HasCount(5, plots);
+        Assert.HasCount(7, plots);
         Assert.IsGreaterThan(0, plots[0].Bounds.Height, "Resource details must leave room for the CPU plot.");
         Assert.IsGreaterThan(0, plots[1].Bounds.Height, "Resource details must leave room for the memory plot.");
     }
@@ -88,7 +88,7 @@ public sealed class ResourceGraphicsTests {
         Assert.HasCount(16, surface.EnumerateVisualsDepthFirst().OfType<BuiltInTrend>().Where(plot => plot.IsVisible).ToArray());
         ui.Text("7", () => surface.View == MonitorView.Dashboard);
         ui.Tick();
-        Assert.HasCount(5, surface.EnumerateVisualsDepthFirst().OfType<BuiltInTrend>().Where(plot => plot.IsVisible).ToArray());
+        Assert.HasCount(7, surface.EnumerateVisualsDepthFirst().OfType<BuiltInTrend>().Where(plot => plot.IsVisible).ToArray());
     }
 
     [TestMethod]

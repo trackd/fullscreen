@@ -130,6 +130,7 @@ internal sealed class FullscreenChrome : Visual {
         _layer = Parent;
         Charts.TerminalOverlayBounds.Register(app, _diagnostics);
         _layer?.PointerPressedRouted += OnLayerPointerPressed;
+        _layer?.KeyDownRouted += OnLayerKeyDown;
         _diagnosticsCommand = new Command {
             Id = DiagnosticsDetailsCommand,
             LabelMarkup = "Expand diagnostics details",
@@ -152,6 +153,7 @@ internal sealed class FullscreenChrome : Visual {
 
     protected override void OnDetachedFromApp(TerminalApp app) {
         _layer?.PointerPressedRouted -= OnLayerPointerPressed;
+        _layer?.KeyDownRouted -= OnLayerKeyDown;
         if (_diagnosticsCommand is not null) {
             app.Root.Commands.Remove(_diagnosticsCommand);
             _diagnosticsCommand = null;
@@ -162,6 +164,17 @@ internal sealed class FullscreenChrome : Visual {
         _layer = null;
         Charts.TerminalOverlayBounds.Unregister(app);
         base.OnDetachedFromApp(app);
+    }
+
+    private void OnLayerKeyDown(object? sender, KeyEventArgs e) {
+        if (e.Handled || e.RoutingPhase == RoutingPhase.Preview || e.Key != TerminalKey.Escape) { return; }
+        for (Visual? visual = App?.FocusedElement; visual is not null; visual = visual.Parent) {
+            if (visual is Dialog dialog) {
+                e.Handled = true;
+                dialog.Close();
+                return;
+            }
+        }
     }
 
     private void OnLayerPointerPressed(object? sender, PointerEventArgs e) {
@@ -196,6 +209,13 @@ internal sealed class FullscreenChrome : Visual {
 
 
     protected override int ChildrenCount => 2;
+
+    protected override void OnKeyDown(KeyEventArgs e) {
+        if (!e.Handled && e.RoutingPhase != RoutingPhase.Preview && e.Key == TerminalKey.Escape) {
+            e.Handled = true;
+            _app.RequestClose();
+        }
+    }
 
     protected override Visual GetChild(int index) =>
         index switch {

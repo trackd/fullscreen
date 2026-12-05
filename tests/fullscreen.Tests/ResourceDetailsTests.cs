@@ -11,7 +11,7 @@ public sealed class ResourceDetailsTests {
         var surface = new MonitorSurface { View = MonitorView.Processes };
         Assert.AreEqual(CollectorMetrics.Disks, surface.RequiredMetrics & CollectorMetrics.Disks);
         surface.Minimal = true;
-        Assert.AreEqual(CollectorMetrics.None, surface.RequiredMetrics & CollectorMetrics.Disks, "Hidden IOPS graphs must not keep storage providers active.");
+        Assert.AreEqual(CollectorMetrics.Disks, surface.RequiredMetrics & CollectorMetrics.Disks, "Disk history must continue in minimal mode.");
     }
     [TestMethod]
     public void CpuDeltasKeepWaitAndStealDistinctAndResetOnRegression() {
@@ -137,9 +137,9 @@ public sealed class ResourceDetailsTests {
     }
 
     [TestMethod]
-    public void DisksAreDemandDrivenAndDashboardShowsRemoteCpuAndMemory() {
-        var surface = new MonitorSurface { View = MonitorView.Dashboard };
-        Assert.AreEqual(CollectorMetrics.None, surface.RequiredMetrics & CollectorMetrics.Disks);
+    public void DashboardCollectsDiskHistoryAndShowsRemoteCpuAndMemory() {
+        var surface = new MonitorSurface { View = MonitorView.Dashboard, MinHeight = 50, MaxHeight = 50 };
+        Assert.AreEqual(CollectorMetrics.Disks, surface.RequiredMetrics & CollectorMetrics.Disks);
         var frame = new CollectorFrame { CpuDetails = new("REMOTE CPU", [new(0, 42)], [new("Package", 65)]), MemoryDetails = new(Free: 1024, Cached: 2048), Disks = [new("disk-id", "Remote disk", "Device", ReadIops: 7)] };
         surface.SetFrame(frame);
         string dashboard = string.Join('\n', VisualSnapshotRenderer.Render(surface, 130, 50).ToMarkupLines());

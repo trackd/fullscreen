@@ -181,7 +181,7 @@ public sealed partial class MonitorSurface {
             Height = Math.Max(1, Bounds.Height - 2),
             Content = new VStack(new Button("Close").Click(() => dialog!.Close()), new ScrollViewer(DetailLines(details)))
         };
-        ShowMonitorDialog(dialog);
+        ShowMonitorDialog(dialog, details: true);
     }
     private void ShowResourceDetails() {
         var text = new System.Text.StringBuilder();

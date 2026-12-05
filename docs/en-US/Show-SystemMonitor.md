@@ -61,8 +61,10 @@ Opens an interactive monitor for processes, services, network, graphics devices,
 disks, login sessions and a hardware dashboard. Use -Session or -ComputerName to
 monitor another computer. Collection and display intervals are independent.
 
-Press 1 through 7 to switch views, ? for keys, D for details, P to pause and Q to
-quit. Actions use your existing permissions and require confirmation. Logging off
+Press 1 through 7 to switch views, ? for keys, D to toggle details, P to pause and Q to
+quit. F7 stops the selected process or service; services also use F5 to start and
+F9 to restart. X opens the user-session logoff picker. The footer shows available
+action shortcuts. Actions use your existing permissions and require confirmation. Logging off
 a Windows session closes its applications and may lose unsaved work.
 
 Available metrics depend on the operating system, hardware, drivers and access.
@@ -332,7 +334,7 @@ HelpMessage: ''
 ### -Filter
 
 Initial case-insensitive name, PID or username substring.
-Press / to edit and Enter to finish. Escape clears the search and active table's column filters; Ctrl+U clears only the search text and keeps editing when the search is open.
+Press / to edit and Enter to finish. Escape dismisses the active popup or filter first; from the normal view with no filters it exits the monitor. Ctrl+U clears only the search text and keeps editing when the search is open.
 Header dropdown filters combine with this text filter.
 
 ```yaml

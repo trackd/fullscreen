@@ -63,7 +63,7 @@ public sealed class ChartTests {
 
         VisualSnapshotRenderer.Render(surface, 150, 36);
         var visuals = surface.EnumerateVisualsDepthFirst().ToArray();
-        Assert.AreEqual(5, visuals.OfType<Chart>().Count(chart => chart.Bounds.Width > 0), string.Join("; ", visuals.Select(chart => $"{chart.GetType().Name}: {chart.Bounds}")));
+        Assert.AreEqual(7, visuals.OfType<Chart>().Count(chart => chart.Bounds.Width > 0), string.Join("; ", visuals.Select(chart => $"{chart.GetType().Name}: {chart.Bounds}")));
         Assert.IsTrue(visuals.OfType<Chart>().Where(chart => chart.Bounds.Width > 0).All(chart => !chart.UseSixel), "A snapshot must use one terminal-cell representation per history lane.");
         var picker = new MonitorSurface { View = MonitorView.Processes };
         picker.OpenColumns();

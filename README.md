@@ -17,6 +17,7 @@ ftop
 
 Charts use Sixel when the terminal supports it, with terminal-cell fallback.
 Press **?** inside an app for its controls.
+**Esc** dismisses the active popup or filter first, then closes the app from its normal view.
 
 ## Try it
 

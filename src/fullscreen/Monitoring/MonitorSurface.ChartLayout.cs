@@ -14,9 +14,10 @@ public sealed partial class MonitorSurface {
         GraphKind.Stem
     ];
     private GraphKind _graphType = GraphKind.Area;
-    private (int Upper, int Lower) DashboardHeights(int height) {
-        int available = Math.Max(8, height - (Minimal ? 0 : 3));
-        return (available / 2, available - available / 2);
+    private (int Upper, int Storage, int Lower) DashboardHeights(int height) {
+        int available = Math.Max(9, height - (Minimal ? 0 : 3));
+        int row = available / 3;
+        return (row, row, available - 2 * row);
     }
 
     /// <summary>Gets or sets the graphics rendering mode reported by the host.</summary>
@@ -73,12 +74,13 @@ public sealed partial class MonitorSurface {
         if (View == MonitorView.Dashboard) {
             int top = Minimal ? 0 : 2;
             int w = Math.Max(12, (width - 3) / 2), right = width - 3 - w;
-            var (upper, lower) = DashboardHeights(height);
+            var (upper, storage, lower) = DashboardHeights(height);
             int detailRows = ResourceFooterRows(w, upper);
             PanelChart(1, top, w, upper - detailRows, _cpuHistory, 100, Accent);
             PanelChart(w + 2, top, right, upper - detailRows, _memoryHistory, 100, Green);
-            PanelChart(1, upper + top, w, lower, _receiveHistory, 0, Green, _sendHistory);
-            PanelChart(w + 2, upper + top, right, lower, _gpuHistory, 100, Purple);
+            PanelChart(1, upper + top, width - 2, storage, _storageRead, 0, Green, _storageWrite);
+            PanelChart(1, upper + storage + top, w, lower, _receiveHistory, 0, Green, _sendHistory);
+            PanelChart(w + 2, upper + storage + top, right, lower, _gpuHistory, 100, Purple);
         }
         else if (!Minimal && width >= 76 && height >= 20) {
             if (View is MonitorView.Network or MonitorView.Gpu) {

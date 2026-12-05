@@ -9,7 +9,7 @@ public sealed partial class MonitorSurface {
                 return CollectorMetrics.None;
             }
 
-            const CollectorMetrics summaries = CollectorMetrics.Cpu | CollectorMetrics.Memory | CollectorMetrics.Network | CollectorMetrics.Gpu;
+            const CollectorMetrics summaries = CollectorMetrics.Cpu | CollectorMetrics.Memory | CollectorMetrics.Network | CollectorMetrics.Gpu | CollectorMetrics.Disks;
             CollectorMetrics background = summaries;
             if (DeferPresentation || App is { } app && !Custom.TuiComponentHost.IsVisibleWithin(this, app.Root)
                 || Bounds.Width > 0 && (Bounds.Width < 35 || Bounds.Height < 12)) {
@@ -18,7 +18,7 @@ public sealed partial class MonitorSurface {
             if (View == MonitorView.Dashboard) {
                 return summaries;
             }
-            if (View == MonitorView.Disks) { return summaries | CollectorMetrics.Disks; }
+            if (View == MonitorView.Disks) { return summaries; }
 
             if (View == MonitorView.Services) {
                 return CollectorMetrics.Services | background;
@@ -42,7 +42,6 @@ public sealed partial class MonitorSurface {
             }
 
             required |= CollectorMetrics.Processes;
-            if (ProcessTable && !Minimal && (Bounds.Width == 0 || Bounds.Width >= 76 && Bounds.Height >= 20)) { required |= CollectorMetrics.Disks; }
             foreach (var column in AvailableProcessColumns) {
                 required |= ColumnMetrics(column);
             }

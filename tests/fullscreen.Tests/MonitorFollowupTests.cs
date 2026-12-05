@@ -24,6 +24,37 @@ public sealed class MonitorFollowupTests {
         SpinWait.SpinUntil(() => { ui.Tick(); return predicate(); }, 5000);
 
     [TestMethod]
+    public async Task DiskHistoriesRemainContinuousAcrossMonitorTabsAndPause() {
+        var source = new FixtureSource();
+        using var app = new MonitorApp(60, 100, "", ProcessSort.Cpu, MonitorView.Disks, source);
+        var surface = (MonitorSurface)app.Root;
+        await using var ui = new DesignerUxTests.UiSession(surface, () => app.Tick());
+        string[] histories = ["_storageRead", "_storageWrite", "_storageReads", "_storageWrites", "_storageIops"];
+        Assert.IsTrue(Wait(ui, () => History(surface, "_storageRead").Count >= 2));
+        foreach (var view in MonitorSurface.NavigationViews) {
+            surface.View = view;
+            int before = History(surface, "_storageRead").Count;
+            Assert.IsTrue(Wait(ui, () => History(surface, "_storageRead").Count >= before + 2), view.ToString());
+            foreach (string name in histories) {
+                var history = History(surface, name);
+                for (int index = 0; index < history.Count; index++) {
+                    Assert.IsNotNull(history.ValueAt(index), $"{view}: {name} sample {index}");
+                }
+            }
+            var disks = (Dictionary<string, TimeSeries>)typeof(MonitorSurface).GetField("_diskIops", Private)!.GetValue(surface)!;
+            Assert.AreEqual(History(surface, "_storageIops").Count, disks["disk:0"].Count, view.ToString());
+            Assert.AreEqual(12d, disks["disk:0"].ValueAt(disks["disk:0"].Count - 1));
+        }
+        Assert.IsTrue(source.Samples.All(metrics => (metrics & CollectorMetrics.Disks) != 0));
+        ui.App.Focus(surface);
+        ui.Text("p", () => surface.Paused);
+        Assert.AreEqual(CollectorMetrics.None, surface.RequiredMetrics);
+        int pausedCount = History(surface, "_storageRead").Count;
+        for (int tick = 0; tick < 30; tick++) { ui.Tick(); }
+        Assert.AreEqual(pausedCount, History(surface, "_storageRead").Count);
+    }
+
+    [TestMethod]
     public async Task DashboardHistoriesStayCurrentAcrossViewsAndStillPause() {
         var source = new FixtureSource();
         using var app = new MonitorApp(60, 100, "", ProcessSort.Cpu, MonitorView.Services,
@@ -32,7 +63,7 @@ public sealed class MonitorFollowupTests {
         await using var ui = new DesignerUxTests.UiSession(surface, () => app.Tick());
         Assert.IsTrue(Wait(ui, () => source.Samples.Count >= 3 && surface.Frame.ServiceCount == 1
             && History(surface, "_cpuHistory").Count >= 2));
-        const CollectorMetrics summary = CollectorMetrics.Cpu | CollectorMetrics.Memory | CollectorMetrics.Network | CollectorMetrics.Gpu;
+        const CollectorMetrics summary = CollectorMetrics.Cpu | CollectorMetrics.Memory | CollectorMetrics.Network | CollectorMetrics.Gpu | CollectorMetrics.Disks;
         Assert.AreEqual(CollectorMetrics.Services | summary, surface.RequiredMetrics);
         foreach (string name in new[] { "_cpuHistory", "_memoryHistory", "_receiveHistory", "_sendHistory", "_gpuHistory", "_vramHistory" }) {
             var history = History(surface, name);
@@ -66,9 +97,11 @@ public sealed class MonitorFollowupTests {
         var revision = typeof(MonitorSurface).GetProperty("Revision", Private)!;
         int before = (int)revision.GetValue(surface)!;
         Assert.IsTrue(Wait(ui, () => History(surface, "_cpuHistory").Count >= samples + 2));
+        Assert.IsGreaterThanOrEqualTo(samples + 2, History(surface, "_storageRead").Count);
+        Assert.AreEqual(1024d, History(surface, "_storageRead").ValueAt(History(surface, "_storageRead").Count - 1));
         Assert.IsTrue(host.Running, "Hiding ftop must not dispose its sampling worker.");
         Assert.AreEqual(before, revision.GetValue(surface), "Hidden frames must not invalidate the monitor presentation.");
-        const CollectorMetrics summary = CollectorMetrics.Cpu | CollectorMetrics.Memory | CollectorMetrics.Network | CollectorMetrics.Gpu;
+        const CollectorMetrics summary = CollectorMetrics.Cpu | CollectorMetrics.Memory | CollectorMetrics.Network | CollectorMetrics.Gpu | CollectorMetrics.Disks;
         Assert.AreEqual(summary, source.Samples.Last(), "Hidden tables must not request expensive per-process counters.");
         tabs.SelectedIndex = 0;
         Assert.IsTrue(Wait(ui, () => (int)revision.GetValue(surface)! > before && !surface.DeferPresentation
@@ -357,6 +390,8 @@ public sealed class MonitorFollowupTests {
             frame.AvailableMemory = 8UL << 30;
             frame.ReceiveBytesPerSecond = 1024;
             frame.SendBytesPerSecond = 512;
+            frame.Disks = (metrics & CollectorMetrics.Disks) != 0
+                ? [new("disk:0", "Fixture disk", "Device", ReadBytes: 1024, WriteBytes: 2048, ReadIops: 5, WriteIops: 7)] : [];
             frame.GpuCount = 1;
             frame.Gpus[0] = new("Fixture GPU", "fixture", 20, 1000, 2000, null);
             frame.ServiceCount = 1;

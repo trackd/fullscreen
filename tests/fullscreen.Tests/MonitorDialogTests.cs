@@ -11,6 +11,87 @@ namespace fullscreen.Tests;
 [DoNotParallelize]
 public sealed class MonitorDialogTests {
     [TestMethod]
+    [DataRow(MonitorView.Processes)]
+    [DataRow(MonitorView.Gpu)]
+    [DataRow(MonitorView.Network)]
+    [DataRow(MonitorView.Disks)]
+    [DataRow(MonitorView.Dashboard)]
+    [DataRow(MonitorView.Users)]
+    public async Task DetailsToggleWithDAndEscapeUnwindsBeforeExiting(MonitorView view) {
+        var surface = new MonitorSurface { View = view };
+        surface.Frame.Platform = "Windows";
+        surface.Frame.ProcessCount = 1;
+        surface.Frame.Processes[0] = new(42, "fixture", 0, 0, 1, UserName: "Ada", StartTimeTicks: 99);
+        surface.Model.Update(surface.Frame.Processes.AsSpan(0, 1));
+        surface.Frame.NetworkCount = 1;
+        surface.Frame.Networks[0] = new("net", "fixture", 1, 2, 0, 0, 0, 1000);
+        surface.Frame.Disks = [new("disk:0", "fixture", "Device")];
+        surface.Frame.UserCount = 1;
+        surface.Frame.Users[0] = new("Ada", "Console", "Active", "", "", 7, DateTimeOffset.UnixEpoch);
+        await using var ui = new DesignerUxTests.UiSession(surface, () => { }, 100, 32);
+        ui.App.Focus(surface);
+        ui.Text("d", () => Dialog(ui) is not null);
+        ui.Text("D", () => Dialog(ui) is null);
+        Assert.IsFalse(surface.ExitRequested);
+        ui.Text("d", () => Dialog(ui) is not null);
+        ui.Key(TerminalKey.Escape, () => Dialog(ui) is null);
+        Assert.IsFalse(surface.ExitRequested);
+        ui.Text("/", () => true);
+        ui.Text("fixture", () => surface.Model.Filter == "fixture");
+        ui.Key(TerminalKey.Escape, () => surface.Model.Filter.Length == 0);
+        Assert.IsFalse(surface.ExitRequested);
+        ui.Key(TerminalKey.Escape, () => surface.ExitRequested);
+    }
+
+    [TestMethod]
+    [DataRow(MonitorView.Processes, TerminalKey.F7, MonitorAction.StopProcess, "F7 Stop")]
+    [DataRow(MonitorView.Services, TerminalKey.F5, MonitorAction.StartService, "F5 Start")]
+    [DataRow(MonitorView.Services, TerminalKey.F7, MonitorAction.StopService, "F7 Stop")]
+    [DataRow(MonitorView.Services, TerminalKey.F9, MonitorAction.RestartService, "F9 Restart")]
+    public async Task FooterShortcutsConfirmTheSelectedTargetAndRespectActionAvailability(
+        MonitorView view, TerminalKey key, MonitorAction action, string hint) {
+        var surface = new MonitorSurface { View = view, ActionsEnabled = true, SourceLabel = "fixture" };
+        surface.Frame.ProcessCount = 1;
+        surface.Frame.Processes[0] = new(42, "fixture-process", 0, 0, 1, StartTimeTicks: 99);
+        surface.Model.Update(surface.Frame.Processes.AsSpan(0, 1));
+        surface.Frame.ServiceCount = 1;
+        surface.Frame.Services[0] = new("fixture-service", "Fixture service", "Running", "", 42);
+        var requests = new List<MonitorActionRequest>();
+        surface.ActionRequested += requests.Add;
+        await using var ui = new DesignerUxTests.UiSession(surface, () => { }, 100, 30);
+        Assert.Contains(hint, ui.Output);
+        ui.Text("/", () => true);
+        ui.Text("fixture", () => surface.Model.Filter == "fixture");
+        ui.Key(key, () => true);
+        Assert.IsNull(Dialog(ui), "Action shortcuts must not run while editing a filter.");
+        ui.Key(TerminalKey.Escape, () => surface.Model.Filter.Length == 0);
+        ui.Key(key, () => Dialog(ui) is not null);
+        Assert.HasCount(0, requests);
+        Assert.Contains("fixture", ui.Output);
+        ui.Key(TerminalKey.Escape, () => Dialog(ui) is null);
+        Assert.HasCount(0, requests);
+        ui.Key(key, () => Dialog(ui) is not null);
+        var confirm = Dialog(ui)!.EnumerateVisualsDepthFirst().OfType<Button>()
+            .Single(button => button.Content is TextBlock text && text.Text == "Confirm");
+        ui.Activate(confirm, () => requests.Count == 1);
+        Assert.AreEqual(action, requests[0].Action);
+        Assert.AreEqual(view == MonitorView.Processes ? "fixture-process" : "fixture-service", requests[0].Name);
+        if (view == MonitorView.Processes) {
+            Assert.AreEqual(42, requests[0].ProcessId);
+            Assert.AreEqual(99L, requests[0].StartTimeTicks);
+        }
+        ui.App.Focus(surface);
+        surface.ActionBusy = true;
+        ui.Key(key, () => true);
+        Assert.IsNull(Dialog(ui));
+        surface.ActionBusy = false;
+        surface.ActionsEnabled = false;
+        ui.Key(key, () => true);
+        Assert.IsNull(Dialog(ui));
+        Assert.HasCount(1, requests);
+    }
+
+    [TestMethod]
     public async Task GpuDetailsExposeAvailabilityAndDismissWithoutExitingMonitor() {
         var surface = new MonitorSurface { View = MonitorView.Gpu };
         surface.Frame.GpuCount = 1;
@@ -200,6 +281,7 @@ public sealed class MonitorDialogTests {
         ui.Tick();
         var input = Dialog(ui)!.EnumerateVisualsDepthFirst().OfType<TextBox>().Single();
         ui.Text("q", () => input.Text == "q");
+        ui.Text("D", () => input.Text == "qD");
         Assert.IsNotNull(Dialog(ui));
         Assert.IsFalse(surface.ExitRequested);
         ui.Key(TerminalKey.Escape, () => Dialog(ui) is null);

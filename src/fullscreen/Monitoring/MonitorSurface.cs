@@ -181,7 +181,8 @@ public sealed partial class MonitorSurface : Themes.ThemedSurface {
             return;
         }
         if (_monitorDialog?.App is not null) {
-            if (e.Key == TerminalKey.Escape || e.Char == TerminalChar.CtrlQ || (!_monitorDialogEditable && e.Char is 'q' or 'Q')) {
+            if (e.Key == TerminalKey.Escape || e.Char == TerminalChar.CtrlQ || (!_monitorDialogEditable && e.Char is 'q' or 'Q')
+                || _monitorDialogDetails && e.Char is 'd' or 'D') {
                 _monitorDialog.Close();
             }
             e.Handled = true;
@@ -227,6 +228,10 @@ public sealed partial class MonitorSurface : Themes.ThemedSurface {
             return;
         }
 
+        if (e.Modifiers == TerminalModifiers.None && ActionKey(e.Key)) {
+            e.Handled = true;
+            return;
+        }
         if (View == MonitorView.Users && UserKey(e)) {
             return;
         }
@@ -262,7 +267,18 @@ public sealed partial class MonitorSurface : Themes.ThemedSurface {
                 ScrollGpuColumns(1);
                 break;
             case TerminalKey.Escape:
-                ClearFilter();
+                if (Model.Filter.Length > 0 || (View switch {
+                    MonitorView.Services => Services.ColumnFilters.Count > 0,
+                    MonitorView.Network => _networkFilters.Count > 0,
+                    MonitorView.Gpu => _gpuFilters.Count > 0,
+                    MonitorView.Processes => Model.ColumnFilters.Count > 0,
+                    _ => false
+                })) {
+                    ClearFilter();
+                }
+                else {
+                    ExitRequested = true;
+                }
                 break;
             case TerminalKey.Left when Model.Tree && ProcessTable && (e.Modifiers & TerminalModifiers.Shift) == 0:
                 Dirty |= Model.CollapseSelected(true);
@@ -315,7 +331,7 @@ public sealed partial class MonitorSurface : Themes.ThemedSurface {
             return;
         }
         if (_monitorDialog?.App is not null) {
-            if (!_monitorDialogEditable && e.Text is "q" or "Q") {
+            if (!_monitorDialogEditable && e.Text is "q" or "Q" || _monitorDialogDetails && e.Text is "d" or "D") {
                 _monitorDialog.Close();
             }
             e.Handled = true;

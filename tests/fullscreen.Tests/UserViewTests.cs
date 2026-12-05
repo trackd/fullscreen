@@ -31,7 +31,7 @@ public sealed class UserViewTests {
         view.Update(frame);
         Assert.IsEmpty(view.Rows, "No login data must not silently fall back to all process owners.");
     }
-    private const CollectorMetrics Summaries = CollectorMetrics.Cpu | CollectorMetrics.Memory | CollectorMetrics.Network | CollectorMetrics.Gpu;
+    private const CollectorMetrics Summaries = CollectorMetrics.Cpu | CollectorMetrics.Memory | CollectorMetrics.Network | CollectorMetrics.Gpu | CollectorMetrics.Disks;
     [TestMethod]
     [DataRow(ProcessSort.Cpu, false, 12)]
     [DataRow(ProcessSort.Cpu, true, 11)]

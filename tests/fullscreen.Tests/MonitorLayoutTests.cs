@@ -42,7 +42,12 @@ public sealed class MonitorLayoutTests {
         surface.SetFrame(new CollectorFrame { CapturedAt = DateTimeOffset.UnixEpoch, CpuPercent = 50 });
         VisualSnapshotRenderer.Render(surface, 140, height);
         var plots = surface.EnumerateVisualsDepthFirst().OfType<BuiltInTrend>().Where(plot => plot.Bounds.Width > 0).ToArray();
-        Assert.HasCount(5, plots);
+        Assert.HasCount(7, plots);
+        Assert.IsGreaterThan(plots[0].Bounds.Bottom, plots[2].Bounds.Top);
+        Assert.IsGreaterThan(plots[3].Bounds.Bottom, plots[4].Bounds.Top);
+        Assert.IsGreaterThan(plots[0].Bounds.Width, plots[2].Bounds.Width);
+        var snapshot = string.Join('\n', VisualSnapshotRenderer.Render(surface, 140, height).ToMarkupLines());
+        Assert.Contains("DISKS · read / write", snapshot);
         Assert.AreEqual(height - (minimal ? 3 : 4), plots.Max(plot => plot.Bounds.Bottom));
     }
 

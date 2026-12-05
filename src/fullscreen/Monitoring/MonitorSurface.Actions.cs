@@ -30,6 +30,36 @@ public sealed partial class MonitorSurface {
 
     /// <summary>Raised when action requested is requested.</summary>
     public event Action<MonitorActionRequest>? ActionRequested;
+    private bool ActionKey(TerminalKey key) {
+        if (!ActionsEnabled || ActionBusy) { return false; }
+        if (View == MonitorView.Services) {
+            MonitorAction? action = key switch {
+                TerminalKey.F5 => MonitorAction.StartService,
+                TerminalKey.F7 => MonitorAction.StopService,
+                TerminalKey.F9 => MonitorAction.RestartService,
+                _ => null
+            };
+            if (action is null) { return false; }
+            ProjectServices();
+            foreach (ref readonly var row in Services.Rows) {
+                if (row.Name == Services.SelectedName) {
+                    ConfirmAction(new(action.Value, row.Name));
+                    break;
+                }
+            }
+            return true;
+        }
+        if (ProcessTable && key == TerminalKey.F7) {
+            foreach (ref readonly var row in Model.Rows) {
+                if (row.Id == Model.SelectedId && row.StartTimeTicks > 0) {
+                    ConfirmAction(new(MonitorAction.StopProcess, row.Name, row.Id, row.StartTimeTicks));
+                    break;
+                }
+            }
+            return true;
+        }
+        return false;
+    }
     internal MenuItem[] ProcessActions(ProcessRow row) =>
         [new(
             "Stop process…",

@@ -13,6 +13,7 @@ namespace fullscreen.Monitoring;
 public sealed partial class MonitorSurface {
     private Dialog? _monitorDialog;
     private bool _monitorDialogEditable;
+    private bool _monitorDialogDetails;
     private int FooterHelpWidth => Bounds.Width >= 40 ? 8 : 3;
     private int FooterFilterX => FooterHelpWidth + 2;
 
@@ -42,6 +43,16 @@ public sealed partial class MonitorSurface {
         string timing = milliseconds.ToString("F1", CultureInfo.InvariantCulture) + timingLabel;
         int timingX = Math.Max(filterX, Bounds.Width - timing.Length - 1);
         int filterWidth = Math.Min(Math.Max(12, Bounds.Width / 3), Math.Max(0, timingX - filterX - 2));
+        string actions = ActionsEnabled && !ActionBusy && !_editingFilter ? View switch {
+            MonitorView.Services => "F5 Start · F7 Stop · F9 Restart",
+            MonitorView.Users => "X Logoff · A Actions",
+            MonitorView.Processes => "F7 Stop · A Actions",
+            _ => ""
+        } : "";
+        if (actions.Length > Math.Max(0, timingX - filterX - 10)) { actions = actions.Length > 0 ? "A Actions" : ""; }
+        if (actions.Length > 0) {
+            filterWidth = Math.Min(filterWidth, Math.Max(0, timingX - filterX - actions.Length - 3));
+        }
         string filterText = Model.Filter;
         if (filterText.Length == 0) {
             string itemName = View switch {
@@ -66,6 +77,9 @@ public sealed partial class MonitorSurface {
         }
         else if (Paused) {
             status = "PAUSED";
+        }
+        else if (actions.Length > 0) {
+            status = actions;
         }
         else if (View == MonitorView.Users) {
             status = Frame.UserStatus;
@@ -92,24 +106,26 @@ public sealed partial class MonitorSurface {
         Write(buffer, 1, y, FooterHelpWidth == 8 ? "[? Help]" : "[?]", accent.WithTextStyle(TextStyle.Bold), FooterHelpWidth);
     }
 
-    private void ShowMonitorDialog(Dialog dialog, bool editable = false) {
+    private void ShowMonitorDialog(Dialog dialog, bool editable = false, bool details = false) {
         _monitorDialog = dialog;
         _monitorDialogEditable = editable;
+        _monitorDialogDetails = details;
         dialog.SetStyle(Palette.Controls);
         dialog.KeyDownRouted += (_, e) => {
-            if (e.Key == TerminalKey.Escape || e.Char == TerminalChar.CtrlQ || (!editable && e.Char is 'q' or 'Q')) {
+            if (e.Key == TerminalKey.Escape || e.Char == TerminalChar.CtrlQ || (!editable && e.Char is 'q' or 'Q')
+                || details && e.Char is 'd' or 'D') {
                 e.Handled = true;
                 dialog.Close();
             }
         };
         if (!editable) {
             dialog.TextInputRouted += (_, e) => {
-                if (e.Text is "q" or "Q") {
+                if (e.Text is "q" or "Q" || details && e.Text is "d" or "D") {
                     e.Handled = true;
                     dialog.Close();
                 }
             };
-            foreach (char key in new[] { 'q', 'Q' }) {
+            foreach (char key in details ? new[] { 'q', 'Q', 'd', 'D' } : new[] { 'q', 'Q' }) {
                 dialog.AddCommand(new Command {
                     Id = "Fullscreen.Monitor.Dismiss." + key,
                     LabelMarkup = "Close dialog",
@@ -123,12 +139,13 @@ public sealed partial class MonitorSurface {
 
     internal string HelpText(int width, int height) {
         string[] bindings = [
-            "1: processes", "2: services", "3: network", "4: GPU", "5 / F8: users", "6: disks", "7: dashboard",
+            "1: processes", "2: services", "3: network", "4: GPU", "5: disks", "6 / F8: users", "7: dashboard",
             "Disks ←/→: activity/capacity/latency · Network [/]: graph interface",
             "↑/↓: select or scroll", "PgUp/PgDn: select or scroll a page", "Home/End: first/last row",
             "Enter: toggle user group / process tree, or actions", "A: process, service or session actions",
-            "D: process, CPU/memory, disk, network, GPU or session details", "Space: mark account sessions · M: mark/unmark all · X: logoff picker",
-            "/: edit filter", "Esc: clear filter / close dialog",
+            "F7: stop selected process/service · Services F5: start · F9: restart (confirmed)",
+            "D: toggle process, CPU/memory, disk, network, GPU or session details", "Space: mark account sessions · M: mark/unmark all · X: logoff picker",
+            "/: edit filter", "Esc: close popup / clear filter / exit app",
             "Ctrl+U: clear search text", "P: pause/resume", "Q / Ctrl+Q: quit (close dialogs first)",
             "T: process tree", "←/→: process/GPU columns (Shift in tree) / user branches",
             "Right-click: menus / expand or collapse all",
@@ -144,10 +161,11 @@ public sealed partial class MonitorSurface {
             return detailed;
         }
 
-        return "Views: 1 processes · 2 services · 3 network · 4 GPU · 5/F8 users · 6 disks · 7 dashboard\n" +
+        return "Views: 1 processes · 2 services · 3 network · 4 GPU · 5 disks · 6/F8 users · 7 dashboard\n" +
             "↑↓ / PgUp/PgDn / Home/End: select or scroll · Enter: toggle branch/actions · A: actions · D: details\n" +
+            "F7: stop process/service · Services F5: start · F9: restart (confirmed)\n" +
             "Users: Space marks account · M marks/unmarks all · X selects sessions for confirmed logoff\n" +
-            "/: edit filter · Esc: clear filter/close dialog · Ctrl+U: clear search · P: pause/resume · Q/Ctrl+Q: quit (close dialogs first)\n" +
+            "/: edit filter · Esc: close popup / clear filter / exit app · Ctrl+U: clear search · P: pause/resume · Q/Ctrl+Q: quit (close dialogs first)\n" +
             "T: tree · ←/→: process columns (Shift in tree) / user branches · right-click: menus\n" +
             "C: columns · F6: sort · R: reverse · E: exclude process name · U: restore\n" +
             "L: include user processes · G: graph type · click chart: inspect\n" +

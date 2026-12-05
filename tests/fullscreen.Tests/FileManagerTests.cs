@@ -12,6 +12,18 @@ namespace fullscreen.Tests;
 
 [TestClass]
 public sealed class FileManagerTests {
+    [TestMethod]
+    [DoNotParallelize]
+    public async Task EscapeClearsTheFilterBeforeClosingTheFileBrowser() {
+        var surface = new FileManagerSurface();
+        surface.Model.Filter = "fixture";
+        await using var ui = new DesignerUxTests.UiSession(surface, () => { });
+        ui.App.Focus(surface);
+        ui.Key(TerminalKey.Escape, () => surface.Model.Filter.Length == 0);
+        Assert.IsFalse(surface.ExitRequested);
+        ui.Key(TerminalKey.Escape, () => surface.ExitRequested);
+    }
+
     private static readonly string[] expected = ["a", "c"];
     private static readonly string[] expectedArray = ["bad"];
 
