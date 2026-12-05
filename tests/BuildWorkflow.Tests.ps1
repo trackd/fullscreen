@@ -20,18 +20,22 @@ Describe 'Build task graph' {
         $workflow | Should -Not -Match '\bInstall-Module\b|\bInstall-PSResource\b'
     }
 
-    It 'Bootstraps missing pinned modules into a path inherited by a fresh build worker and reuses them offline' {
-        $root = Join-Path $TestDrive 'bootstrap'
+    It 'Restores pinned tools and reuses them offline with <RepositoryState> repositories' -ForEach @(
+        @{ RepositoryState = 'missing' }
+        @{ RepositoryState = 'repairable' }
+        @{ RepositoryState = 'invalid' }
+    ) {
+        $root = Join-Path $TestDrive "bootstrap-$RepositoryState"
         $moduleRoot = Join-Path $root 'modules'
-        $fastPath = Join-Path $moduleRoot 'ModuleFast' '0.6.1'
-        $null = New-Item -ItemType Directory -Path $fastPath -Force
+        $null = New-Item -ItemType Directory -Path $root -Force
         Copy-Item -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) 'build.ps1') -Destination $root
         $sources = @{}
         $versions = @{
             InvokeBuild = '5.14.23'
-            'Microsoft.PowerShell.PlatyPS' = '1.0.1'
-            Pester = '6.2.0'
-            'Microsoft.PowerShell.PSResourceGet' = '1.2.0'
+            'Microsoft.PowerShell.PlatyPS' = '1.0.3'
+            Pester = '6.3.0'
+            PSReadLine = '2.4.5'
+            'Microsoft.PowerShell.PSResourceGet' = '1.3.1'
         }
         foreach ($module in $versions.GetEnumerator()) {
             $installed = Get-Module -ListAvailable -FullyQualifiedName @{
@@ -41,30 +45,60 @@ Describe 'Build task graph' {
             $sources[$module.Key] = $installed.ModuleBase
         }
         $sources | Export-Clixml -LiteralPath (Join-Path $root 'sources.xml')
-        Set-Content -LiteralPath (Join-Path $fastPath 'ModuleFast.psd1') -Value "@{ ModuleVersion = '0.6.1'; RootModule = 'ModuleFast.psm1' }"
-        Set-Content -LiteralPath (Join-Path $fastPath 'ModuleFast.psm1') -Value @'
-function Install-ModuleFast {
+        Set-Content -LiteralPath (Join-Path $root 'repository-state.txt') -Value $RepositoryState
+        Set-Content -LiteralPath (Join-Path $root 'restore.ps1') -Value @'
+$global:bootstrapRepositories = @{}
+$repositoryState = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'repository-state.txt')
+if ($repositoryState -ne 'missing') {
+    $global:bootstrapRepositories['pwsh.gallery'] = [pscustomobject]@{
+        Uri = $(if ($repositoryState -eq 'invalid') { 'https://example.invalid/index.json' } else { 'https://pwsh.gallery/index.json' })
+        Priority = 20
+        Trusted = $false
+    }
+}
+function global:Get-PSResourceRepository {
     [CmdletBinding()]
-    param($Specification, $Destination, $Source, [switch]$NoPSModulePathUpdate, [switch]$NoProfileUpdate, $ThrottleLimit)
-    if ($Source -ne 'https://pwsh.gallery/index.json' -or -not $NoPSModulePathUpdate -or -not $NoProfileUpdate) {
-        throw 'Bootstrap must use the mirror without modifying user configuration.'
+    param($Name)
+    $global:bootstrapRepositories[$Name]
+}
+function global:Register-PSResourceRepository {
+    [CmdletBinding()]
+    param($Name, $Uri, $Priority, [switch]$Trusted, [switch]$PSGallery)
+    if ($PSGallery.IsPresent) { $Name = 'PSGallery' }
+    $global:bootstrapRepositories[$Name] = [pscustomobject]@{ Uri = $Uri; Priority = $Priority; Trusted = $Trusted.IsPresent }
+}
+function global:Set-PSResourceRepository {
+    [CmdletBinding()]
+    param($Name, $Priority, [switch]$Trusted)
+    $global:bootstrapRepositories[$Name].Priority = $Priority
+    $global:bootstrapRepositories[$Name].Trusted = $Trusted.IsPresent
+}
+function global:Save-PSResource {
+    [CmdletBinding()]
+    param($Name, $Version, $Path, $Repository, [switch]$TrustRepository, [switch]$Quiet)
+    if (($Repository -join ',') -ne 'pwsh.gallery,PSGallery' -or -not $TrustRepository.IsPresent -or -not $Quiet.IsPresent) {
+        throw 'Restore must use the mirror and PSGallery without prompting.'
     }
-    $root = Split-Path -Parent (Split-Path -Parent $Destination)
+    $mirror = $global:bootstrapRepositories['pwsh.gallery']
+    if ($mirror.Uri -ne 'https://pwsh.gallery/index.json' -or $mirror.Priority -ne 1 -or -not $mirror.Trusted -or
+        $global:bootstrapRepositories['PSGallery'].Priority -ne 50) {
+        throw 'Restore repositories were not configured correctly.'
+    }
+    if ($Version -notmatch '^\[\d+\.\d+\.\d+\]$') { throw 'Restore must request an exact version.' }
+    $root = Split-Path -Parent (Split-Path -Parent $Path)
+    if (Test-Path -LiteralPath (Join-Path $root 'offline')) { throw 'Network restore attempted while offline.' }
     $sources = Import-Clixml -LiteralPath (Join-Path $root 'sources.xml')
-    foreach ($spec in $Specification) {
-        $name, $version = $spec.Split('=')
-        $target = Join-Path $Destination $name $version
-        $null = New-Item -ItemType Directory -Path $target -Force
-        Get-ChildItem -LiteralPath $sources[$name] -Force | Copy-Item -Destination $target -Recurse -Force
-        Add-Content -LiteralPath (Join-Path $root 'installed.txt') -Value $spec
-    }
+    $target = Join-Path $Path $Name $Version.Trim('[]')
+    $null = New-Item -ItemType Directory -Path $target -Force
+    Get-ChildItem -LiteralPath $sources[$Name] -Force | Copy-Item -Destination $target -Recurse -Force
+    Add-Content -LiteralPath (Join-Path $root 'installed.txt') -Value "$Name=$($Version.Trim('[]'))"
 }
 '@
         Set-Content -LiteralPath (Join-Path $root 'fullscreen.build.ps1') -Value @'
 #Requires -Modules InvokeBuild
 param($Configuration, [switch]$SkipHelp, [switch]$SkipTests)
 task Bootstrap {
-    foreach ($name in 'InvokeBuild', 'Microsoft.PowerShell.PlatyPS', 'Pester', 'Microsoft.PowerShell.PSResourceGet') {
+    foreach ($name in 'InvokeBuild', 'Microsoft.PowerShell.PlatyPS', 'Pester', 'PSReadLine', 'Microsoft.PowerShell.PSResourceGet') {
         if (-not (Get-Module $name)) { throw "$name was not imported in the worker." }
     }
     Set-Content -LiteralPath (Join-Path $PSScriptRoot 'worker.txt') -Value $env:PSModulePath
@@ -74,20 +108,29 @@ task Bootstrap {
         $run = {
             param($root)
             $env:PSModulePath = (Join-Path $root 'modules') + [IO.Path]::PathSeparator + (Join-Path $PSHOME 'Modules')
+            . (Join-Path $root 'restore.ps1')
             & (Join-Path $root 'build.ps1') -Task Bootstrap
             exit $LASTEXITCODE
         }
-        & $powerShell -NoProfile -Command $run -args $root
+        $restoreOutput = & $powerShell -NoProfile -Command $run -args $root 2>&1
+        if ($RepositoryState -eq 'invalid') {
+            $LASTEXITCODE | Should -Not -Be 0
+            ($restoreOutput | Out-String) | Should -Match 'The pwsh.gallery repository must use https://pwsh.gallery/index.json.'
+            Test-Path -LiteralPath (Join-Path $root 'installed.txt') | Should -BeFalse
+            Test-Path -LiteralPath (Join-Path $root 'worker.txt') | Should -BeFalse
+            return
+        }
         $LASTEXITCODE | Should -Be 0
         $installed = @(Get-Content -LiteralPath (Join-Path $root 'installed.txt'))
         $installed | Should -Contain 'InvokeBuild=5.14.23'
-        $installed | Should -Contain 'Microsoft.PowerShell.PlatyPS=1.0.1'
-        $installed | Should -Contain 'Pester=6.2.0'
+        $installed | Should -Contain 'Microsoft.PowerShell.PlatyPS=1.0.3'
+        $installed | Should -Contain 'Pester=6.3.0'
+        $installed | Should -Contain 'Microsoft.PowerShell.PSResourceGet=1.3.1'
         (Get-Content -LiteralPath (Join-Path $root 'worker.txt') -Raw) |
             Should -Match ([regex]::Escape((Join-Path $root '.tools' 'Modules')))
-        Remove-Item -LiteralPath (Join-Path $fastPath 'ModuleFast.psm1')
+        $null = New-Item -ItemType File -Path (Join-Path $root 'offline')
         & $powerShell -NoProfile -Command $run -args $root
-        $LASTEXITCODE | Should -Be 0 -Because 'The second build must need neither ModuleFast nor the network.'
+        $LASTEXITCODE | Should -Be 0 -Because 'The second build must reuse the pinned dependencies without network access.'
         (Get-Content -LiteralPath (Join-Path $root 'installed.txt')) -join ',' | Should -Be ($installed -join ',')
     }
 }

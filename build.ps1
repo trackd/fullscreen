@@ -12,42 +12,36 @@ param(
 $ErrorActionPreference = 'Stop'
 $requiredModules = @{
     InvokeBuild = '5.14.23'
-    'Microsoft.PowerShell.PlatyPS' = '1.0.1'
-    Pester = '6.2.0'
-    'Microsoft.PowerShell.PSResourceGet' = '1.2.0'
+    'Microsoft.PowerShell.PlatyPS' = '1.0.3'
+    Pester = '6.3.0'
+    PSReadLine = '2.4.5'
+    'Microsoft.PowerShell.PSResourceGet' = '1.3.1'
 }
 $modulePath = Join-Path $PSScriptRoot '.tools' 'Modules'
 $env:PSModulePath = $modulePath + [IO.Path]::PathSeparator + $env:PSModulePath
-$missingModules = @(
-    foreach ($module in $requiredModules.GetEnumerator()) {
-        if (-not (Get-Module -ListAvailable -FullyQualifiedName @{
-            ModuleName = $module.Key
-            RequiredVersion = $module.Value
-        })) {
-            '{0}={1}' -f $module.Key, $module.Value
-        }
-    }
-)
-if ($missingModules.Count -gt 0) {
-    if (Get-Module -ListAvailable -FullyQualifiedName @{ ModuleName = 'ModuleFast'; RequiredVersion = '0.6.1' }) {
-        Import-Module ModuleFast -RequiredVersion 0.6.1 -ErrorAction Stop
-    }
-    else {
-        $bootstrapPath = Join-Path $PSScriptRoot '.tools' 'ModuleFast.ps1'
-        $null = New-Item -ItemType Directory -Path (Split-Path -Parent $bootstrapPath) -Force
-        Invoke-WebRequest -Uri 'https://github.com/JustinGrote/ModuleFast/releases/download/v0.6.1/ModuleFast.ps1' -OutFile $bootstrapPath
-        & $bootstrapPath -Release 'v0.6.1'
-    }
-    $installParameters = @{
-        Specification = $missingModules
-        Destination = $modulePath
-        Source = 'https://pwsh.gallery/index.json'
-        NoPSModulePathUpdate = $true
-        NoProfileUpdate = $true
-        ThrottleLimit = 2
-        ErrorAction = 'Stop'
-    }
-    Install-ModuleFast @installParameters
+# PowerShell 7.6 includes PSResourceGet; use it to restore the pinned build tools.
+Import-Module Microsoft.PowerShell.PSResourceGet -ErrorAction Stop
+$mirror = Get-PSResourceRepository -Name pwsh.gallery -ErrorAction SilentlyContinue
+if (-not $mirror) {
+    Register-PSResourceRepository -Name pwsh.gallery -Uri 'https://pwsh.gallery/index.json' -Priority 1 -Trusted
+}
+elseif ($mirror.Uri -ne [uri]'https://pwsh.gallery/index.json') {
+    throw 'The pwsh.gallery repository must use https://pwsh.gallery/index.json.'
+}
+elseif ($mirror.Priority -ne 1 -or -not $mirror.Trusted) {
+    Set-PSResourceRepository -Name pwsh.gallery -Priority 1 -Trusted
+}
+if (-not (Get-PSResourceRepository -Name PSGallery -ErrorAction SilentlyContinue)) {
+    Register-PSResourceRepository -PSGallery -Priority 50
+}
+foreach ($module in $requiredModules.GetEnumerator()) {
+    if (Get-Module -ListAvailable -FullyQualifiedName @{
+        ModuleName = $module.Key
+        RequiredVersion = $module.Value
+    }) { continue }
+    $null = New-Item -ItemType Directory -Path $modulePath -Force
+    Save-PSResource -Name $module.Key -Version "[$($module.Value)]" -Path $modulePath `
+        -Repository pwsh.gallery, PSGallery -TrustRepository -Quiet -ErrorAction Stop
 }
 $moduleImports = @(
     foreach ($module in $requiredModules.GetEnumerator()) {
