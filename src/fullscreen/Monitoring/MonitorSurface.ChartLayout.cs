@@ -16,8 +16,9 @@ public sealed partial class MonitorSurface {
     private GraphKind _graphType = GraphKind.Area;
     private (int Upper, int Storage, int Lower) DashboardHeights(int height) {
         int available = Math.Max(9, height - (Minimal ? 0 : 3));
-        int row = available / 3;
-        return (row, row, available - 2 * row);
+        int storage = available >= 21 ? Math.Clamp(available / 5, 7, 8) : available / 3;
+        int upper = (available - storage) / 2;
+        return (upper, storage, available - upper - storage);
     }
 
     /// <summary>Gets or sets the graphics rendering mode reported by the host.</summary>

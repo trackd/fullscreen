@@ -37,6 +37,8 @@ public sealed class MonitorLayoutTests {
     [DataRow(41, false)]
     [DataRow(40, true)]
     [DataRow(41, true)]
+    [DataRow(100, false)]
+    [DataRow(100, true)]
     public void DashboardUsesOddAndEvenHeightsWithoutAnUnusedBottomStrip(int height, bool minimal) {
         var surface = new MonitorSurface { View = MonitorView.Dashboard, Minimal = minimal, MinHeight = height, MaxHeight = height };
         surface.SetFrame(new CollectorFrame { CapturedAt = DateTimeOffset.UnixEpoch, CpuPercent = 50 });
@@ -46,6 +48,8 @@ public sealed class MonitorLayoutTests {
         Assert.IsGreaterThan(plots[0].Bounds.Bottom, plots[2].Bounds.Top);
         Assert.IsGreaterThan(plots[3].Bounds.Bottom, plots[4].Bounds.Top);
         Assert.IsGreaterThan(plots[0].Bounds.Width, plots[2].Bounds.Width);
+        Assert.IsLessThanOrEqualTo(3, plots[3].Bounds.Bottom - plots[2].Bounds.Top,
+            "The full-width disk panel must stay a compact band as the dashboard grows.");
         var snapshot = string.Join('\n', VisualSnapshotRenderer.Render(surface, 140, height).ToMarkupLines());
         Assert.Contains("DISKS · read / write", snapshot);
         Assert.AreEqual(height - (minimal ? 3 : 4), plots.Max(plot => plot.Bounds.Bottom));
