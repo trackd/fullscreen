@@ -20,12 +20,13 @@ Describe 'Build task graph' {
         $workflow | Should -Not -Match '\bInstall-Module\b|\bInstall-PSResource\b'
     }
 
-    It 'Restores minimum tool versions and accepts newer stable tools offline with <RepositoryState> repositories' -ForEach @(
-        @{ RepositoryState = 'missing' }
-        @{ RepositoryState = 'repairable' }
-        @{ RepositoryState = 'invalid' }
+    It 'Handles <RestoreFailure> restore failures with <RepositoryState> repositories and reuses stable tools offline' -ForEach @(
+        @{ RepositoryState = 'missing'; RestoreFailure = 'mirror' }
+        @{ RepositoryState = 'repairable'; RestoreFailure = 'gallery-once' }
+        @{ RepositoryState = 'missing'; RestoreFailure = 'exhausted' }
+        @{ RepositoryState = 'invalid'; RestoreFailure = 'none' }
     ) {
-        $root = Join-Path $TestDrive "bootstrap-$RepositoryState"
+        $root = Join-Path $TestDrive "bootstrap-$RepositoryState-$RestoreFailure"
         $moduleRoot = Join-Path $root 'modules'
         $null = New-Item -ItemType Directory -Path $root -Force
         Copy-Item -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) 'build.ps1') -Destination $root
@@ -51,6 +52,7 @@ Describe 'Build task graph' {
         $olderManifestPath = Join-Path $olderPath 'InvokeBuild.psd1'
         [IO.File]::WriteAllText($olderManifestPath, [IO.File]::ReadAllText($olderManifestPath).Replace('5.14.23', '5.14.22'))
         Set-Content -LiteralPath (Join-Path $root 'repository-state.txt') -Value $RepositoryState
+        Set-Content -LiteralPath (Join-Path $root 'restore-failure.txt') -Value $RestoreFailure
         Set-Content -LiteralPath (Join-Path $root 'restore.ps1') -Value @'
 $global:bootstrapRepositories = @{}
 $repositoryState = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'repository-state.txt')
@@ -81,8 +83,12 @@ function global:Set-PSResourceRepository {
 function global:Save-PSResource {
     [CmdletBinding()]
     param($Name, $Version, $Path, $Repository, [switch]$TrustRepository, [switch]$Quiet)
-    if (($Repository -join ',') -ne 'pwsh.gallery,PSGallery' -or -not $TrustRepository.IsPresent -or -not $Quiet.IsPresent) {
-        throw 'Restore must use the mirror and PSGallery without prompting.'
+    if (@($Repository).Count -gt 1) {
+        Write-Error 'Response status code does not indicate success: 502 (Bad Gateway).'
+        return
+    }
+    if ($Repository -notin 'pwsh.gallery', 'PSGallery' -or -not $TrustRepository.IsPresent -or -not $Quiet.IsPresent) {
+        throw 'Restore must try one repository at a time without prompting.'
     }
     $mirror = $global:bootstrapRepositories['pwsh.gallery']
     if ($mirror.Uri -ne 'https://pwsh.gallery/index.json' -or $mirror.Priority -ne 1 -or -not $mirror.Trusted -or
@@ -92,12 +98,26 @@ function global:Save-PSResource {
     if ($Version -notmatch '^\[\d+\.\d+\.\d+,\)$') { throw 'Restore must allow versions at or above the minimum.' }
     $root = Split-Path -Parent (Split-Path -Parent $Path)
     if (Test-Path -LiteralPath (Join-Path $root 'offline')) { throw 'Network restore attempted while offline.' }
+    if ($Name -eq 'InvokeBuild') {
+        $attemptPath = Join-Path $root 'attempts.txt'
+        Add-Content -LiteralPath $attemptPath -Value $Repository
+        $attempts = @(Get-Content -LiteralPath $attemptPath)
+        $failure = Get-Content -LiteralPath (Join-Path $root 'restore-failure.txt')
+        if ($failure -eq 'exhausted' -or $Repository -eq 'pwsh.gallery' -or
+            ($failure -eq 'gallery-once' -and @($attempts | Where-Object { $_ -eq 'PSGallery' }).Count -eq 1)) {
+            Write-Error 'Response status code does not indicate success: 502 (Bad Gateway).'
+            return
+        }
+    }
     $sources = Import-Clixml -LiteralPath (Join-Path $root 'sources.xml')
     $minimumVersion = $Version.Trim('[,)')
     $target = Join-Path $Path $Name $minimumVersion
     $null = New-Item -ItemType Directory -Path $target -Force
     Get-ChildItem -LiteralPath $sources[$Name] -Force | Copy-Item -Destination $target -Recurse -Force
     Add-Content -LiteralPath (Join-Path $root 'installed.txt') -Value "$Name=$minimumVersion"
+}
+function global:Start-Sleep {
+    param($Seconds)
 }
 '@
         Set-Content -LiteralPath (Join-Path $root 'fullscreen.build.ps1') -Value @'
@@ -127,7 +147,16 @@ task Bootstrap {
             Test-Path -LiteralPath (Join-Path $root 'worker.txt') | Should -BeFalse
             return
         }
+        $attempts = @(Get-Content -LiteralPath (Join-Path $root 'attempts.txt') -ErrorAction SilentlyContinue)
+        if ($RestoreFailure -eq 'exhausted') {
+            $LASTEXITCODE | Should -Not -Be 0
+            ($restoreOutput | Out-String) | Should -Match 'Could not restore InvokeBuild'
+            ($attempts -join ',') | Should -Be 'pwsh.gallery,PSGallery,pwsh.gallery,PSGallery,pwsh.gallery,PSGallery'
+            Test-Path -LiteralPath (Join-Path $root 'worker.txt') | Should -BeFalse
+            return
+        }
         $LASTEXITCODE | Should -Be 0
+        ($attempts -join ',') | Should -Be $(if ($RestoreFailure -eq 'mirror') { 'pwsh.gallery,PSGallery' } else { 'pwsh.gallery,PSGallery,pwsh.gallery,PSGallery' })
         $installed = @(Get-Content -LiteralPath (Join-Path $root 'installed.txt'))
         $installed | Should -Contain 'InvokeBuild=5.14.23'
         $installed | Should -Contain 'Microsoft.PowerShell.PlatyPS=1.0.3'
@@ -153,6 +182,7 @@ task Bootstrap {
         $LASTEXITCODE | Should -Be 0 -Because 'The second build must accept newer dependencies without network access.'
         Get-Content -LiteralPath (Join-Path $root 'invoke-build-version.txt') | Should -Be '5.14.24'
         (Get-Content -LiteralPath (Join-Path $root 'installed.txt')) -join ',' | Should -Be ($installed -join ',')
+        (Get-Content -LiteralPath (Join-Path $root 'attempts.txt')) -join ',' | Should -Be ($attempts -join ',')
     }
 }
 

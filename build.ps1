@@ -40,8 +40,27 @@ foreach ($module in $requiredModules.GetEnumerator()) {
         ModuleVersion = $module.Value
     } | Where-Object { -not $_.PrivateData.PSData.Prerelease }) { continue }
     $null = New-Item -ItemType Directory -Path $modulePath -Force
-    Save-PSResource -Name $module.Key -Version "[$($module.Value),)" -Path $modulePath `
-        -Repository pwsh.gallery, PSGallery -TrustRepository -Quiet -ErrorAction Stop
+    $restored = $false
+    $restoreError = $null
+    for ($attempt = 1; $attempt -le 3; $attempt++) {
+        foreach ($repositoryName in 'pwsh.gallery', 'PSGallery') {
+            try {
+                Save-PSResource -Name $module.Key -Version "[$($module.Value),)" -Path $modulePath `
+                    -Repository $repositoryName -TrustRepository -Quiet -ErrorAction Stop
+                $restored = $true
+                break
+            }
+            catch {
+                $restoreError = $_
+                Write-Verbose "Restore attempt $attempt from $repositoryName failed for $($module.Key): $_"
+            }
+        }
+        if ($restored) { break }
+        if ($attempt -lt 3) { Start-Sleep -Seconds $attempt }
+    }
+    if (-not $restored) {
+        throw "Could not restore $($module.Key) >= $($module.Value) from pwsh.gallery or PSGallery after 3 attempts per repository. Last error: $restoreError"
+    }
 }
 $moduleImports = @(
     foreach ($module in $requiredModules.GetEnumerator()) {
