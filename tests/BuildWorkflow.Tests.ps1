@@ -20,7 +20,7 @@ Describe 'Build task graph' {
         $workflow | Should -Not -Match '\bInstall-Module\b|\bInstall-PSResource\b'
     }
 
-    It 'Restores pinned tools and reuses them offline with <RepositoryState> repositories' -ForEach @(
+    It 'Restores minimum tool versions and accepts newer stable tools offline with <RepositoryState> repositories' -ForEach @(
         @{ RepositoryState = 'missing' }
         @{ RepositoryState = 'repairable' }
         @{ RepositoryState = 'invalid' }
@@ -45,6 +45,11 @@ Describe 'Build task graph' {
             $sources[$module.Key] = $installed.ModuleBase
         }
         $sources | Export-Clixml -LiteralPath (Join-Path $root 'sources.xml')
+        $olderPath = Join-Path $moduleRoot 'InvokeBuild' '5.14.22'
+        $null = New-Item -ItemType Directory -Path $olderPath -Force
+        Get-ChildItem -LiteralPath $sources['InvokeBuild'] -Force | Copy-Item -Destination $olderPath -Recurse -Force
+        $olderManifestPath = Join-Path $olderPath 'InvokeBuild.psd1'
+        [IO.File]::WriteAllText($olderManifestPath, [IO.File]::ReadAllText($olderManifestPath).Replace('5.14.23', '5.14.22'))
         Set-Content -LiteralPath (Join-Path $root 'repository-state.txt') -Value $RepositoryState
         Set-Content -LiteralPath (Join-Path $root 'restore.ps1') -Value @'
 $global:bootstrapRepositories = @{}
@@ -84,14 +89,15 @@ function global:Save-PSResource {
         $global:bootstrapRepositories['PSGallery'].Priority -ne 50) {
         throw 'Restore repositories were not configured correctly.'
     }
-    if ($Version -notmatch '^\[\d+\.\d+\.\d+\]$') { throw 'Restore must request an exact version.' }
+    if ($Version -notmatch '^\[\d+\.\d+\.\d+,\)$') { throw 'Restore must allow versions at or above the minimum.' }
     $root = Split-Path -Parent (Split-Path -Parent $Path)
     if (Test-Path -LiteralPath (Join-Path $root 'offline')) { throw 'Network restore attempted while offline.' }
     $sources = Import-Clixml -LiteralPath (Join-Path $root 'sources.xml')
-    $target = Join-Path $Path $Name $Version.Trim('[]')
+    $minimumVersion = $Version.Trim('[,)')
+    $target = Join-Path $Path $Name $minimumVersion
     $null = New-Item -ItemType Directory -Path $target -Force
     Get-ChildItem -LiteralPath $sources[$Name] -Force | Copy-Item -Destination $target -Recurse -Force
-    Add-Content -LiteralPath (Join-Path $root 'installed.txt') -Value "$Name=$($Version.Trim('[]'))"
+    Add-Content -LiteralPath (Join-Path $root 'installed.txt') -Value "$Name=$minimumVersion"
 }
 '@
         Set-Content -LiteralPath (Join-Path $root 'fullscreen.build.ps1') -Value @'
@@ -102,6 +108,7 @@ task Bootstrap {
         if (-not (Get-Module $name)) { throw "$name was not imported in the worker." }
     }
     Set-Content -LiteralPath (Join-Path $PSScriptRoot 'worker.txt') -Value $env:PSModulePath
+    (Get-Module InvokeBuild).Version.ToString() | Set-Content -LiteralPath (Join-Path $PSScriptRoot 'invoke-build-version.txt')
 }
 '@
         $powerShell = Join-Path $PSHOME $(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' })
@@ -129,8 +136,22 @@ task Bootstrap {
         (Get-Content -LiteralPath (Join-Path $root 'worker.txt') -Raw) |
             Should -Match ([regex]::Escape((Join-Path $root '.tools' 'Modules')))
         $null = New-Item -ItemType File -Path (Join-Path $root 'offline')
+        # A newer version outside .tools must win over the restored minimum.
+        $newerPath = Join-Path $moduleRoot 'InvokeBuild' '5.14.24'
+        $null = New-Item -ItemType Directory -Path $newerPath -Force
+        Get-ChildItem -LiteralPath $sources['InvokeBuild'] -Force | Copy-Item -Destination $newerPath -Recurse -Force
+        $manifestPath = Join-Path $newerPath 'InvokeBuild.psd1'
+        $manifest = [IO.File]::ReadAllText($manifestPath)
+        [IO.File]::WriteAllText($manifestPath, $manifest.Replace('5.14.23', '5.14.24'))
+        $previewPath = Join-Path $moduleRoot 'InvokeBuild' '5.14.25'
+        $null = New-Item -ItemType Directory -Path $previewPath -Force
+        Get-ChildItem -LiteralPath $sources['InvokeBuild'] -Force | Copy-Item -Destination $previewPath -Recurse -Force
+        $previewManifestPath = Join-Path $previewPath 'InvokeBuild.psd1'
+        [IO.File]::WriteAllText($previewManifestPath, [IO.File]::ReadAllText($previewManifestPath).Replace('5.14.23', '5.14.25'))
+        Update-ModuleManifest -Path $previewManifestPath -Prerelease preview1
         & $powerShell -NoProfile -Command $run -args $root
-        $LASTEXITCODE | Should -Be 0 -Because 'The second build must reuse the pinned dependencies without network access.'
+        $LASTEXITCODE | Should -Be 0 -Because 'The second build must accept newer dependencies without network access.'
+        Get-Content -LiteralPath (Join-Path $root 'invoke-build-version.txt') | Should -Be '5.14.24'
         (Get-Content -LiteralPath (Join-Path $root 'installed.txt')) -join ',' | Should -Be ($installed -join ',')
     }
 }

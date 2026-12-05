@@ -19,7 +19,7 @@ $requiredModules = @{
 }
 $modulePath = Join-Path $PSScriptRoot '.tools' 'Modules'
 $env:PSModulePath = $modulePath + [IO.Path]::PathSeparator + $env:PSModulePath
-# PowerShell 7.6 includes PSResourceGet; use it to restore the pinned build tools.
+# PowerShell 7.6 includes PSResourceGet; use it to restore build tools at or above the minimum versions.
 Import-Module Microsoft.PowerShell.PSResourceGet -ErrorAction Stop
 $mirror = Get-PSResourceRepository -Name pwsh.gallery -ErrorAction SilentlyContinue
 if (-not $mirror) {
@@ -37,18 +37,18 @@ if (-not (Get-PSResourceRepository -Name PSGallery -ErrorAction SilentlyContinue
 foreach ($module in $requiredModules.GetEnumerator()) {
     if (Get-Module -ListAvailable -FullyQualifiedName @{
         ModuleName = $module.Key
-        RequiredVersion = $module.Value
-    }) { continue }
+        ModuleVersion = $module.Value
+    } | Where-Object { -not $_.PrivateData.PSData.Prerelease }) { continue }
     $null = New-Item -ItemType Directory -Path $modulePath -Force
-    Save-PSResource -Name $module.Key -Version "[$($module.Value)]" -Path $modulePath `
+    Save-PSResource -Name $module.Key -Version "[$($module.Value),)" -Path $modulePath `
         -Repository pwsh.gallery, PSGallery -TrustRepository -Quiet -ErrorAction Stop
 }
 $moduleImports = @(
     foreach ($module in $requiredModules.GetEnumerator()) {
         $installed = Get-Module -ListAvailable -FullyQualifiedName @{
             ModuleName = $module.Key
-            RequiredVersion = $module.Value
-        } | Select-Object -First 1
+            ModuleVersion = $module.Value
+        } | Where-Object { -not $_.PrivateData.PSData.Prerelease } | Sort-Object Version -Descending | Select-Object -First 1
         if (-not $installed) {
             throw "Build dependency $($module.Key) $($module.Value) is not available after bootstrap."
         }

@@ -80,7 +80,7 @@ task ModuleFiles {
 }
 
 task GenerateHelp -If (-not $SkipHelp.IsPresent) {
-    Import-Module Microsoft.PowerShell.PlatyPS -ErrorAction Stop
+    Import-Module Microsoft.PowerShell.PlatyPS -MinimumVersion 1.0.3 -ErrorAction Stop
 
     $helpOutputPath = Join-Path $folders.OutputPath 'en-US'
     $tempOutputPath = Join-Path $helpOutputPath 'temp'
@@ -136,7 +136,7 @@ task CleanAfter {
 
 task Test -If (-not $SkipTests.IsPresent) {
     if ($SkipHelp.IsPresent) { throw 'Pester tests require generated help. Omit SkipHelp or use SkipTests.' }
-    Import-Module Pester -MinimumVersion 6.0.0 -ErrorAction Stop
+    Import-Module Pester -MinimumVersion 6.3.0 -ErrorAction Stop
     $pesterConfig = New-PesterConfiguration
     $pesterConfig.Run.Path = $folders.TestPath
     $pesterConfig.Run.Throw = $true
@@ -156,7 +156,7 @@ task DotNetTest -If (-not $SkipTests.IsPresent) {
 }
 
 task UpdateHelp {
-    Import-Module Microsoft.PowerShell.PlatyPS -ErrorAction Stop
+    Import-Module Microsoft.PowerShell.PlatyPS -MinimumVersion 1.0.3 -ErrorAction Stop
     Import-Module -Name (Join-Path $folders.OutputPath "$moduleName.psd1") -Force -ErrorAction Stop
     foreach ($file in Get-ChildItem -LiteralPath $folders.DocsPath -Filter '*.md' -File) {
         $source = Microsoft.PowerShell.PlatyPS\Import-MarkdownCommandHelp -LiteralPath $file.FullName -ErrorAction Stop
