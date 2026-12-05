@@ -3,6 +3,9 @@
 Run `ftop` for processes or `ftop -View Dashboard` for hardware history. See
 [Show-SystemMonitor](../en-US/Show-SystemMonitor.md) for all parameters.
 
+[Screenshots of every monitor view](../screenshots.md#system-monitor), including
+minimal layouts, details and keyboard action confirmations.
+
 ## Views and controls
 
 | Key | View | Main use |
