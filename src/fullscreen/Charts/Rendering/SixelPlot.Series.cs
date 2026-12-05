@@ -34,7 +34,9 @@ internal sealed partial class SixelPlot {
             or GraphKind.Step or GraphKind.Scatter or GraphKind.Stem or GraphKind.Bars;
         int seriesSlots = extendedPalette ? Math.Clamp(data.Length, Themes.ThemePalette.SeriesColorCount, MaximumSeriesColors)
             : Themes.ThemePalette.SeriesColorCount;
-        Initialize(width, height, ink, background, kind, plotBands?.Length ?? 0, seriesSlots);
+        int fillSlots = kind == GraphKind.Area && data.Length > 1 && data.Length <= MaximumSeriesColors - seriesSlots
+            && data.All(series => series.MutedAreaFill) ? data.Length : 0;
+        Initialize(width, height, ink, background, kind, plotBands?.Length ?? 0, seriesSlots + fillSlots);
         if (plotBands is { Length: > 0 }) {
             for (int index = 0; index < plotBands.Length; index++) {
                 Palette[_firstBandColor + index] = Color.Mix(background, plotBands[index].Tint, .25f);
@@ -89,6 +91,13 @@ internal sealed partial class SixelPlot {
                     Palette[2 + index] = color;
                 }
             }
+            if (fillSlots > 0) {
+                for (int index = 0; index < data.Length; index++) {
+                    Color color = data[index].Color ?? Chart.AutomaticSeriesColor(palette, ink, kind, index);
+                    Palette[2 + index] = Color.Mix(background, color, .24f);
+                    Palette[2 + fillSlots + index] = color;
+                }
+            }
 
             _hasPalette = false;
         }
@@ -129,7 +138,8 @@ internal sealed partial class SixelPlot {
                 continue;
             }
 
-            byte color = multiple ? (byte)(2 + index % seriesSlots) : (byte)6;
+            byte color = multiple ? (byte)(2 + fillSlots + index % seriesSlots) : (byte)6;
+            byte areaFill = fillSlots > 0 ? (byte)(2 + index) : multiple ? color : (byte)2;
             void SeriesPaint(int x, int y, byte shade) {
                 if (kind == GraphKind.ColumnLine && (uint)x < (uint)Width && (uint)y < (uint)Height) {
                     SetPixel(x, y, shade);
@@ -237,7 +247,7 @@ internal sealed partial class SixelPlot {
                     for (int column = bounds.X; column < bounds.Right; column++) {
                         if (kind != GraphKind.ColumnLine) {
                             FillColumn(column, Math.Min(baseline, (int)Math.Ceiling(y)), Math.Max(baseline, (int)Math.Ceiling(y)),
-                                multiple || categoryColors ? color : seriesKind == GraphKind.Area ? (byte)2 : seriesKind == GraphKind.Bars ? (byte)5 : color);
+                                seriesKind == GraphKind.Area ? areaFill : multiple || categoryColors ? color : seriesKind == GraphKind.Bars ? (byte)5 : color);
                             continue;
                         }
 
@@ -258,7 +268,7 @@ internal sealed partial class SixelPlot {
                         for (int column = Math.Min(oldX, x); column <= Math.Max(oldX, x); column++) {
                             double edge = oldX == x ? y : oldY + (y - oldY) * (column - oldX) / (x - oldX);
                             FillColumn(column, Math.Min(baseline, (int)Math.Ceiling(edge)), Math.Max(baseline, (int)Math.Ceiling(edge)),
-                                multiple ? color : (byte)2);
+                                areaFill);
                         }
                     }
 

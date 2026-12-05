@@ -119,7 +119,7 @@ public sealed partial class StorageLayoutTests {
         Assert.IsGreaterThan(2, sensorLine);
         Assert.AreEqual('│', lines[sensorLine][1], "CPU sensor text must be inside the CPU block.");
         Assert.AreEqual('│', lines[sensorLine][63], "The CPU block must enclose the sensor text on its right edge.");
-        Assert.IsTrue(lines.Any(line => line.Contains("CPU 0", StringComparison.Ordinal)));
+        Assert.IsFalse(lines.Any(line => line.Contains("CPU 0", StringComparison.Ordinal)));
         Assert.IsTrue(lines.Any(line => line.Contains("2 cores / 2 threads", StringComparison.Ordinal)));
         var disks = new MonitorSurface { View = MonitorView.Disks, MinHeight = 50, MaxHeight = 50 };
         disks.SetFrame(frame);
@@ -129,7 +129,7 @@ public sealed partial class StorageLayoutTests {
         Assert.Contains("1.0 KiB free / 4.0 KiB capacity", storage);
         Assert.Contains("2.0 KiB free / 8.0 KiB capacity", storage);
         Assert.AreEqual(2, Trends().Count(storage));
-        Assert.HasCount(6, disks.EnumerateVisualsDepthFirst().OfType<BuiltInTrend>().Where(plot => plot.IsVisible && plot.Bounds.Width > 0).ToArray());
+        Assert.HasCount(4, disks.EnumerateVisualsDepthFirst().OfType<BuiltInTrend>().Where(plot => plot.IsVisible && plot.Bounds.Width > 0).ToArray());
         var processes = new MonitorSurface { MinHeight = 44, MaxHeight = 44 };
         processes.SetFrame(frame);
         string processView = string.Join('\n', VisualSnapshotRenderer.Render(processes, 130, 44).ToMarkupLines());

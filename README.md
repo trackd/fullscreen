@@ -5,7 +5,7 @@ computer, browse files and objects, follow logs, or build your own terminal app.
 
 ![System monitor dashboard](docs/images/dashboard.png)
 
-[Screenshot gallery](docs/screenshots.md) · monitor views, apps, controls, themes and chart types.
+[Screenshot gallery](docs/guides/screenshots.md) · monitor views, apps, controls, themes and chart types.
 
 ## Get started
 

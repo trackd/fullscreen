@@ -196,111 +196,15 @@ public sealed partial class MonitorSurface {
         }
         ShowResourceDialog("CPU and memory details", text.ToString());
     }
-    private void ResourceLoadBar(CellBuffer buffer, int x, int y, double percent, int width, Style? tint = null) {
-        const string fractions = " ▏▎▍▌▋▊▉█";
-        double units = Math.Clamp(percent, 0, 100) * width / 100;
-        Style style = tint ?? (percent > 85 ? Hot : Accent);
-        if (Panel.TryGetBackground(out Color background)) {
-            style = style.WithBackground(Color.Mix(background, style.TryGetForeground(out Color foreground) ? foreground : Palette.Accent, .12f));
-        }
-        for (int index = 0; index < width; index++) {
-            int fraction = (int)Math.Clamp(Math.Round((units - index) * 8), 0, 8);
-            Cell(buffer, x + index, y, fractions[fraction], style);
-        }
-    }
-    private int ResourceFooterRows(int width, int upper) {
-        if (upper < 9 || Frame.CpuDetails is null && Frame.MemoryDetails is null) {
-            return 0;
-        }
-        int columns = Math.Max(1, (width - 6) / 17);
-        int coreRows = ((Frame.CpuDetails?.Cores.Length ?? 0) + columns - 1) / columns;
-        return Math.Min(Math.Max(7, coreRows + 4), Math.Min(10, upper - 5));
-    }
-    private void RenderResourceSummary(CellBuffer buffer, int width, int upper, int top) {
-        int footer = ResourceFooterRows(width, upper), start = top + upper - footer;
-        int gridHeight = footer - 2;
+    private void RenderResourceSummary(CellBuffer buffer, int width, int top) {
         if (Frame.CpuDetails is { } cpu) {
-            string identity = (cpu.PhysicalCores.HasValue ? cpu.PhysicalCores.Value.ToString(CultureInfo.InvariantCulture) + " cores / " : "") + cpu.Cores.Length.ToString(CultureInfo.InvariantCulture) + " threads";
+            string identity = (cpu.PhysicalCores.HasValue ? cpu.PhysicalCores.Value.ToString(CultureInfo.InvariantCulture) + " cores / " : "")
+                + cpu.Cores.Length.ToString(CultureInfo.InvariantCulture) + " threads";
+            if (cpu.Temperatures.FirstOrDefault() is { } sensor) { identity += " · " + ResourceNumber(sensor.Celsius) + "°C"; }
             Write(buffer, 18, top + 1, identity, Muted, width - 21);
-            int gridWidth = width - 4;
-            Box(buffer, 3, start, gridWidth, gridHeight, "LOGICAL PROCESSORS", Accent);
-            int columns = Math.Max(1, (gridWidth - 2) / 17), cellWidth = (gridWidth - 2) / columns;
-            int capacity = columns * Math.Max(0, gridHeight - 2);
-            for (int column = 1; column < columns; column++) {
-                int divider = 3 + (column * cellWidth);
-                Cell(buffer, divider, start, '┬', Muted);
-                Cell(buffer, divider, start + gridHeight - 1, '┴', Muted);
-                for (int row = 1; row < gridHeight - 1; row++) { Cell(buffer, divider, start + row, '│', Muted); }
-            }
-            // Keep the heading uninterrupted by the column junctions.
-            Write(buffer, 5, start, "LOGICAL PROCESSORS", Accent, gridWidth - 4);
-            foreach ((CpuCore? core, int index) in cpu.Cores.Take(capacity).Select((core, index) => (core, index))) {
-                int x = 4 + (index % columns * cellWidth), y = start + 1 + (index / columns);
-                Write(buffer, x, y, $"CPU {core.Id,-2} {ResourceNumber(core.Usage, "0"),3}%", Accent, cellWidth - 2);
-                if (core.Usage.HasValue && cellWidth >= 17) { ResourceLoadBar(buffer, x + 12, y, core.Usage.Value, cellWidth - 14); }
-            }
-            string temperatures = string.Join(" · ", cpu.Temperatures.Take(2).Select(sensor => sensor.Name.Split('·').Last().Trim().Replace("Package id", "Package", StringComparison.Ordinal) + " " + ResourceNumber(sensor.Celsius) + "°C"));
-            string details = cpu.Cores.Length > capacity ? "D: all cores" : "D: details";
-            Write(buffer, 3, top + upper - 2, temperatures.Length > 0 ? temperatures + " · " + details : details, Muted, width - 4);
         }
-        if (Frame.MemoryDetails is { } memory) {
-            int x = width + 4, gridWidth = Bounds.Width - x - 3;
-            Box(buffer, x, start, gridWidth, gridHeight, "MEMORY BREAKDOWN", Green);
-            (string Label, string Value)[] entries = [
-                ("Used", ResourceBytes(Frame.TotalMemory.HasValue && Frame.AvailableMemory.HasValue ? Frame.TotalMemory - Frame.AvailableMemory : null) + " / " + ResourceBytes(Frame.TotalMemory)),
-                ("Available", ResourceBytes(Frame.AvailableMemory)),
-                ("Free", memory.Free.HasValue ? ResourceBytes(memory.Free) : ""),
-                ("Cache", ResourceBytes(memory.Cached)),
-                ("Swap", ResourceBytes(memory.SwapUsed) + " / " + ResourceBytes(memory.SwapTotal)),
-                ("Commit", ResourceBytes(memory.Committed) + " / " + ResourceBytes(memory.CommitLimit))
-            ];
-            if (gridHeight < 8) {
-                entries = [
-                    ("Available", ResourceBytes(Frame.AvailableMemory) + (memory.Free.HasValue ? " / " + ResourceBytes(memory.Free) + " free" : "")),
-                    ("Cache", ResourceBytes(memory.Cached)),
-                    ("Swap", ResourceBytes(memory.SwapUsed) + " / " + ResourceBytes(memory.SwapTotal)),
-                    ("Commit", ResourceBytes(memory.Committed) + " / " + ResourceBytes(memory.CommitLimit))
-                ];
-                if (gridHeight == 3) {
-                    entries = [("Available", ResourceBytes(Frame.AvailableMemory) + " · Cache " + ResourceBytes(memory.Cached))];
-                }
-            }
-            if (gridWidth >= 48 && gridHeight >= 7) {
-                static double? Ratio(ulong? used, ulong? total) {
-                    return used.HasValue && total is > 0 ? Math.Clamp(100d * used.Value / total.Value, 0, 100) : null;
-                }
-
-                ulong? ramUsed = Frame.TotalMemory.HasValue && Frame.AvailableMemory.HasValue ? Frame.TotalMemory - Math.Min(Frame.TotalMemory.Value, Frame.AvailableMemory.Value) : null;
-                (string Label, string Value, double? Percent, Style Tint)[] meters = [
-                    ("RAM used", ResourceBytes(ramUsed) + " / " + ResourceBytes(Frame.TotalMemory), Ratio(ramUsed, Frame.TotalMemory), Green),
-                    ("Available", ResourceBytes(Frame.AvailableMemory) + (memory.Free.HasValue ? " · " + ResourceBytes(memory.Free) + " free" : ""), null, Green),
-                    ("Cache", ResourceBytes(memory.Cached), Ratio(memory.Cached, Frame.TotalMemory), Accent),
-                    ("Swap", ResourceBytes(memory.SwapUsed) + " / " + ResourceBytes(memory.SwapTotal), Ratio(memory.SwapUsed, memory.SwapTotal), Purple),
-                    ("Commit", ResourceBytes(memory.Committed) + " / " + ResourceBytes(memory.CommitLimit), Ratio(memory.Committed, memory.CommitLimit), Green)
-                ];
-                int barWidth = Math.Clamp(gridWidth - 40, 6, 16), barX = x + gridWidth - barWidth - 7;
-                for (int row = 0; row < Math.Min(meters.Length, gridHeight - 2); row++) {
-                    (string? Label, string? Value, double? Percent, Style Tint) = meters[row];
-                    int y = start + 1 + row;
-                    Write(buffer, x + 2, y, Label, Muted, 10);
-                    Write(buffer, x + 13, y, Value, Tint, Percent.HasValue ? barX - x - 14 : gridWidth - 15);
-                    if (Percent is { } percent) {
-                        ResourceLoadBar(buffer, barX, y, percent, barWidth, percent > 90 ? Hot : Tint);
-                        Write(buffer, barX + barWidth + 1, y, percent.ToString("0", CultureInfo.InvariantCulture).PadLeft(3) + "%", Tint, 4);
-                    }
-                }
-                Write(buffer, x, top + upper - 2, "D: memory details", Muted, gridWidth);
-                return;
-            }
-            int divider = x + Math.Min(12, gridWidth / 3);
-            Cell(buffer, divider, start + gridHeight - 1, '┴', Muted);
-            for (int row = 1; row < gridHeight - 1; row++) { Cell(buffer, divider, start + row, '│', Muted); }
-            int index = 0;
-            foreach ((string? Label, string? Value) in entries.Where(entry => entry.Value.Length > 0).Take(Math.Max(0, gridHeight - 2))) {
-                int y = start + 1 + index++;
-                Write(buffer, x + 2, y, Label, Muted, divider - x - 3);
-                Write(buffer, divider + 2, y, Value, Green, x + gridWidth - divider - 4);
-            }
+        if (Frame.TotalMemory is { } total && Frame.AvailableMemory is { } available) {
+            Write(buffer, width + 19, top + 1, ResourceBytes(total - Math.Min(total, available)) + " / " + ResourceBytes(total), Green, Bounds.Width - width - 23);
         }
     }
 }

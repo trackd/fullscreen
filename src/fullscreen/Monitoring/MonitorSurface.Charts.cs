@@ -55,8 +55,8 @@ public sealed partial class MonitorSurface {
         if (_inspectX >= x && _inspectX < x + width && _inspectY >= y && _inspectY < y + height) {
             double seconds = PlotWindow.TotalSeconds * (1 - (double)(_inspectX - x) / Math.Max(1, width - 1));
             DateTimeOffset time = end.AddSeconds(-Math.Min(seconds, (end - DateTimeOffset.MinValue).TotalSeconds));
-            var inspected = secondary is not null && _inspectY >= y + (height + 1) / 2 ? secondary : history;
-            var inspectedStyle = inspected == secondary ? Purple : style;
+            var inspected = history;
+            var inspectedStyle = style;
             int index = inspected.Nearest(time);
             if (index >= 0) {
                 Span<char> label = stackalloc char[64];
@@ -69,10 +69,17 @@ public sealed partial class MonitorSurface {
                 }
 
                 if (rate || bytes) {
-                    Quantity(buffer, x + 11, y - 1, inspected.ValueAt(index), rate, inspectedStyle, width - 11);
+                    Quantity(buffer, x + 11, y - 1, inspected.ValueAt(index), rate, inspectedStyle, secondary is null ? width - 11 : width / 2 - 11);
                 }
                 else {
-                    Metric(buffer, x + 11, y - 1, inspected.ValueAt(index), inspectedStyle, width - 11);
+                    Metric(buffer, x + 11, y - 1, inspected.ValueAt(index), inspectedStyle, secondary is null ? width - 11 : width / 2 - 11);
+                }
+                if (secondary is not null) {
+                    int secondIndex = secondary.Nearest(time);
+                    double? secondValue = secondIndex >= 0 ? secondary.ValueAt(secondIndex) : null;
+                    Write(buffer, x + width / 2, y - 1, "/", Purple, 2);
+                    if (rate || bytes) { Quantity(buffer, x + width / 2 + 2, y - 1, secondValue, rate, Purple, width / 2 - 2); }
+                    else { Metric(buffer, x + width / 2 + 2, y - 1, secondValue, Purple, width / 2 - 2); }
                 }
             }
         }
@@ -154,9 +161,8 @@ public sealed partial class MonitorSurface {
         Fill(buffer, 0, top, Bounds.Width, Bounds.Height - top, Body);
         int width = Math.Max(12, (Bounds.Width - 3) / 2), right = Bounds.Width - 3 - width;
         var (upper, storage, lower) = DashboardHeights(Bounds.Height);
-        int detailRows = ResourceFooterRows(width, upper);
         string cpuName = Frame.CpuDetails?.Name.Replace("(R)", "", StringComparison.Ordinal).Replace("(TM)", "", StringComparison.Ordinal).Replace(" CPU @", " @", StringComparison.Ordinal) ?? "0—100%";
-        GraphPanel(buffer, 1, top, width, upper, "CPU · " + cpuName, _cpuHistory, 100, CpuPercent, Accent, false, footerRows: detailRows);
+        GraphPanel(buffer, 1, top, width, upper, "CPU · " + cpuName, _cpuHistory, 100, CpuPercent, Accent, false);
         GraphPanel(
             buffer,
             width + 2,
@@ -168,13 +174,14 @@ public sealed partial class MonitorSurface {
             100,
             MemoryPercent,
             Green,
-            false,
-            footerRows: detailRows
+            false
         );
-        if (detailRows > 0) { RenderResourceSummary(buffer, width, upper, top); }
+        RenderResourceSummary(buffer, width, top);
         var disk = StorageOverview(Frame.Disks);
-        GraphPanel(buffer, 1, upper + top, Bounds.Width - 2, storage, "DISKS · read / write", _storageRead,
+        GraphPanel(buffer, 1, upper + top, width, storage, "DISKS · throughput", _storageRead,
             0, disk.Read, Green, true, secondary: _storageWrite, primaryLabel: "READ", secondaryLabel: "WRITE");
+        GraphPanel(buffer, width + 2, upper + top, right, storage, "DISKS · IOPS", _storageReads,
+            0, disk.Reads, Green, false, secondary: _storageWrites, scalar: true, primaryLabel: "READ", secondaryLabel: "WRITE");
         GraphPanel(
             buffer,
             1,
@@ -209,6 +216,35 @@ public sealed partial class MonitorSurface {
         RenderCompactFooter(buffer);
     }
 
+    private (int HeaderRows, int Axis, int Height) CombinedPlotLayout(int width, int height) {
+        int headers = View == MonitorView.Dashboard || width >= 100 ? 1 : 2;
+        return (headers, width >= 36 ? 8 : 0, Math.Max(0, height - headers - 3));
+    }
+
+    private void RenderCombinedPanel(CellBuffer buffer, int x, int y, int width, int height,
+        MetricHistory history, MetricHistory secondary, double scale, double? current, Style style,
+        bool rate, bool bytes, string primaryLabel, string secondaryLabel) {
+        var layout = CombinedPlotLayout(width, height);
+        string Value(double? value) => rate || bytes ? ResourceBytes(value) + (rate ? "/s" : "") : ResourceNumber(value);
+        string Stats(string name, MetricHistory series, double? value) => View == MonitorView.Dashboard ? name + " " + Value(value) : name + " " + Value(value)
+            + " · peak " + Value(series.HasValues ? series.Maximum : null)
+            + " · avg " + Value(series.HasValues ? series.Average : null);
+        int room = layout.HeaderRows == 1 ? width / 2 - 3 : width - 4;
+        Write(buffer, x + 2, y + 1, Stats(primaryLabel, history, current), style, room);
+        Write(buffer, layout.HeaderRows == 1 ? x + width / 2 : x + 2, y + layout.HeaderRows,
+            Stats(secondaryLabel, secondary, secondary.Count > 0 ? secondary.ValueAt(secondary.Count - 1) : null), Purple, room);
+        if (layout.Height <= 0) { return; }
+        int plotX = x + 2 + layout.Axis, plotY = y + 1 + layout.HeaderRows;
+        InspectPlot(buffer, plotX, plotY, width - 4 - layout.Axis, layout.Height, history, style, secondary, rate, bytes);
+        if (layout.Axis > 0) {
+            double maximum = scale > 0 ? scale : Math.Max(history.Scale, secondary.Scale);
+            if (rate || bytes) { Quantity(buffer, x + 1, plotY, maximum, false, Muted, layout.Axis); }
+            else { Number(buffer, x + 1, plotY, maximum, "F0", Muted); }
+        }
+        Write(buffer, plotX, y + height - 2, "−2m", Muted);
+        Write(buffer, x + width - 6, y + height - 2, "now", Muted);
+    }
+
     private void GraphPanel(
         CellBuffer buffer,
         int x,
@@ -230,6 +266,10 @@ public sealed partial class MonitorSurface {
     ) {
         Box(buffer, x, y, width, height, label, style);
         height -= footerRows;
+        if (secondary is not null) {
+            RenderCombinedPanel(buffer, x, y, width, height, history, secondary, scale, current, style, rate, bytes, primaryLabel, secondaryLabel);
+            return;
+        }
         if (rate || bytes) {
             Quantity(buffer, x + 2, y + 1, current, rate, style, width - 4);
         }
@@ -247,31 +287,11 @@ public sealed partial class MonitorSurface {
         }
 
         int axis = width >= 36 ? 8 : 0;
-        int plotHeight = Math.Max(1, height - 5);
+        int plotHeight = Math.Max(1, height - (View == MonitorView.Dashboard ? 4 : 5));
         InspectPlot(buffer, x + 2 + axis, y + 2, width - 4 - axis, plotHeight, history, style, secondary, rate, bytes);
         if (axis > 0) {
-            double maximum = scale > 0 ? scale : history.Scale;
-            if (secondary is not null) {
-                Write(buffer, x + 2, y + 2, primaryLabel, Green, axis);
-                Write(buffer, x + 2, y + 2 + (plotHeight + 1) / 2, secondaryLabel, Purple, axis);
-                if (plotHeight >= 6) {
-                    if (scalar) { Metric(buffer, x + 1, y + 3, maximum, Muted, axis, "F0"); }
-                    else { Quantity(buffer, x + 1, y + 3, maximum, false, Muted, axis); }
-                    if (scalar) { Metric(buffer, x + 1, y + 3 + (plotHeight + 1) / 2, scale > 0 ? scale : secondary.Scale, Muted, axis, "F0"); }
-                    else {
-                        Quantity(
-                        buffer,
-                        x + 1,
-                        y + 3 + (plotHeight + 1) / 2,
-                        scale > 0 ? scale : secondary.Scale,
-                        false,
-                        Muted,
-                        axis
-                    );
-                    }
-                }
-            }
-            else if (rate || bytes) {
+            double maximum = scale > 0 ? scale : Math.Max(history.Scale, secondary?.Scale ?? 0);
+            if (rate || bytes) {
                 Quantity(buffer, x + 1, y + 2, maximum, false, Muted, axis);
             }
             else {
@@ -286,16 +306,12 @@ public sealed partial class MonitorSurface {
                 Write(buffer, x + 2, y + 1 + plotHeight, "0", Muted, axis);
             }
 
-            Write(buffer, x + 2 + axis, y + height - 3, "−2m", Muted);
-            Write(buffer, x + width - 6, y + height - 3, "now", Muted);
+            int timeRow = y + height - (View == MonitorView.Dashboard ? 2 : 3);
+            Write(buffer, x + 2 + axis, timeRow, "−2m", Muted);
+            Write(buffer, x + width - 6, timeRow, "now", Muted);
         }
 
-        if (secondary is not null) {
-            Write(buffer, x + width / 2, y + 1, secondaryLabel, Purple, 7);
-            double? latest = secondary.Count > 0 ? secondary.ValueAt(secondary.Count - 1) : null;
-            if (scalar) { Metric(buffer, x + width / 2 + 8, y + 1, latest, Purple, width / 2 - 10); }
-            else { Quantity(buffer, x + width / 2 + 8, y + 1, latest, true, Purple, width / 2 - 10); }
-        }
+        if (View == MonitorView.Dashboard) { return; }
 
         Write(buffer, x + 2, y + height - 2, "peak", Muted);
         double? peak = history.HasValues ? history.Maximum : null;
@@ -324,32 +340,10 @@ public sealed partial class MonitorSurface {
         if (View == MonitorView.Network) {
             var network = GraphInterface;
             var history = network.HasValue && _interfaceHistory.TryGetValue(network.Value.Id, out var selected) ? selected : (_receiveHistory, _sendHistory);
-            GraphPanel(
-                buffer,
-                1,
-                2,
-                width,
-                height,
-                "RECEIVE · " + (network?.Name ?? "all interfaces") + " · [ / ]",
-                history.Item1,
-                0,
+            GraphPanel(buffer, 1, 2, Bounds.Width - 2, height,
+                "NETWORK · " + (network?.Name ?? "all interfaces") + " · [ / ]", history.Item1, 0,
                 network.HasValue ? network.Value.ReceiveBytesPerSecond : Frame.ReceiveBytesPerSecond,
-                Green,
-                true
-            );
-            GraphPanel(
-                buffer,
-                width + 2,
-                2,
-                width,
-                height,
-                "SEND · " + (network?.Name ?? "all interfaces") + " · [ / ]",
-                history.Item2,
-                0,
-                network.HasValue ? network.Value.SendBytesPerSecond : Frame.SendBytesPerSecond,
-                Purple,
-                true
-            );
+                Green, true, secondary: history.Item2);
         }
         else {
             GraphPanel(buffer, 1, 2, width, height, "GPU · utilization %", _gpuHistory, 100, GpuPercent, Purple, false);

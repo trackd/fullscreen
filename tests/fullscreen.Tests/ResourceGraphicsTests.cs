@@ -22,7 +22,7 @@ public sealed class ResourceGraphicsTests {
         surface.SetFrame(Fixture());
         _ = VisualSnapshotRenderer.Render(surface, 100, height);
         var plots = surface.EnumerateVisualsDepthFirst().OfType<BuiltInTrend>().Where(plot => plot.IsVisible).ToArray();
-        Assert.HasCount(7, plots);
+        Assert.HasCount(6, plots);
         Assert.IsGreaterThan(0, plots[0].Bounds.Height, "Resource details must leave room for the CPU plot.");
         Assert.IsGreaterThan(0, plots[1].Bounds.Height, "Resource details must leave room for the memory plot.");
     }
@@ -71,7 +71,7 @@ public sealed class ResourceGraphicsTests {
         try {
             Tick();
             Assert.AreEqual(supported, backend.GetOutText().Contains("\x1bP0;1q", StringComparison.Ordinal));
-            long expectedCharts = view == MonitorView.Disks ? 4 + Math.Min(drives, 6) : 6;
+            long expectedCharts = view == MonitorView.Disks ? 2 + Math.Min(drives, 6) : 5;
             Assert.AreEqual(supported ? expectedCharts : 0L, presenter.GetDiagnosticsSnapshot().EncodedFrameCount, "Each overview and visible drive mini graph must use the graphics presenter.");
             Assert.DoesNotContain("not exposed", backend.GetOutText());
         }
@@ -85,10 +85,10 @@ public sealed class ResourceGraphicsTests {
         frame.Disks = [.. Enumerable.Range(0, 12).Select(index => new DiskRow("drive" + index, "Drive " + index, "Device", ReadBytes: 10, WriteBytes: 20, ReadIops: 1, WriteIops: 2))];
         surface.SetFrame(frame);
         await using var ui = new DesignerUxTests.UiSession(surface, () => { }, 130, 100);
-        Assert.HasCount(16, surface.EnumerateVisualsDepthFirst().OfType<BuiltInTrend>().Where(plot => plot.IsVisible).ToArray());
+        Assert.HasCount(14, surface.EnumerateVisualsDepthFirst().OfType<BuiltInTrend>().Where(plot => plot.IsVisible).ToArray());
         ui.Text("7", () => surface.View == MonitorView.Dashboard);
         ui.Tick();
-        Assert.HasCount(7, surface.EnumerateVisualsDepthFirst().OfType<BuiltInTrend>().Where(plot => plot.IsVisible).ToArray());
+        Assert.HasCount(6, surface.EnumerateVisualsDepthFirst().OfType<BuiltInTrend>().Where(plot => plot.IsVisible).ToArray());
     }
 
     [TestMethod]
@@ -96,10 +96,10 @@ public sealed class ResourceGraphicsTests {
         var surface = new MonitorSurface { View = MonitorView.Dashboard, MinHeight = 44, MaxHeight = 44 };
         surface.SetFrame(Fixture());
         string text = string.Join('\n', VisualSnapshotRenderer.Render(surface, 130, 44).ToMarkupLines());
-        Assert.Contains("CPU 0", text);
-        Assert.Contains("LOGICAL PROCESSORS", text);
-        Assert.Contains("MEMORY BREAKDOWN", text);
-        Assert.Contains("[#58d5e6 on #141e2e]CPU 0", text, "CPU labels must use the panel background rather than painting page-colored rectangles.");
+        Assert.DoesNotContain("CPU 0", text);
+        Assert.DoesNotContain("LOGICAL PROCESSORS", text);
+        Assert.DoesNotContain("Available", text);
+        Assert.DoesNotContain("Commit", text);
         Assert.DoesNotContain("Temperature", text);
         Assert.DoesNotContain("not exposed", text);
         Assert.DoesNotContain("sensors unavailable", text);

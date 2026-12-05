@@ -4,7 +4,7 @@ Use [Out-Chart](../en-US/Out-Chart.md) for parameters and pipeline contracts. Th
 cover calculated axes, selections and specialized chart inputs. See [terminal
 graphics](terminal-graphics.md) for renderer setup.
 
-[Screenshots of all chart types](../screenshots.md#chart-types) show the current
+[Screenshots of all chart types](screenshots.md#chart-types) show the current
 rendering with the datasets from the chart showcase example.
 
 Choose a recipe:

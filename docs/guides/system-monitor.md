@@ -3,7 +3,7 @@
 Run `ftop` for processes or `ftop -View Dashboard` for hardware history. See
 [Show-SystemMonitor](../en-US/Show-SystemMonitor.md) for all parameters.
 
-[Screenshots of every monitor view](../screenshots.md#system-monitor), including
+[Screenshots of every monitor view](screenshots.md#system-monitor), including
 minimal layouts, details and keyboard action confirmations.
 
 ## Views and controls
@@ -23,6 +23,12 @@ chooses columns, and **A** or right-click opens actions.
 **Esc** dismisses the active popup or filter first; from the normal view it exits the app.
 Histories continue collecting across tabs and while an embedded monitor is hidden;
 hidden views defer rendering until shown.
+Read/write and receive/send histories share a plot and scale: green is read/receive,
+purple is write/send. Their relative heights show their actual relative rates.
+The dashboard shows current rates only, with each direction paired on one row.
+Per-core readings and the memory breakdown are available with **D**; the dashboard
+reserves that space for history graphs. CPU temperature stays beside the core/thread
+count. Other resource views show per-direction current, peak and average values.
 
 ### Actions and permissions
 

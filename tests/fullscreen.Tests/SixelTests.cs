@@ -387,7 +387,7 @@ public sealed partial class SixelTests {
         Assert.IsLessThanOrEqualTo(2, decoded.Pixels.Skip((expected.Height - 1) * expected.Width).Count(pixel => pixel != 0));
     }
     [TestMethod]
-    public void NetworkLanesHaveIndependentScalesAndTransmitRetainsItsVariation() {
+    public void NetworkOverlayUsesSharedScaleAndKeepsBothSeriesValuesAndColors() {
         var surface = new MonitorSurface { View = MonitorView.Dashboard, MinHeight = 40, MaxHeight = 40 };
         for (int i = 0; i <= 120; i++) {
             surface.SetFrame(new CollectorFrame {
@@ -396,32 +396,19 @@ public sealed partial class SixelTests {
                 SendBytesPerSecond = 10 + 8 * Math.Cos(i / 3d)
             });
         }
-
         XenoAtom.Terminal.UI.Rendering.VisualSnapshotRenderer.Render(surface, 140, 40);
-        var lanes = surface.EnumerateVisualsDepthFirst().OfType<BuiltInTrend>().Where(plot => plot.Bounds.Width > 0).ToArray();
-        object receiveHistory = typeof(MonitorSurface).GetField("_receiveHistory", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(surface)!;
-        object sendHistory = typeof(MonitorSurface).GetField("_sendHistory", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(surface)!;
+        object history = typeof(MonitorSurface).GetField("_receiveHistory", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(surface)!;
         var sourceField = typeof(BuiltInTrend).GetField("_source", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        var receive = lanes.Single(lane => ReferenceEquals(sourceField.GetValue(lane), receiveHistory));
-        var send = lanes.Single(lane => ReferenceEquals(sourceField.GetValue(lane), sendHistory));
-        Assert.IsNotNull(receive.PixelKey.Maximum);
-        Assert.IsNotNull(send.PixelKey.Maximum);
-        Assert.IsGreaterThan(1000d, receive.PixelKey.Maximum!.Value);
-        Assert.IsLessThanOrEqualTo(20d, send.PixelKey.Maximum!.Value);
-        Assert.AreNotSame(receive.PixelKey.Source, send.PixelKey.Source);
-        var plot = new SixelPlot();
-        send.DrawPixels(plot, 240, 61);
-        var rows = new HashSet<int>();
-        for (int x = 0; x < 240; x++) {
-            for (int y = 0; y < 61; y++) {
-                if (plot.Pixels[y * 240 + x] >= 3) {
-                    rows.Add(y);
-                    break;
-                }
-            }
-        }
-
-        Assert.IsGreaterThan(30, rows.Count, "A varying low-volume TX signal must occupy its own vertical range.");
+        var network = surface.EnumerateVisualsDepthFirst().OfType<BuiltInTrend>()
+            .Single(plot => plot.IsVisible && ReferenceEquals(sourceField.GetValue(plot), history));
+        var data = network.GetData(121);
+        Assert.HasCount(2, data);
+        Assert.AreEqual(surface.Palette.Success, data[0].Color);
+        Assert.AreEqual(surface.Palette.Purple, data[1].Color);
+        Assert.IsGreaterThan(1000d, network.Range(data).MaxY);
+        Assert.AreEqual(surface.Frame.SendBytesPerSecond, data[1].Points[120].Y);
+        Assert.AreEqual(surface.Frame.ReceiveBytesPerSecond, data[0].Points[120].Y);
+        Assert.AreNotSame(data[0], data[1]);
     }
     [TestMethod]
     public void NewColorsAreDefinedOnEncounterAndOnlyActiveBandPlanesAreEmitted() {

@@ -76,16 +76,20 @@ public sealed partial class MonitorSurface {
             int top = Minimal ? 0 : 2;
             int w = Math.Max(12, (width - 3) / 2), right = width - 3 - w;
             var (upper, storage, lower) = DashboardHeights(height);
-            int detailRows = ResourceFooterRows(w, upper);
-            PanelChart(1, top, w, upper - detailRows, _cpuHistory, 100, Accent);
-            PanelChart(w + 2, top, right, upper - detailRows, _memoryHistory, 100, Green);
-            PanelChart(1, upper + top, width - 2, storage, _storageRead, 0, Green, _storageWrite);
+            PanelChart(1, top, w, upper, _cpuHistory, 100, Accent);
+            PanelChart(w + 2, top, right, upper, _memoryHistory, 100, Green);
+            PanelChart(1, upper + top, w, storage, _storageRead, 0, Green, _storageWrite);
+            PanelChart(w + 2, upper + top, right, storage, _storageReads, 0, Green, _storageWrites);
             PanelChart(1, upper + storage + top, w, lower, _receiveHistory, 0, Green, _sendHistory);
             PanelChart(w + 2, upper + storage + top, right, lower, _gpuHistory, 100, Purple);
         }
         else if (!Minimal && width >= 76 && height >= 20) {
             if (View is MonitorView.Network or MonitorView.Gpu) {
                 int w = Math.Max(12, (width - 3) / 2), h = DetailChartHeight(height);
+                if (View == MonitorView.Network) {
+                    PanelChart(1, 2, width - 2, h, NetworkGraphReceive, 0, Green, NetworkGraphSend);
+                    return;
+                }
                 PanelChart(
                     1,
                     2,
@@ -126,6 +130,14 @@ public sealed partial class MonitorSurface {
         Style style,
         TimeSeries? secondary = null
     ) {
+        if (secondary is not null) {
+            var combined = CombinedPlotLayout(width, height);
+            if (combined.Height > 0) {
+                AddChart(new(x + 2 + combined.Axis, y + 1 + combined.HeaderRows, width - 4 - combined.Axis, combined.Height),
+                    history, maximum, style, secondary);
+            }
+            return;
+        }
         if (height < 7) {
             if (height >= 5) {
                 AddChart(new(x + 2, y + 2, width - 4, height - 3), history, maximum, style, secondary);
@@ -136,7 +148,7 @@ public sealed partial class MonitorSurface {
 
         int axis = width >= 36 ? 8 : 0;
         AddChart(
-            new(x + 2 + axis, y + 2, width - 4 - axis, Math.Max(1, height - 5)),
+            new(x + 2 + axis, y + 2, width - 4 - axis, Math.Max(1, height - (View == MonitorView.Dashboard ? 4 : 5))),
             history,
             maximum,
             style,
@@ -163,20 +175,16 @@ public sealed partial class MonitorSurface {
             _plots[_chartCount].GraphKind = GraphType;
             _plots[_chartCount].PixelInk = style == Green ? Palette.Success : style == Purple ? Palette.Purple : Palette.Accent;
             _plots[_chartCount].PixelBackground = Palette.Background;
-            _plots[_chartCount++].Update(source, end, maximum > 0 ? maximum : source.Scale);
+            double sharedMaximum = maximum > 0 ? maximum : Math.Max(source.Scale, secondary?.Scale ?? 0);
+            var plot = _plots[_chartCount++];
+            if (secondary is null) { plot.Update(source, end, sharedMaximum); }
+            else { plot.Update(source, secondary, end, sharedMaximum, Palette.Purple); }
             if (_inspectX >= bounds.X && _inspectX < bounds.X + bounds.Width && _inspectY >= bounds.Y
                 && _inspectY < bounds.Y + bounds.Height) {
                 _plots[_chartCount - 1].InspectionColumn = _inspectX - bounds.X;
             }
         }
 
-        if (secondary is null) {
-            Lane(rect, history, ink);
-        }
-        else {
-            int upper = (rect.Height + 1) / 2;
-            Lane(new(rect.X, rect.Y, rect.Width, upper), history, ink);
-            Lane(new(rect.X, rect.Y + upper, rect.Width, rect.Height - upper), secondary, Purple);
-        }
+        Lane(rect, history, ink);
     }
 }

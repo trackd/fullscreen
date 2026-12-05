@@ -11,6 +11,25 @@ namespace fullscreen.Tests;
 [DoNotParallelize]
 public sealed class MonitorDialogTests {
     [TestMethod]
+    public async Task DashboardKeepsPerCoreAndMemoryBreakdownInDetails() {
+        var surface = new MonitorSurface { View = MonitorView.Dashboard };
+        surface.SetFrame(new CollectorFrame {
+            CpuDetails = new("Fixture CPU", [new(0, 40), new(15, 70)], []),
+            TotalMemory = 32UL << 30, AvailableMemory = 16UL << 30,
+            MemoryDetails = new(Free: 4UL << 30, Cached: 8UL << 30, Committed: 20UL << 30, CommitLimit: 40UL << 30)
+        });
+        await using var ui = new DesignerUxTests.UiSession(surface, () => { }, 130, 44);
+        Assert.DoesNotContain("CPU 15:", ui.Output);
+        Assert.DoesNotContain("Commit", ui.Output);
+        ui.Text("d", () => Dialog(ui) is not null);
+        Assert.Contains("CPU 15: 70.0%", ui.Output);
+        Assert.Contains("cached 8.0 GiB", ui.Output);
+        Assert.Contains("Commit 20.0 GiB / 40.0 GiB", ui.Output);
+        ui.Text("d", () => Dialog(ui) is null);
+        Assert.IsFalse(surface.ExitRequested);
+    }
+
+    [TestMethod]
     [DataRow(MonitorView.Processes)]
     [DataRow(MonitorView.Gpu)]
     [DataRow(MonitorView.Network)]

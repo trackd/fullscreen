@@ -87,6 +87,9 @@ public sealed partial class MonitorSurface {
         else if (View == MonitorView.Gpu) {
             status = "LIVE · ←/→ columns";
         }
+        else if (View == MonitorView.Dashboard) {
+            status = "D Details";
+        }
         else if (ProcessTable) {
             status = $"{Model.Count} processes";
             if (Model.Tree) {

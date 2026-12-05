@@ -145,7 +145,7 @@ public sealed class ResourceDetailsTests {
         string dashboard = string.Join('\n', VisualSnapshotRenderer.Render(surface, 130, 50).ToMarkupLines());
         Assert.Contains("REMOTE CPU", dashboard);
         Assert.Contains("65.0°C", dashboard);
-        Assert.Contains("Cache", dashboard);
+        Assert.DoesNotContain("Cache", dashboard);
         Assert.DoesNotContain("Remote disk", dashboard);
         surface = new MonitorSurface { View = MonitorView.Disks, Frame = frame };
         Assert.AreEqual(CollectorMetrics.Disks, surface.RequiredMetrics & CollectorMetrics.Disks);
