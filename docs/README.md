@@ -8,6 +8,7 @@ Start with the [README](../README.md) to install fullscreen and try its apps.
 - [Object exploration](guides/objects.md): navigation, filters and JSON views
 - [Charts](guides/charts.md): inputs, calculated fields and specialized chart recipes
 - [Custom TUIs](guides/custom-tuis.md): state, callbacks, layouts and exports
+- [Fullscreen Designer for VS Code](guides/vscode-designer.md)
 - [Control cookbook](guides/controls.md): composing and configuring controls
 - [Terminal graphics](guides/terminal-graphics.md): renderers and troubleshooting
 - [Optional integrations](guides/integrations.md): external tools and optional modules

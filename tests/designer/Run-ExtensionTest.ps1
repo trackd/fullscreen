@@ -24,6 +24,13 @@ else {
 $testId = [guid]::NewGuid().ToString('N').Substring(0, 8)
 $testRoot = New-Item -ItemType Directory -Force -Path (Join-Path $PSScriptRoot "../../artifacts/designer-tests/$testId")
 $profile = Join-Path $testRoot.FullName 'profile'
+$userSettings = New-Item -ItemType Directory -Force -Path (Join-Path $profile 'User')
+[ordered]@{
+    'workbench.startupEditor' = 'none'
+    'workbench.tips.enabled' = $false
+    'workbench.editorAssociations' = @{ '*.tui.json' = 'fullscreen.designer' }
+    'update.mode' = 'none'
+} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $userSettings.FullName 'settings.json') -Encoding utf8
 $extensions = Join-Path $testRoot.FullName 'extensions'
 $workspace = New-Item -ItemType Directory -Path (Join-Path $testRoot.FullName 'workspace')
 $env:DESIGNER_VSCODE_LAYOUT = Join-Path $workspace.FullName 'contact.tui.json'
@@ -47,7 +54,7 @@ $arguments = @(
     '--user-data-dir', ('"{0}"' -f $profile),
     '--extensions-dir', ('"{0}"' -f $extensions),
     '--remote-debugging-address=127.0.0.1', "--remote-debugging-port=$port",
-    '--disable-workspace-trust', '--disable-telemetry', '--skip-welcome', '--skip-release-notes', '--verbose',
+    '--disable-workspace-trust', '--disable-telemetry', '--skip-welcome', '--skip-release-notes', '--locale=en', '--verbose',
     '--new-window', ('"{0}"' -f $workspace.FullName), ('"{0}"' -f $env:DESIGNER_VSCODE_LAYOUT)
 )
 $instance = Start-Process -FilePath $codeExe -ArgumentList $arguments -WorkingDirectory $workspace.FullName -WindowStyle Hidden -PassThru -RedirectStandardError (Join-Path $testRoot.FullName 'vscode-stderr.log') -RedirectStandardOutput (Join-Path $testRoot.FullName 'vscode-stdout.log')
