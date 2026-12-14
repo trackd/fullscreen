@@ -1,0 +1,156 @@
+@using XenoAtom.Terminal
+@using System.Text
+@implements IDisposable
+
+@if (source is not null) {
+    <img class="terminal-frame" src="@source" alt="@Title" tabindex="@(Interactive ? 0 : -1)"
+         width="@(Columns * TerminalPreviewSession.CellWidth)" height="@(Rows * TerminalPreviewSession.CellHeight)"
+         draggable="false" @ref="frame"
+         @onclick="SelectControl" @onmousedown="MouseDown" @onmouseup="MouseUp" @onmousemove="MouseMove"
+         @onkeydown="KeyDown" @onkeydown:preventDefault="Interactive"
+         @onwheel="Wheel" @onwheel:preventDefault="Interactive">
+    @if (Interactive && session?.Cursor() is { } cursor) {
+        <span class="terminal-caret" aria-hidden="true"
+              style="@($"left: {cursor.X * TerminalPreviewSession.CellWidth}px; top: {cursor.Y * TerminalPreviewSession.CellHeight}px")"></span>
+    }
+}
+else if (error is not null) {
+    <p role="status">@error</p>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Json { get; set; } = "";
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public int Columns { get; set; }
+    [Parameter] public int Rows { get; set; }
+    [Parameter] public bool Interactive { get; set; }
+    [Parameter, EditorRequired] public EventCallback<string> Select { get; set; }
+    [Parameter] public EventCallback LeaveInteraction { get; set; }
+
+    private TerminalPreviewSession? session;
+    private ElementReference frame;
+    private string? source;
+    private string? error;
+    private (string Json, int Columns, int Rows) current;
+    private (int X, int Y, long Buttons)? pointer;
+
+    protected override void OnParametersSet() {
+        var next = (Json, Columns, Rows);
+        if (next == current) {
+            return;
+        }
+        bool resized = session is not null && current.Json == Json;
+        current = next;
+        try {
+            if (resized) {
+                session!.Resize(Columns, Rows);
+            }
+            else {
+                Dispose();
+                session = new TerminalPreviewSession(TuiDocument.FromJson(Json), Columns, Rows);
+            }
+            source = session!.Capture();
+            error = null;
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException) {
+            Dispose();
+            error = "Terminal preview unavailable: " + (exception.InnerException?.Message ?? exception.Message);
+        }
+    }
+
+    private Task SelectControl(MouseEventArgs mouse) {
+        string? id = session?.FindControl(Column(mouse), Row(mouse));
+        return !Interactive && id is not null ? Select.InvokeAsync(id) : Task.CompletedTask;
+    }
+
+    private async Task MouseDown(MouseEventArgs mouse) {
+        if (Interactive) {
+            await frame.FocusAsync();
+            await SendMouse(mouse, TerminalMouseKind.Down);
+        }
+    }
+
+    private Task MouseUp(MouseEventArgs mouse) => Interactive ? SendMouse(mouse, TerminalMouseKind.Up) : Task.CompletedTask;
+
+    private Task MouseMove(MouseEventArgs mouse) {
+        var cell = (Column(mouse), Row(mouse), mouse.Buttons);
+        if (!Interactive || cell == pointer) {
+            return Task.CompletedTask;
+        }
+        pointer = cell;
+        return Send(new TerminalMouseEvent {
+            Kind = mouse.Buttons == 0 ? TerminalMouseKind.Move : TerminalMouseKind.Drag,
+            Button = (mouse.Buttons & 1) != 0 ? TerminalMouseButton.Left : TerminalMouseButton.None,
+            X = cell.Item1,
+            Y = cell.Item2,
+            Modifiers = Modifiers(mouse.ShiftKey, mouse.CtrlKey, mouse.AltKey, mouse.MetaKey)
+        });
+    }
+
+    private Task Wheel(WheelEventArgs wheel) => Interactive ? Send(new TerminalMouseEvent {
+        Kind = TerminalMouseKind.Wheel,
+        Button = TerminalMouseButton.Wheel,
+        X = Column(wheel),
+        Y = Row(wheel),
+        WheelDelta = Math.Sign(-wheel.DeltaY),
+        Modifiers = Modifiers(wheel.ShiftKey, wheel.CtrlKey, wheel.AltKey, wheel.MetaKey)
+    }) : Task.CompletedTask;
+
+    private Task SendMouse(MouseEventArgs mouse, TerminalMouseKind kind) => Send(new TerminalMouseEvent {
+        Kind = kind,
+        Button = mouse.Button switch { 0 => TerminalMouseButton.Left, 1 => TerminalMouseButton.Middle, 2 => TerminalMouseButton.Right, _ => TerminalMouseButton.None },
+        X = Column(mouse),
+        Y = Row(mouse),
+        Modifiers = Modifiers(mouse.ShiftKey, mouse.CtrlKey, mouse.AltKey, mouse.MetaKey)
+    });
+
+    private Task KeyDown(KeyboardEventArgs args) {
+        if (!Interactive || args.Key is "F10" or "F12"
+            || args.CtrlKey && args.Key.Equals("q", StringComparison.OrdinalIgnoreCase)) {
+            return Task.CompletedTask;
+        }
+        if (args.Key == "Escape") {
+            Send(new TerminalKeyEvent { Key = TerminalKey.Escape });
+            return LeaveInteraction.InvokeAsync();
+        }
+
+        string name = args.Key.StartsWith("Arrow", StringComparison.Ordinal) ? args.Key[5..] : args.Key;
+        var modifiers = Modifiers(args.ShiftKey, args.CtrlKey, args.AltKey, args.MetaKey);
+        if ((modifiers & ~TerminalModifiers.Shift) == 0 && name.EnumerateRunes().Count() == 1
+            && (name != " " || session?.FocusAcceptsText == true)) {
+            return Send(new TerminalTextEvent { Text = name });
+        }
+        if (name.Length == 1) {
+            return Send(new TerminalKeyEvent {
+                Key = name[0] == ' ' ? TerminalKey.Space : TerminalKey.Unknown,
+                Char = name[0],
+                Modifiers = modifiers
+            });
+        }
+        if (Enum.TryParse<TerminalKey>(name, true, out var key)) {
+            return Send(new TerminalKeyEvent { Key = key, Modifiers = modifiers });
+        }
+        return Task.CompletedTask;
+    }
+
+    private Task Send(TerminalEvent input) {
+        if (session is { } active) {
+            active.Send(input);
+            source = active.Capture();
+        }
+        return Task.CompletedTask;
+    }
+
+    private static int Column(MouseEventArgs mouse) => (int)(mouse.OffsetX / TerminalPreviewSession.CellWidth);
+    private static int Row(MouseEventArgs mouse) => (int)(mouse.OffsetY / TerminalPreviewSession.CellHeight);
+    private static TerminalModifiers Modifiers(bool shift, bool ctrl, bool alt, bool meta) =>
+        (shift ? TerminalModifiers.Shift : TerminalModifiers.None) | (ctrl ? TerminalModifiers.Ctrl : TerminalModifiers.None)
+        | (alt ? TerminalModifiers.Alt : TerminalModifiers.None) | (meta ? TerminalModifiers.Meta : TerminalModifiers.None);
+
+    public void Dispose() {
+        session?.Dispose();
+        session = null;
+        source = null;
+        pointer = null;
+    }
+}

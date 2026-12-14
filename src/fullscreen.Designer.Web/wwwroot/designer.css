@@ -128,7 +128,7 @@ input[type=search], .inspector input:not([type=checkbox]) { width: 100%; }
     border-radius: 0 0 12px 12px;
 }
 .terminal {
-    width: calc(var(--columns) * 1ch + 2.5rem);
+    width: calc(var(--columns) * 9px + 2px);
     margin-inline: auto;
     background: #13141d;
     border: 1px solid #414052;
@@ -139,33 +139,12 @@ input[type=search], .inspector input:not([type=checkbox]) { width: 100%; }
 .terminal-bar { padding: .6rem 1rem; border-bottom: 1px solid var(--line); color: var(--muted); }
 .terminal-bar span { color: var(--accent); padding-right: .25rem; }
 .terminal-body {
-    box-sizing: content-box;
-    height: calc(var(--rows) * 1.4em);
-    overflow: auto;
-    padding: 1rem 1.25rem 1.25rem;
+    position: relative;
+    min-height: calc(var(--rows) * 18px);
 }
-.preview-group { display: flex; flex-direction: column; min-width: 0; gap: calc(var(--gap) * .55em); }
-.preview-group.HStack { flex-direction: row; }
-.preview-group.Border { padding: .45rem; border: 1px solid #57536d; }
-.preview-item {
-    min-width: 0;
-    border: 1px solid transparent;
-    border-radius: 3px;
-    padding: .1rem .25rem;
-    background: none;
-    text-align: left;
-    overflow-wrap: anywhere;
-    white-space: pre-wrap;
-}
-.preview-item:hover, .preview-item[aria-pressed=true] { border-color: #7866a7; }
-.preview-item.bold { font-weight: 700; }
-.preview-item.empty { color: var(--muted); border-style: dashed; }
-.preview-item.TextBox, .preview-item.TextArea { background: #202131; color: #bfb9d4; border: 1px solid #38374d; padding: .22rem .45rem; }
-.preview-item.TextArea { min-height: 3.75em; align-content: start; padding-top: .4rem; }
-.preview-item.Button { align-self: start; background: #29213e; border-color: #554673; color: #d7cefa; padding: .22rem .6rem; }
-.preview-item.widget-heading { color: var(--accent); background: #20202a; }
-.sample-progress { display: inline-block; width: 8ch; height: .55em; margin-right: .55rem; background: linear-gradient(90deg, var(--accent) 45%, #373645 45%); }
-.sample-chart { color: var(--accent); }
+.terminal-frame { display: block; max-width: none; user-select: none; }
+.terminal-frame:focus-visible { outline-offset: -2px; }
+.terminal-caret { position: absolute; width: 9px; height: 18px; border-bottom: 2px solid currentColor; pointer-events: none; }
 .wrap-actions { margin-top: .55rem; }
 .preview-item[aria-pressed=true] { outline: 1px solid var(--accent); }
 .inspector label { display: grid; gap: .3rem; padding-bottom: .8rem; color: var(--muted); font-size: .85rem; }

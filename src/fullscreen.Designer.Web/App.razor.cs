@@ -12,6 +12,7 @@ public partial class App {
     private string search = "";
     private int columns = 60;
     private int rows = 24;
+    private bool interactWithPreview;
     private bool showJson;
     private bool valid;
     private string json = "";
@@ -47,6 +48,12 @@ public partial class App {
         || control.Name.Contains(search, StringComparison.OrdinalIgnoreCase)
         || control.Category.Contains(search, StringComparison.OrdinalIgnoreCase);
     private void Select(TuiNode node) => selected = node;
+
+    private void SelectPreviewControl(string id) {
+        if (Nodes(document.Root).FirstOrDefault(node => node.Id == id) is { } node) {
+            Select(node);
+        }
+    }
 
     private void NewLayout() => SetDocument(new TuiDocument {
         Title = "Untitled TUI",

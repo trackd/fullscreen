@@ -15,5 +15,7 @@
     <Compile Include="../fullscreen/Custom/TuiDocument*.cs" Exclude="../fullscreen/Custom/TuiDocument.PowerShell.cs" LinkBase="Fullscreen" />
     <Compile Include="../fullscreen/Custom/TuiCommand.cs;../fullscreen/Custom/TuiControlCatalog.cs;../fullscreen/Custom/TuiDataFile.cs;../fullscreen/Custom/TuiScriptExporter.cs;../fullscreen/Custom/NativeTuiControls.cs;../fullscreen/Custom/NativeTuiControls.Schema.cs" LinkBase="Fullscreen" />
     <Compile Include="../fullscreen/Charts/Data/GraphKind.cs;../fullscreen/Charts/Data/*.Options.cs;../fullscreen/Charts/Data/ChartLayoutOptions.cs;../fullscreen/Media/ImageProtocol.cs;../fullscreen/Monitoring/MonitorLayoutOptions.cs" LinkBase="Fullscreen" />
+    <Compile Include="../fullscreen/Custom/TuiVisualFactory.cs;../fullscreen/Themes/ThemePalette.cs;../fullscreen/Themes/ThemePalette.Colors.cs" LinkBase="Fullscreen" />
+    <Compile Include="../fullscreen/Custom/TuiEvent.cs;../fullscreen/Custom/NativeTuiControls.Construction.cs;../fullscreen/Custom/NativeTuiControls.Overlays.cs" LinkBase="Fullscreen" />
   </ItemGroup>
 </Project>
