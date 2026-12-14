@@ -170,6 +170,15 @@ input[type=search], .inspector input:not([type=checkbox]) { width: 100%; }
     font: .8rem/1.55 var(--mono);
 }
 .code { border: 0; background: #121218; color: #ddd4fa; }
+.code-highlight { height: 230px; overflow: auto; }
+.code-highlight pre, .code-highlight code { margin: 0; font: inherit; }
+.ps-comment { color: #a4a5b8; }
+.ps-string { color: #abdbaa; }
+.ps-variable { color: #ffcb86; }
+.ps-keyword { color: #d3b3ff; font-weight: 650; }
+.ps-type, .ps-command { color: #a2d9ff; }
+.ps-parameter { color: #d9bce9; }
+.ps-number { color: #f2adbd; }
 .status { margin: 0; padding: .55rem 1rem; min-height: 2rem; color: var(--muted); font-size: .85rem; }
 .overlay { position: fixed; inset: 0; background: #08080bbd; display: grid; place-items: center; padding: 1rem; }
 .import { width: min(100%, 640px); box-shadow: 0 20px 60px #0008; }

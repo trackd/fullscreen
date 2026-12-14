@@ -80,7 +80,12 @@
                 </div>
                 <button class="primary" disabled="@(!valid)" @onclick="Copy">Copy @(showJson ? "JSON" : "PowerShell")</button>
             </div>
-            <textarea class="code" readonly aria-label="@(showJson ? "Layout JSON" : "Generated PowerShell")" spellcheck="false" value="@(valid ? showJson ? json : script : "")"></textarea>
+            @if (showJson) {
+                <textarea class="code" readonly aria-label="Layout JSON" spellcheck="false" value="@(valid ? json : "")"></textarea>
+            }
+            else {
+                <PowerShellCode Source="@(valid ? script : "")" />
+            }
             <p class="status" role="status">@status</p>
         </section>
     </div>
