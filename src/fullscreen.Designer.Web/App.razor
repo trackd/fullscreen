@@ -1,7 +1,7 @@
 @inject IJSRuntime Browser
 
 <header class="topbar" inert="@showImport">
-    <div class="brand"><span class="brand-icon" aria-hidden="true">⌘</span><strong>Fullscreen <span>Designer</span></strong></div>
+    <h1 class="brand"><span class="brand-icon" aria-hidden="true">⌘</span><span class="brand-name">Fullscreen <span>Designer</span></span></h1>
     <div class="actions">
         <button class="secondary" disabled="@(undo.Count == 0)" @onclick="Undo">Undo</button>
         <button class="secondary" disabled="@(redo.Count == 0)" @onclick="Redo">Redo</button>

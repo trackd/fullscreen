@@ -28,8 +28,8 @@ button:disabled { opacity: .48; cursor: default; }
     border-bottom: 1px solid var(--line);
     background: #15151c;
 }
-.brand { font-size: 1.15rem; }
-.brand strong span { color: var(--muted); font-weight: 500; }
+.brand { margin: 0; font-size: 1.15rem; }
+.brand-name span { color: var(--muted); font-weight: 500; }
 .brand-icon {
     display: grid;
     place-items: center;
