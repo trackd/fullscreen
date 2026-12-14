@@ -16,7 +16,7 @@ dotnet publish src/fullscreen.Designer.Web -c Release
 npm run test:wasm --prefix tests/designer
 ```
 
-Set `DESIGNER_WASM_ROOT` to the published `wwwroot` directory if you choose a custom publish location. The test serves these assets locally and exercises JSON import, Fullscreen's renderer and input, syntax highlighting, and clipboard output.
+Set `DESIGNER_WASM_ROOT` to the published `wwwroot` directory if you choose a custom publish location. The tests cover JSON and PowerShell layout import, native preview input, bundled templates, browser draft recovery, syntax highlighting, and clipboard output.
 
 ## trackd/web
 
@@ -33,7 +33,9 @@ The test checks the header and documentation links, the embedded renderer, copyi
 Build the [VSIX](../../src/fullscreen.Designer.VSCode/README.md) and have a built Fullscreen module available. This test requires Windows and desktop VS Code with `code.cmd` on PATH.
 
 ```powershell
-pwsh.exe -NoProfile -File tests/designer/Run-ExtensionTest.ps1 -VsixPath artifacts/fullscreen-designer-0.1.0.vsix -ModulePath path/to/fullscreen.psd1
+pwsh.exe -NoProfile -File tests/designer/Run-ExtensionTest.ps1 -VsixPath artifacts/vscode-designer/fullscreen-designer-0.1.0.vsix -ModulePath path/to/fullscreen.psd1
 ```
 
-The launcher uses an isolated VS Code profile and a copy of the contact layout. It tests opening the designer, editing and saving, and reopening the saved file in `Show-TuiDesigner` in a separate PowerShell terminal. The test profile and saved fixture are left under `artifacts/designer-tests` for inspection.
+Pass `-CodePath` to use a portable VS Code installation. The launcher uses an isolated profile and a copy of the contact layout. It verifies editing, template selection, undo and redo, rejected edit recovery, and saving a layout that reopens in `Show-TuiDesigner`. The test profile and saved fixture are under `artifacts/designer-tests`.
+
+Run `npm run test:bridge --prefix tests/designer` to exercise the editor's concurrent edit handling without launching VS Code.

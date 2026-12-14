@@ -9,12 +9,15 @@ public partial class App : IDisposable {
     private bool workspaceReady;
 
     protected override async Task OnInitializedAsync() {
+        waitingForWorkspace = true;
         editorReference = DotNetObjectReference.Create(this);
         LoadWorkspaceDocument(await Browser.InvokeAsync<string>("fullscreenEditor.attach", editorReference));
     }
 
     [JSInvokable]
     public void LoadWorkspaceDocument(string text) {
+        waitingForWorkspace = false;
+        workspaceConflict = null;
         try {
             string selection = selected.Id;
             document = TuiDocument.FromJson(text);
@@ -30,6 +33,18 @@ public partial class App : IDisposable {
             valid = false;
             status = $"Fix the layout in VS Code's text editor. {error.Message}";
         }
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public void ShowWorkspaceConflict(string message) {
+        workspaceConflict = $"{message} Your designer layout is still available.";
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public void ClearWorkspaceConflict() {
+        workspaceConflict = null;
         StateHasChanged();
     }
 

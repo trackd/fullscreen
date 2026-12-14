@@ -10,6 +10,7 @@
     <DefineConstants>$(DefineConstants);FULLSCREEN_VSCODE_DESIGNER</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Templates/*.json" LogicalName="Templates/%(Filename)%(Extension)" />
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.16" />
     <PackageReference Include="XenoAtom.Terminal.UI" Version="3.10.0" />
     <!-- Preserve the models and controls Fullscreen discovers through reflection. -->

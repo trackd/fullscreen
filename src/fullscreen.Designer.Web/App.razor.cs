@@ -22,6 +22,9 @@ public partial class App {
     private bool showImport;
     private string importText = "";
     private string importError = "";
+    private string? workspaceConflict { get; set; }
+    private bool WorkspaceBlocked => showTemplates || showImport || recoverableDraft is not null || waitingForWorkspace;
+    private bool waitingForWorkspace { get; set; }
 
     protected override void OnInitialized() => LoadContactForm();
 
@@ -61,28 +64,7 @@ public partial class App {
         Root = new TuiNode { Id = "root", Type = "VStack", Spacing = 1 }
     });
 
-    private void LoadContactForm() => SetDocument(new TuiDocument {
-        Title = "Contact form",
-        Root = new TuiNode {
-            Id = "root", Type = "VStack", Spacing = 1,
-            Children = [
-                new() { Id = "heading", Type = "Text", Text = "Contact details", Bold = true },
-                Field("Name", "name", "TextBox"),
-                Field("Email", "email", "TextBox"),
-                Field("Message", "message", "TextArea"),
-                new() { Id = "submit", Type = "Button", Text = "Submit", Close = true }
-            ]
-        }
-    });
-
-    private static TuiNode Field(string label, string key, string type) => new() {
-        Id = key + "Field",
-        Type = "VStack",
-        Children = [
-            new() { Id = key + "Label", Type = "Text", Text = label },
-            new() { Id = key, Type = type, Bind = key }
-        ]
-    };
+    private void LoadContactForm() => UseTemplate(Templates[0]);
 
     private void SetDocument(TuiDocument layout) {
         if (document is not null) {
@@ -130,6 +112,15 @@ public partial class App {
             status = "Clipboard unavailable. Select and copy the code from the pane.";
         }
     }
+
+    private async Task CopyRecoveredLayout() {
+        await Browser.InvokeVoidAsync("fullscreenEditor.copy", json);
+        status = "Layout JSON copied.";
+    }
+
+    private async Task ReloadWorkspaceLayout() => await Browser.InvokeVoidAsync("fullscreenEditor.reload");
+
+    private async Task ApplyRecoveredLayout() => await Browser.InvokeVoidAsync("fullscreenEditor.retry", json);
 
     private Dictionary<string, string>? importFiles;
     private string? importFileName;

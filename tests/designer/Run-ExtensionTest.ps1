@@ -4,14 +4,23 @@ param(
     [string]$VsixPath,
 
     [Parameter(Mandatory)]
-    [string]$ModulePath
+    [string]$ModulePath,
+
+    [Parameter()]
+    [string]$CodePath
 )
 
 $ErrorActionPreference = 'Stop'
 $vsix = (Resolve-Path -LiteralPath $VsixPath).Path
 $env:DESIGNER_MODULE = (Resolve-Path -LiteralPath $ModulePath).Path
-$codeCli = (Get-Command code.cmd -ErrorAction Stop).Source
-$codeExe = Join-Path (Split-Path (Split-Path $codeCli)) 'Code.exe'
+if ($CodePath) {
+    $codeExe = (Resolve-Path -LiteralPath $CodePath).Path
+    $codeCli = Join-Path (Split-Path $codeExe) 'bin/code.cmd'
+}
+else {
+    $codeCli = (Get-Command code.cmd -ErrorAction Stop).Source
+    $codeExe = Join-Path (Split-Path (Split-Path $codeCli)) 'Code.exe'
+}
 $testId = [guid]::NewGuid().ToString('N').Substring(0, 8)
 $testRoot = New-Item -ItemType Directory -Force -Path (Join-Path $PSScriptRoot "../../artifacts/designer-tests/$testId")
 $profile = Join-Path $testRoot.FullName 'profile'

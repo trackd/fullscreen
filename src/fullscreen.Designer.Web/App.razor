@@ -1,18 +1,40 @@
 @inject IJSRuntime Browser
 
-<header class="topbar" inert="@showImport">
+<header class="topbar" inert="@WorkspaceBlocked">
     <h1 class="brand"><span class="brand-icon" aria-hidden="true">⌘</span><span class="brand-name">Fullscreen <span>Designer</span></span></h1>
     <div class="actions">
         <button class="secondary" disabled="@(undo.Count == 0)" @onclick="Undo">Undo</button>
         <button class="secondary" disabled="@(redo.Count == 0)" @onclick="Redo">Redo</button>
         <button class="secondary" @onclick="NewLayout">Blank layout</button>
-        <button class="secondary" @onclick="LoadContactForm">Contact form</button>
+        <button class="secondary" @onclick="() => showTemplates = true">Templates</button>
         <button class="secondary" @onclick="() => OpenImport(false)">Import layout</button>
         <button class="secondary" @onclick="() => OpenImport(true)">Edit layout JSON</button>
     </div>
 </header>
 
-<main class="workspace" inert="@showImport">
+@if (recoverableDraft is not null) {
+    <section class="panel recovery" aria-label="Browser draft">
+        <p>Restore your browser draft for <strong>@recoverableDraft.Title</strong>?</p>
+        <div class="actions">
+            <button class="primary" @onclick="RestoreDraft">Restore draft</button>
+            <button class="secondary" @onclick="DiscardDraft">Discard draft</button>
+        </div>
+    </section>
+}
+@if (draftNotice is not null) {
+    <p class="status" role="status">@draftNotice</p>
+}
+@if (workspaceConflict is not null) {
+    <section class="panel recovery" aria-label="VS Code layout conflict">
+        <p role="status">@workspaceConflict</p>
+        <div class="actions">
+            <button class="secondary" @onclick="ReloadWorkspaceLayout">Reload file layout</button>
+            <button class="secondary" @onclick="CopyRecoveredLayout">Copy my layout</button>
+            <button class="primary" disabled="@(!valid)" @onclick="ApplyRecoveredLayout">Apply my layout</button>
+        </div>
+    </section>
+}
+<main class="workspace" inert="@WorkspaceBlocked">
     <aside class="left-column">
         <section class="panel palette">
             <h2>Controls</h2>
@@ -139,6 +161,27 @@
         }
     </aside>
 </main>
+
+@if (showTemplates) {
+    <div class="overlay">
+        <section class="panel import template-library" role="dialog" aria-modal="true" aria-labelledby="template-title"
+                 @onkeydown="HandleTemplateKey">
+            <h2 id="template-title">Templates</h2>
+            <p class="import-hint">Choose a layout to edit. Undo restores the previous layout.</p>
+            <div class="template-grid">
+                @foreach (var template in Templates) {
+                    <button class="secondary template-card" @onclick="() => UseTemplate(template)">
+                        <strong>@template.Name</strong>
+                        <span>@template.Description</span>
+                    </button>
+                }
+            </div>
+            <div class="actions">
+                <button class="secondary" autofocus @onclick="() => showTemplates = false">Cancel</button>
+            </div>
+        </section>
+    </div>
+}
 
 @if (showImport) {
     <div class="overlay">

@@ -9,8 +9,8 @@ function activate(context) {
         resolveCustomTextEditor(document, panel) {
             const webview = panel.webview;
             webview.options = { enableScripts: true, localResourceRoots: [assets] };
-            const sendDocument = () => webview.postMessage({
-                kind: 'document', text: document.getText(), version: document.version
+            const sendDocument = (reason, requestId) => webview.postMessage({
+                kind: reason ? 'rejected' : 'document', text: document.getText(), version: document.version, reason, requestId
             });
             let applying;
             const documentChanges = vscode.workspace.onDidChangeTextDocument(event => {
@@ -27,14 +27,20 @@ function activate(context) {
                     await vscode.env.clipboard.writeText(message.text);
                     return;
                 }
-                if (message.kind !== 'edit' || typeof message.text !== 'string' || message.text.length > maxLayoutLength
-                    || applying !== undefined || message.version !== document.version) {
-                    await sendDocument();
+                if (message.kind !== 'edit' || typeof message.text !== 'string' || !Number.isSafeInteger(message.requestId)) {
+                    return;
+                }
+                if (message.text.length > maxLayoutLength) {
+                    await sendDocument('This layout exceeds the VS Code designer limit of 1,048,576 characters.', message.requestId);
+                    return;
+                }
+                if (applying !== undefined || message.version !== document.version) {
+                    await sendDocument('The file changed while the designer was editing it.', message.requestId);
                     return;
                 }
                 const text = message.text.replace(/\r\n|\r|\n/g, document.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n');
                 if (document.getText() === text) {
-                    await webview.postMessage({ kind: 'accepted', version: document.version });
+                    await webview.postMessage({ kind: 'accepted', version: document.version, requestId: message.requestId });
                     return;
                 }
                 const edit = new vscode.WorkspaceEdit();
@@ -43,13 +49,15 @@ function activate(context) {
                 let accepted;
                 try {
                     accepted = await vscode.workspace.applyEdit(edit) && document.getText() === text;
+                } catch {
+                    accepted = false;
                 } finally {
                     applying = undefined;
                 }
                 if (accepted) {
-                    await webview.postMessage({ kind: 'accepted', version: document.version });
+                    await webview.postMessage({ kind: 'accepted', version: document.version, requestId: message.requestId });
                 } else {
-                    await sendDocument();
+                    await sendDocument('VS Code could not apply the designer edit.', message.requestId);
                 }
             });
             panel.onDidDispose(() => {

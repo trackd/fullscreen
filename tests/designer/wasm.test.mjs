@@ -42,3 +42,73 @@ test('standalone WASM imports a layout, renders native input, and copies highlig
     assert.ok(!responses.some(url => /System\.Management\.Automation/i.test(url)));
     assert.deepEqual(errors, []);
 });
+
+test('standalone WASM opens every template and restores a browser draft', { timeout: 60000 }, async t => {
+    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net10.0/publish/wwwroot');
+    const origin = await serve(t, output);
+    const page = await openBrowser(t, origin);
+    await page.goto(origin);
+
+    for (const [name, text] of [
+        ['Contact form', 'Contact details'],
+        ['Settings tabs', 'Application name'],
+        ['Deployment workbench', 'DEPLOYMENT INVENTORY'],
+        ['Night shift', 'RECENT INCIDENTS'],
+        ['Launch checklist', 'Smoke tests passed']
+    ]) {
+        await page.getByRole('button', { name: 'Templates', exact: true }).click();
+        const library = page.getByRole('dialog', { name: 'Templates' });
+        await library.getByRole('button', { name: new RegExp(name, 'i') }).click();
+        await library.waitFor({ state: 'hidden' });
+        await page.waitForFunction(text => {
+            const frame = document.querySelector('.terminal-frame');
+            return frame?.getAttribute('src') && new TextDecoder().decode(
+                Uint8Array.from(atob(frame.getAttribute('src').split(',')[1]), character => character.charCodeAt(0))
+            ).includes(text);
+        }, text);
+        assert.match(await page.getByRole('region', { name: 'Generated PowerShell' }).textContent(), /Invoke-Tui/);
+    }
+
+    await page.reload();
+    const recovery = page.getByRole('region', { name: 'Browser draft' });
+    assert.match(await recovery.textContent(), /Launch checklist/);
+    await recovery.getByRole('button', { name: 'Restore draft' }).click();
+    assert.equal(await page.getByLabel('App title').inputValue(), 'Launch checklist');
+    await page.reload();
+    await recovery.getByRole('button', { name: 'Discard draft' }).click();
+    await page.reload();
+    await page.getByRole('button', { name: 'Templates', exact: true }).waitFor();
+    assert.equal(await recovery.count(), 0);
+});
+
+test('standalone WASM imports PSD1 and a generated script with a sibling layout', { timeout: 60000 }, async t => {
+    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net10.0/publish/wwwroot');
+    const origin = await serve(t, output);
+    const page = await openBrowser(t, origin);
+    await page.goto(origin);
+
+    const layout = {
+        name: 'portable.tui.psd1',
+        mimeType: 'text/plain',
+        buffer: Buffer.from("@{ Version = 1; Title = 'Portable layout'; Root = @{ Id = 'root'; Type = 'Text'; Text = 'Portable fixture' } }")
+    };
+    const script = {
+        name: 'portable.ps1',
+        mimeType: 'text/plain',
+        buffer: Buffer.from([
+            '# Inline edits to a new script and copy the definition to preserve custom handlers.',
+            "$definition = Import-TuiDefinition -LiteralPath (Join-Path $PSScriptRoot 'portable.tui.psd1')",
+            '$layout = $definition',
+            "throw 'Import must not run this script.'"
+        ].join('\n'))
+    };
+    for (const files of [[layout], [script, layout]]) {
+        await page.getByRole('button', { name: 'Import layout', exact: true }).click();
+        const dialog = page.getByRole('dialog', { name: 'Import layout' });
+        await dialog.locator('input[type=file]').setInputFiles(files);
+        await page.waitForFunction(() => document.querySelector('[aria-label="Paste layout or script"]')?.value);
+        await dialog.getByRole('button', { name: 'Replace layout' }).click();
+        await dialog.waitFor({ state: 'hidden' });
+        assert.equal(await page.getByLabel('App title').inputValue(), 'Portable layout');
+    }
+});

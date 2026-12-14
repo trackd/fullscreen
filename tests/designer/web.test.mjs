@@ -18,6 +18,9 @@ test('trackd/web navigation opens the embedded WASM designer', { timeout: 60000 
     assert.match(await readFrame(frame), /Contact details/);
     await workspace.getByRole('button', { name: 'Copy PowerShell' }).click();
     assert.match(await page.evaluate(() => navigator.clipboard.readText()), /Invoke-Tui/);
+    await workspace.getByRole('button', { name: 'Templates', exact: true }).click();
+    await workspace.getByRole('dialog', { name: 'Templates' }).getByRole('button', { name: /Night shift/ }).click();
+    assert.equal(await workspace.getByLabel('App title').inputValue(), 'Night shift');
 
     await page.setViewportSize({ width: 320, height: 820 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);

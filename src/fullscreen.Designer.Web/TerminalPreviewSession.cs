@@ -78,7 +78,7 @@ internal sealed class TerminalPreviewSession : IDisposable {
             bool builtIn = control is not null;
             control ??= NativeTuiControls.Contains(node.Type) && node.Type != "Link"
                 ? NativeTuiControls.BuildVisual(node, Build, static _ => { }, id => visualIds.GetValueOrDefault(id))
-                : CreatePlaceholder(node, Build);
+                : CreatePlaceholder(node, text, Build);
             if (builtIn && NativeTuiControls.Contains(node.Type)) {
                 NativeTuiControls.Configure(control, node);
             }
@@ -93,9 +93,9 @@ internal sealed class TerminalPreviewSession : IDisposable {
         }
     }
 
-    private static Visual CreatePlaceholder(TuiNode node, Func<TuiNode, Visual> build) => node.Type switch {
-        "Code" or "TextMate" or "Markdown" => new Paragraph(node.Text),
-        "Link" => new TextBlock(node.Text),
+    private static Visual CreatePlaceholder(TuiNode node, string text, Func<TuiNode, Visual> build) => node.Type switch {
+        "Code" or "TextMate" or "Markdown" => new Paragraph(text),
+        "Link" => new TextBlock(text),
         _ => new Border(new VStack([new TextBlock($"[{node.Type}]"), .. node.Children.Select(build)]))
     };
 

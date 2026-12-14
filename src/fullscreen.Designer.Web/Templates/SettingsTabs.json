@@ -1,0 +1,65 @@
+{
+  "Version": 1,
+  "Title": "Settings",
+  "State": {
+    "tracing": false,
+    "name": "My tool",
+    "feedback": "Edit settings and press Apply.",
+    "mode": "ReadOnly"
+  },
+  "Root": {
+    "Id": "tabs",
+    "Type": "Tabs",
+    "Children": [
+      {
+        "Id": "General",
+        "Type": "VStack",
+        "TabTitle": "General settings",
+        "Spacing": 1,
+        "Children": [
+          {
+            "Id": "nameLabel",
+            "Type": "Text",
+            "Text": "Application name"
+          },
+          {
+            "Id": "name",
+            "Type": "TextBox",
+            "Bind": "name"
+          },
+          {
+            "Id": "mode",
+            "Type": "Select",
+            "Bind": "mode",
+            "Items": [
+              "ReadOnly",
+              "Interactive",
+              "Review"
+            ]
+          },
+          {
+            "Id": "tracing",
+            "Type": "CheckBox",
+            "Text": "Enable diagnostic tracing",
+            "Bind": "tracing"
+          },
+          {
+            "Id": "feedback",
+            "Type": "Text",
+            "Bind": "feedback"
+          },
+          {
+            "Id": "apply",
+            "Type": "Button",
+            "Text": "Apply"
+          }
+        ]
+      },
+      {
+        "Id": "About",
+        "Type": "Code",
+        "Text": "# Settings example\n\nTab switches focus. F10 exits; Escape cancels the focused control or closes the app. Apply returns a native object; this example writes no configuration files."
+      }
+    ]
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "Version": 1,
+  "Title": "Launch checklist",
+  "State": {
+    "release": "2026.12",
+    "smoke": true,
+    "rollback": true,
+    "stakeholders": false,
+    "notes": "Watch error rates after the rollout.\nRecord the decision here."
+  },
+  "Root": {
+    "Id": "launch", "Type": "VStack", "Spacing": 1,
+    "Children": [
+      { "Id": "headline", "Type": "Text", "Text": "RELEASE READINESS", "Bold": true, "Foreground": "#D6B6FF" },
+      { "Id": "releaseLabel", "Type": "Text", "Text": "Release version" },
+      { "Id": "release", "Type": "TextBox", "Bind": "release", "Width": 26 },
+      {
+        "Id": "checks", "Type": "VStack",
+        "Children": [
+          { "Id": "smoke", "Type": "CheckBox", "Text": "Smoke tests passed", "Bind": "smoke" },
+          { "Id": "rollback", "Type": "CheckBox", "Text": "Rollback verified", "Bind": "rollback" },
+          { "Id": "stakeholders", "Type": "CheckBox", "Text": "Stakeholders notified", "Bind": "stakeholders" }
+        ]
+      },
+      { "Id": "notesLabel", "Type": "Text", "Text": "Handover notes", "Bold": true },
+      { "Id": "notes", "Type": "TextArea", "Bind": "notes", "Height": 5 },
+      { "Id": "done", "Type": "Button", "Text": "Finish review", "Close": true }
+    ]
+  }
+}

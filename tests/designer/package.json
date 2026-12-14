@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "test:bridge": "node --test editor-bridge.test.mjs",
     "test:wasm": "node --test wasm.test.mjs",
     "test:web": "node --test web.test.mjs"
   },

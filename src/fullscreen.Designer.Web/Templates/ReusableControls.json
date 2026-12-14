@@ -1,0 +1,172 @@
+{
+  "Version": 1,
+  "Title": "Deployment workbench · reusable controls · demonstration data",
+  "State": {
+    "phase": 0,
+    "records": [
+      {
+        "Name": "api-gateway",
+        "Environment": "production",
+        "Instances": 2
+      },
+      {
+        "Name": "identity",
+        "Environment": "production",
+        "Instances": 3
+      },
+      {
+        "Name": "catalog",
+        "Environment": "production",
+        "Instances": 4
+      },
+      {
+        "Name": "checkout",
+        "Environment": "production",
+        "Instances": 5
+      },
+      {
+        "Name": "payments",
+        "Environment": "production",
+        "Instances": 2
+      },
+      {
+        "Name": "notifications",
+        "Environment": "production",
+        "Instances": 3
+      },
+      {
+        "Name": "search",
+        "Environment": "production",
+        "Instances": 4
+      },
+      {
+        "Name": "inventory",
+        "Environment": "production",
+        "Instances": 5
+      },
+      {
+        "Name": "scheduler",
+        "Environment": "staging",
+        "Instances": 2
+      },
+      {
+        "Name": "telemetry",
+        "Environment": "staging",
+        "Instances": 3
+      },
+      {
+        "Name": "billing",
+        "Environment": "staging",
+        "Instances": 4
+      },
+      {
+        "Name": "worker",
+        "Environment": "staging",
+        "Instances": 5
+      }
+    ],
+    "selected": {
+      "Name": "api-gateway",
+      "Environment": "production",
+      "Instances": 2
+    },
+    "source": "# Editable deployment draft\nservice: api-gateway\nenvironment: production\nreplicas: 2\nport: 443\nhealthCheck: /health/ready\nstrategy: rolling",
+    "details": "# api-gateway\n\n**Environment:** production · **Instances:** 2\n\nHTTPS :443 · rolling updates · readiness check enabled",
+    "metric": 54
+  },
+  "Root": {
+    "Id": "root",
+    "Type": "HStack",
+    "Spacing": 2,
+    "Children": [
+      {
+        "Id": "inventoryPane",
+        "Type": "VStack",
+        "Width": 54,
+        "Spacing": 1,
+        "Children": [
+          {
+            "Id": "inventoryHeading",
+            "Type": "Text",
+            "Text": "DEPLOYMENT INVENTORY",
+            "Bold": true
+          },
+          {
+            "Id": "inventory",
+            "Type": "FTable",
+            "Text": "DEPLOYMENT INVENTORY",
+            "Bind": "records",
+            "Columns": [
+              "Name",
+              "Environment",
+              "Instances"
+            ],
+            "SelectionBind": "selected",
+            "Minimal": true,
+            "Height": 20
+          },
+          {
+            "Id": "count",
+            "Type": "Text",
+            "Text": "12 deployments · 8 production · 4 staging"
+          },
+          {
+            "Id": "instructions",
+            "Type": "Text",
+            "Text": "Arrows select · / filter · S sort · Enter choose"
+          },
+          {
+            "Id": "actions",
+            "Type": "HStack",
+            "Spacing": 2,
+            "Children": [
+              {
+                "Id": "accept",
+                "Type": "Button",
+                "Text": "Use selected deployment"
+              },
+              {
+                "Id": "cancel",
+                "Type": "Button",
+                "Text": "Close",
+                "Close": true
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "Id": "detailPane",
+        "Type": "VStack",
+        "Spacing": 1,
+        "Children": [
+          {
+            "Id": "details",
+            "Type": "Code",
+            "Bind": "details",
+            "Height": 6
+          },
+          {
+            "Id": "simulated",
+            "Type": "Chart",
+            "Text": "SIMULATED UTILIZATION %",
+            "Bind": "metric",
+            "Height": 9,
+            "Maximum": 100
+          },
+          {
+            "Id": "draftLabel",
+            "Type": "Text",
+            "Text": "EDITABLE DRAFT · returned data is never executed"
+          },
+          {
+            "Id": "source",
+            "Type": "TextArea",
+            "Bind": "source",
+            "Height": 9
+          }
+        ]
+      }
+    ]
+  }
+}

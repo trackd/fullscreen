@@ -32,7 +32,11 @@ test('installed VSIX edits and saves a layout that Show-TuiDesigner reopens', { 
         }
     }, 'The installed VSIX should load the WASM editor.', 20000);
     const title = editor.getByLabel('App title', { exact: true });
-    assert.equal(await title.inputValue(), original.Title);
+    const waitForTitle = expected => editor.waitForFunction(
+        title => [...document.querySelectorAll('label')].some(label => label.textContent.trim() === 'App title' && label.control?.value === title),
+        expected
+    );
+    await waitForTitle(original.Title);
     assert.equal(await page.locator('.tab.active.dirty').count(), 0, 'Opening a layout must not mark it as modified.');
 
     const editedTitle = 'Saved from VS Code';
@@ -40,12 +44,30 @@ test('installed VSIX edits and saves a layout that Show-TuiDesigner reopens', { 
     await title.press('Tab');
     await page.locator('.tab.active.dirty').waitFor();
     assert.deepEqual(JSON.parse(await readFile(layout, 'utf8')), original, 'The disk file should change only on save.');
+    await editor.getByRole('button', { name: 'Undo', exact: true }).click();
+    await waitForTitle(original.Title);
+    await editor.getByRole('button', { name: 'Redo', exact: true }).click();
+    await waitForTitle(editedTitle);
+    await editor.getByRole('button', { name: 'Templates', exact: true }).click();
+    await editor.getByRole('dialog', { name: 'Templates' }).getByRole('button', { name: /Launch checklist/ }).click();
+    await waitForTitle('Launch checklist');
+    await editor.getByRole('button', { name: 'Undo', exact: true }).click();
+    await waitForTitle(editedTitle);
+
     await page.keyboard.press('Control+s');
     await waitFor(async () => JSON.parse(await readFile(layout, 'utf8')).Title === editedTitle, 'Ctrl+S should save the designer change.');
     await page.locator('.tab.active.dirty').waitFor({ state: 'hidden' });
 
     const saved = JSON.parse(await readFile(layout, 'utf8'));
     assert.deepEqual(saved.Root.Children.map(child => child.Id), original.Root.Children.map(child => child.Id));
+
+    await editor.evaluate(() => fullscreenEditor.update('x'.repeat(1048577)));
+    const conflict = editor.getByRole('region', { name: 'VS Code layout conflict' });
+    await conflict.getByText(/exceeds the VS Code designer limit/).waitFor();
+    assert.equal(await title.inputValue(), editedTitle);
+    await conflict.getByRole('button', { name: 'Reload file layout' }).click();
+    await conflict.waitFor({ state: 'hidden' });
+    assert.equal(await title.inputValue(), editedTitle);
     await reopenInTerminal(layout, modulePath, editedTitle);
 });
 
