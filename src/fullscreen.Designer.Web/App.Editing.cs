@@ -98,6 +98,9 @@ public partial class App {
             : property.PropertyType == typeof(bool) ? change.Value
             : string.IsNullOrWhiteSpace(text) ? TuiControlCatalog.CopyDefault(descriptor.DefaultValue)
             : JsonSerializer.Deserialize(text, property.PropertyType, TuiDocument.JsonOptions);
+        if (descriptor.Name == nameof(TuiNode.Options) && value is null) {
+            throw new ArgumentException("Options must be a JSON object.");
+        }
         string previousId = selected.Id;
         property.SetValue(selected, value);
         switch (descriptor.Name) {

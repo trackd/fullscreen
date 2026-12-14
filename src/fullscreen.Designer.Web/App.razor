@@ -7,7 +7,7 @@
         <button class="secondary" disabled="@(redo.Count == 0)" @onclick="Redo">Redo</button>
         <button class="secondary" @onclick="NewLayout">Blank layout</button>
         <button class="secondary" @onclick="LoadContactForm">Contact form</button>
-        <button class="secondary" @onclick="() => OpenImport(false)">Paste layout</button>
+        <button class="secondary" @onclick="() => OpenImport(false)">Import layout</button>
         <button class="secondary" @onclick="() => OpenImport(true)">Edit layout JSON</button>
     </div>
 </header>
@@ -143,12 +143,18 @@
 @if (showImport) {
     <div class="overlay">
         <section class="panel import" role="dialog" aria-modal="true" aria-labelledby="import-title" @onkeydown="HandleImportKey">
-            <h2 id="import-title">@(editingJson ? "Edit layout JSON" : "Paste layout JSON")</h2>
-            <textarea aria-label="Paste layout JSON" @bind="importText" @bind:event="oninput" spellcheck="false" autofocus></textarea>
+            <h2 id="import-title">@(editingJson ? "Edit layout JSON" : "Import layout")</h2>
+            @if (!editingJson) {
+                <label>Open JSON, PSD1, or a Fullscreen-generated PS1
+                    <InputFile OnChange="ReadLayoutFiles" accept=".json,.psd1,.ps1" multiple />
+                </label>
+                <p class="import-hint">For a linked script, select its layout file too. Import reads the layout and leaves the original script untouched.</p>
+            }
+            <textarea aria-label="@(editingJson ? "Edit layout JSON" : "Paste layout or script")" @bind="importText" @bind:event="oninput" spellcheck="false" autofocus></textarea>
             <p class="status" role="status">@importError</p>
             <div class="actions">
                 <button class="secondary" @onclick="() => showImport = false">Cancel</button>
-                <button class="primary" @onclick="Import">Replace layout</button>
+                <button class="primary" @onclick="Import" disabled="@readingImport">Replace layout</button>
             </div>
         </section>
     </div>

@@ -71,188 +71,19 @@ internal static partial class NativeTuiControls {
         Convert.ToDouble(Unwrap(value), CultureInfo.InvariantCulture);
     internal static void Update(Visual visual, TuiNode node, object? value) {
         value = Unwrap(value);
+        if (TryApplyPortableState(visual, node, value, Unwrap, Member)) {
+            return;
+        }
         switch (visual) {
-            case Markup markup:
-                markup.Text = value is null ? node.Text : Text(value);
-                break;
-            case Paragraph paragraph:
-                paragraph.Text = value is null ? node.Text : Text(value);
-                break;
-            case TextBlock text:
-                text.Text = value is null ? node.Text : Text(value);
-                break;
-            case TextFiglet figlet:
-                figlet.Text = value is null ? node.Text : Text(value);
-                break;
-            case MaskedInput input:
-                input.Value = value is null ? node.Text : Text(value);
-                break;
-            case PromptEditor prompt:
-                prompt.Text = value is null ? node.Text : Text(value);
-                break;
-            case NumberBox<double> number:
-                if (value is not null) {
-                    number.Value = Number(value);
-                }
-
-                break;
-            case Slider<double> slider:
-                if (value is not null) {
-                    slider.Value = Number(value);
-                }
-
-                break;
-            case Switch toggle:
-                if (value is not null) {
-                    toggle.IsOn = Convert.ToBoolean(value, CultureInfo.InvariantCulture);
-                }
-
-                break;
-            case RadioButton radio:
-                if (value is not null) {
-                    radio.IsChecked = Convert.ToBoolean(value, CultureInfo.InvariantCulture);
-                }
-
-                break;
-            case ColorPicker picker:
-                if (value is not null) {
-                    picker.Value = value is Color color ? color : (Color)ConvertValue(JsonSerializer.SerializeToElement(Text(value)), typeof(Color))!;
-                }
-
-                break;
             case Link link:
                 if (value is not null) {
                     link.Uri = Text(value);
                 }
 
                 break;
-            case ProgressBar progress:
-                if (value is not null) {
-                    progress.Value = Math.Clamp(Number(value), 0, 1);
-                }
-
-                break;
-            case ContentSwitcher content:
-                if (value is not null) {
-                    content.SelectedIndex = Convert.ToInt32(value, CultureInfo.InvariantCulture);
-                }
-
-                break;
-            case TabControl tabs:
-                if (value is not null) {
-                    tabs.SelectedIndex = Convert.ToInt32(value, CultureInfo.InvariantCulture);
-                }
-
-                break;
-            case Collapsible section:
-                if (value is not null) {
-                    section.IsExpanded = Convert.ToBoolean(value, CultureInfo.InvariantCulture);
-                }
-
-                break;
-            case HScrollBar scroll:
-                if (value is not null) {
-                    scroll.Value = Convert.ToInt32(value, CultureInfo.InvariantCulture);
-                }
-
-                break;
-            case VScrollBar scroll:
-                if (value is not null) {
-                    scroll.Value = Convert.ToInt32(value, CultureInfo.InvariantCulture);
-                }
-
-                break;
             case ComputedVisual computed:
                 if (RowSnapshots.TryGetValue(computed, out var computedRows) && computedRows.ComputedText is { } label) {
                     label.Text = value is null ? node.Text : Text(value);
-                }
-
-                break;
-            case EnumSelect<DayOfWeek> select:
-                if (value is not null) {
-                    select.Value = Enum.Parse<DayOfWeek>(Text(value), true);
-                }
-
-                break;
-            case DataPresenter<object> presenter:
-                presenter.Value = value ?? node.Text;
-                break;
-            case LogControl logs:
-                logs.Clear();
-                foreach (var line in Items(value)) {
-                    logs.AppendLine(Text(line));
-                }
-
-                break;
-            case DocumentFlow flow:
-                flow.Items.Clear();
-                foreach (var item in Items(value)) {
-                    flow.Items.Add(new() {
-                        Content = new FlowDocument().AddParagraph(Text(item))
-                    });
-                }
-
-                break;
-            case BarChart bars:
-                bars.Title = new TextBlock(node.Text);
-                bars.Items.Clear();
-                foreach (var item in Items(value)) {
-                    bars.Items.Add(new(
-                        new TextBlock(Text(Member(item, "Label") ?? Member(item, "Name"))),
-                        Number(Member(item, "Value") ?? item)
-                    ));
-                }
-
-                break;
-            case BreakdownChart breakdown:
-                breakdown.Title = new TextBlock(node.Text);
-                breakdown.Segments.Clear();
-                foreach (var item in Items(value)) {
-                    breakdown.Segments.Add(new(
-                        Number(Member(item, "Value") ?? item),
-                        new TextBlock(Text(Member(item, "Label") ?? Member(item, "Name")))
-                    ));
-                }
-
-                break;
-            case ProgressTaskGroup group:
-                group.Tasks.Clear();
-                foreach (var item in Items(value)) {
-                    group.Tasks.Add(new(new TextBlock(Text(Member(item, "Label") ?? Member(item, "Name")))) {
-                        Value = Number(Member(item, "Value") ?? 0),
-                        Maximum = Number(Member(item, "Maximum") ?? 100)
-                    });
-                }
-
-                break;
-            case LineChart line:
-                line.Values.Clear();
-                foreach (var item in Items(value)) {
-                    line.Values.Add(Number(item));
-                }
-
-                break;
-            case Sparkline sparkline:
-                sparkline.Values.Clear();
-                foreach (var item in Items(value)) {
-                    sparkline.Values.Add(Number(item));
-                }
-
-                break;
-            case ListBox<string> list:
-                SetItems(list.Items, value);
-                break;
-            case OptionList<string> list:
-                SetItems(list.Items, value);
-                break;
-            case RadioButtonList<string> list:
-                SetItems(list.Items, value);
-                break;
-            case SelectionList<string> list:
-                list.Items.Clear();
-                list.Checked.Clear();
-                foreach (var item in Items(value)) {
-                    list.AddItem(Text(item));
                 }
 
                 break;
@@ -385,13 +216,6 @@ internal static partial class NativeTuiControls {
     internal static object? Member(object? value, string name) {
         value = Unwrap(value);
         return value is IDictionary dictionary ? dictionary[name] : value is null ? null : PSObject.AsPSObject(value).Properties[name]?.Value;
-    }
-
-    private static void SetItems(BindableList<string> target, object? value) {
-        target.Clear();
-        foreach (var item in Items(value)) {
-            target.Add(Text(item));
-        }
     }
 
     private static DataGridDataTableDocument DataDocument(object value, TuiNode node, out object[] originals) {

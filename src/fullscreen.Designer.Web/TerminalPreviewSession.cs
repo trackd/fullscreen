@@ -35,6 +35,8 @@ internal sealed class TerminalPreviewSession : IDisposable {
     private readonly TerminalSession terminalSession;
     private readonly TerminalApp app;
     private readonly Visual root;
+    private string? lastSvg;
+    private string? lastSource;
 
     internal TerminalPreviewSession(TuiDocument document, int columns, int rows) {
         var theme = ThemePalette.Default;
@@ -42,8 +44,10 @@ internal sealed class TerminalPreviewSession : IDisposable {
         var visualIds = new Dictionary<string, Visual>(StringComparer.OrdinalIgnoreCase);
         root = new ScrollViewer(new ToastHost(Build(document.Root))) { HorizontalScrollEnabled = false };
         theme.Apply(root);
-        foreach (var (node, control) in styles) {
+        foreach (var (_, control) in styles) {
             theme.Apply(control);
+        }
+        foreach (var (node, control) in styles) {
             TuiVisualFactory.ApplyColors(control, node, theme.Foreground, theme.Background);
             if (control is SearchReplacePopup) {
                 NativeTuiControls.Configure(control, node);
@@ -79,7 +83,7 @@ internal sealed class TerminalPreviewSession : IDisposable {
                 NativeTuiControls.Configure(control, node);
             }
             if (!builtIn) {
-                ApplyPreviewState(control, node, value, text);
+                NativeTuiControls.TryApplyPortableState(control, node, value ?? (node.Items.Length == 0 ? null : node.Items));
             }
             TuiVisualFactory.ApplyLayout(control, node);
             styles.Add((node, control));
@@ -95,32 +99,13 @@ internal sealed class TerminalPreviewSession : IDisposable {
         _ => new Border(new VStack([new TextBlock($"[{node.Type}]"), .. node.Children.Select(build)]))
     };
 
-    private static void ApplyPreviewState(Visual control, TuiNode node, object? value, string text) {
-        switch (control) {
-            case TextBlock label: label.Text = text; break;
-            case Paragraph paragraph: paragraph.Text = text; break;
-            case Markup markup: markup.Text = text; break;
-            case TextFiglet figlet: figlet.Text = text; break;
-            case MaskedInput input: input.Value = text; break;
-            case PromptEditor prompt: prompt.Text = text; break;
-            case LogControl log:
-                foreach (string line in node.Items) {
-                    log.AppendLine(line);
-                }
-                break;
-            case ListBox<string> list:
-                foreach (string item in node.Items) {
-                    list.Items.Add(item);
-                }
-                break;
-            case Switch toggle when value is bool flag: toggle.IsOn = flag; break;
-            case RadioButton radio when value is bool flag: radio.IsChecked = flag; break;
-            case Collapsible section when value is bool flag: section.IsExpanded = flag; break;
-        }
-    }
-
     internal string Capture() {
-        return "data:image/svg+xml;base64," + Convert.ToBase64String(Encoding.UTF8.GetBytes(app.CaptureSvg(ExportOptions)));
+        string svg = app.CaptureSvg(ExportOptions);
+        if (svg != lastSvg) {
+            lastSvg = svg;
+            lastSource = "data:image/svg+xml;base64," + Convert.ToBase64String(Encoding.UTF8.GetBytes(svg));
+        }
+        return lastSource!;
     }
 
     internal string? FindControl(int column, int row) {

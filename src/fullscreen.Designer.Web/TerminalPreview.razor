@@ -1,6 +1,7 @@
 @using XenoAtom.Terminal
 @using System.Text
 @implements IDisposable
+@inject IJSRuntime Browser
 
 @if (source is not null) {
     <img class="terminal-frame" src="@source" alt="@Title" tabindex="@(Interactive ? 0 : -1)"
@@ -14,7 +15,7 @@
               style="@($"left: {cursor.X * TerminalPreviewSession.CellWidth}px; top: {cursor.Y * TerminalPreviewSession.CellHeight}px")"></span>
     }
 }
-else if (error is not null) {
+@if (error is not null) {
     <p role="status">@error</p>
 }
 
@@ -33,6 +34,7 @@ else if (error is not null) {
     private string? error;
     private (string Json, int Columns, int Rows) current;
     private (int X, int Y, long Buttons)? pointer;
+    private PeriodicTimer? timer;
 
     protected override void OnParametersSet() {
         var next = (Json, Columns, Rows);
@@ -46,15 +48,38 @@ else if (error is not null) {
                 session!.Resize(Columns, Rows);
             }
             else {
-                Dispose();
+                ResetSession();
                 session = new TerminalPreviewSession(TuiDocument.FromJson(Json), Columns, Rows);
             }
             source = session!.Capture();
             error = null;
         }
         catch (Exception exception) when (exception is not OutOfMemoryException) {
-            Dispose();
-            error = "Terminal preview unavailable: " + (exception.InnerException?.Message ?? exception.Message);
+            ShowPreviewError(exception);
+        }
+    }
+
+    protected override Task OnAfterRenderAsync(bool firstRender) =>
+        firstRender ? RefreshFramesAsync() : Task.CompletedTask;
+
+    private async Task RefreshFramesAsync() {
+        using var clock = new PeriodicTimer(TimeSpan.FromMilliseconds(125));
+        timer = clock;
+        while (await clock.WaitForNextTickAsync()) {
+            if (session is { } active) {
+                try {
+                    active.Frame();
+                    string frameSource = active.Capture();
+                    if (frameSource != source) {
+                        source = frameSource;
+                        StateHasChanged();
+                    }
+                }
+                catch (Exception exception) when (exception is not OutOfMemoryException) {
+                    ShowPreviewError(exception);
+                    StateHasChanged();
+                }
+            }
         }
     }
 
@@ -106,7 +131,7 @@ else if (error is not null) {
 
     private Task KeyDown(KeyboardEventArgs args) {
         if (!Interactive || args.Key is "F10" or "F12"
-            || args.CtrlKey && args.Key.Equals("q", StringComparison.OrdinalIgnoreCase)) {
+            || (args.CtrlKey || args.MetaKey) && args.Key.Equals("q", StringComparison.OrdinalIgnoreCase)) {
             return Task.CompletedTask;
         }
         if (args.Key == "Escape") {
@@ -116,14 +141,23 @@ else if (error is not null) {
 
         string name = args.Key.StartsWith("Arrow", StringComparison.Ordinal) ? args.Key[5..] : args.Key;
         var modifiers = Modifiers(args.ShiftKey, args.CtrlKey, args.AltKey, args.MetaKey);
+        if ((args.CtrlKey || args.MetaKey) && !args.AltKey && name.Equals("v", StringComparison.OrdinalIgnoreCase)) {
+            return PasteAsync();
+        }
         if ((modifiers & ~TerminalModifiers.Shift) == 0 && name.EnumerateRunes().Count() == 1
             && (name != " " || session?.FocusAcceptsText == true)) {
             return Send(new TerminalTextEvent { Text = name });
         }
         if (name.Length == 1) {
+            char character = name[0];
+            char upper = char.ToUpperInvariant(character);
+            if ((args.CtrlKey || args.MetaKey) && !args.AltKey && upper is >= 'A' and <= 'Z') {
+                character = (char)(upper - 'A' + 1);
+                modifiers = (modifiers & ~TerminalModifiers.Meta) | TerminalModifiers.Ctrl;
+            }
             return Send(new TerminalKeyEvent {
                 Key = name[0] == ' ' ? TerminalKey.Space : TerminalKey.Unknown,
-                Char = name[0],
+                Char = character,
                 Modifiers = modifiers
             });
         }
@@ -131,6 +165,20 @@ else if (error is not null) {
             return Send(new TerminalKeyEvent { Key = key, Modifiers = modifiers });
         }
         return Task.CompletedTask;
+    }
+
+    private async Task PasteAsync() {
+        var active = session;
+        try {
+            string text = await Browser.InvokeAsync<string>("navigator.clipboard.readText");
+            if (active == session && Interactive && text.Length > 0) {
+                await Send(new TerminalPasteEvent { Text = text });
+            }
+            error = null;
+        }
+        catch (JSException) {
+            error = "Clipboard access is unavailable in this browser.";
+        }
     }
 
     private Task Send(TerminalEvent input) {
@@ -148,6 +196,16 @@ else if (error is not null) {
         | (alt ? TerminalModifiers.Alt : TerminalModifiers.None) | (meta ? TerminalModifiers.Meta : TerminalModifiers.None);
 
     public void Dispose() {
+        timer?.Dispose();
+        ResetSession();
+    }
+
+    private void ShowPreviewError(Exception exception) {
+        ResetSession();
+        error = "Terminal preview unavailable: " + (exception.InnerException?.Message ?? exception.Message);
+    }
+
+    private void ResetSession() {
         session?.Dispose();
         session = null;
         source = null;

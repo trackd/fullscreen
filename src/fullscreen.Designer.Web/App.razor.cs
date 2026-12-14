@@ -1,4 +1,5 @@
 using fullscreen.Custom;
+using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
 
@@ -122,11 +123,64 @@ public partial class App {
         }
     }
 
+    private Dictionary<string, string>? importFiles;
+    private string? importFileName;
+    private bool readingImport;
+    private int importRevision;
+
     private void OpenImport(bool edit) {
+        importRevision++;
+        importFiles = null;
+        importFileName = null;
+        readingImport = false;
         editingJson = edit;
         importText = edit ? Snapshot().Json : "";
         importError = "";
         showImport = true;
+    }
+
+    private async Task ReadLayoutFiles(InputFileChangeEventArgs selection) {
+        var revision = ++importRevision;
+        readingImport = true;
+        importError = "";
+        importFiles = null;
+        importFileName = null;
+        importText = "";
+        try {
+            if (selection.FileCount is < 1 or > 2) {
+                throw new ArgumentException("Select one layout, or a linked script and its layout.");
+            }
+            var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var file in selection.GetMultipleFiles(2)) {
+                if (Path.GetExtension(file.Name).ToLowerInvariant() is not (".json" or ".psd1" or ".ps1")) {
+                    throw new ArgumentException("Select a JSON, PSD1, or Fullscreen-generated PS1 file.");
+                }
+                await using var stream = file.OpenReadStream(LayoutImport.MaximumFileSize);
+                using var reader = new StreamReader(stream);
+                if (!files.TryAdd(file.Name, await reader.ReadToEndAsync())) {
+                    throw new ArgumentException("Select files with distinct names.");
+                }
+            }
+            if (revision == importRevision && showImport) {
+                string? scriptFile = files.Keys.FirstOrDefault(name => name.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase));
+                if (files.Count == 2 && (scriptFile is null || files.Keys.Count(name => name.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase)) != 1)) {
+                    throw new ArgumentException("Select one script and its linked layout file.");
+                }
+                importFiles = files;
+                importFileName = scriptFile ?? files.Keys.Single();
+                importText = files[importFileName];
+            }
+        }
+        catch (Exception error) when (error is ArgumentException or IOException or InvalidOperationException or JSException) {
+            if (revision == importRevision && showImport) {
+                importError = error.Message;
+            }
+        }
+        finally {
+            if (revision == importRevision) {
+                readingImport = false;
+            }
+        }
     }
 
     private void HandleImportKey(KeyboardEventArgs key) {
@@ -137,7 +191,7 @@ public partial class App {
 
     private void Import() {
         try {
-            var layout = TuiDocument.FromJson(importText);
+            var layout = editingJson ? TuiDocument.FromJson(importText) : LayoutImport.Read(importText, importFiles, importFileName);
             SetDocument(layout);
             showImport = false;
         }
