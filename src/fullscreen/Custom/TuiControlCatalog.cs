@@ -54,6 +54,28 @@ public static class TuiControlCatalog {
         ? entry.Control : throw new ArgumentException($"Unknown TUI control '{name}'.");
     internal static TuiPropertyInfo[] GetProperties(string name) => MetadataByName.Value[name].Details;
 
+    internal static TuiNode CreateNode(string type, IEnumerable<TuiNode> nodes, IEnumerable<TuiCommand> commands) {
+        var info = Get(type);
+        var existingNodes = nodes.ToArray();
+        var ids = existingNodes.Select(node => node.Id).Concat(commands.Select(command => command.Id)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        int number = 1;
+        string id;
+        do {
+            id = type.ToLowerInvariant() + number++;
+        }
+        while (ids.Contains(id));
+        return new() {
+            Id = id,
+            Type = type,
+            Text = info.Category == "Layout" ? "" : type,
+            Bind = type != "Text" && info.Properties.Contains("Bind") ? id : "",
+            Items = type == "Select" ? ["First", "Second"] : [],
+            Height = type == "Chart" ? 10 : null,
+            Target = type == "SearchReplacePopup" ? existingNodes.FirstOrDefault(node => node.Type == "LogControl")?.Id
+                ?? throw new ArgumentException("Add a LogControl before adding its search popup.") : ""
+        };
+    }
+
     private static Dictionary<string, Metadata> CreateMetadata() {
         var result = new Dictionary<string, Metadata>(StringComparer.Ordinal);
         foreach (string name in TuiDocument.ControlTypes) {

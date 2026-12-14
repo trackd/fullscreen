@@ -1,0 +1,51 @@
+@using System.Text.Json
+
+@if (Property.Choices.Length > 0) {
+    <label title="@Property.Description">@Property.Name
+        <select aria-label="@Property.Name" value="@DisplayValue" @onchange="OnChange">
+            @if (Native || Property.Name == "Protocol") {
+                <option value="">Default</option>
+            }
+            @foreach (string choice in Property.Choices) {
+                <option value="@choice">@choice</option>
+            }
+        </select>
+    </label>
+}
+else if (!Native && Property.Type == "Boolean") {
+    <label class="check" title="@Property.Description"><input type="checkbox" checked="@(CurrentValue is true)" @onchange="OnChange"> @Property.Name</label>
+}
+else if (!Native && Property.Type is "String" or "String?") {
+    <label title="@Property.Description">@Property.Name<input value="@DisplayValue" @onchange="OnChange"></label>
+}
+else if (!Native && Property.Type.TrimEnd('?') is "Int32" or "Double") {
+    <label title="@Property.Description">@Property.Name<input type="number" step="any" value="@DisplayValue" @onchange="OnChange"></label>
+}
+else {
+    <label title="@Property.Description">@Property.Name
+        <textarea rows="2" spellcheck="false" placeholder="JSON value" value="@DisplayValue" @onchange="OnChange"></textarea>
+    </label>
+}
+
+@code {
+    [Parameter, EditorRequired] public TuiPropertyInfo Property { get; set; } = null!;
+    [Parameter, EditorRequired] public TuiNode Node { get; set; } = null!;
+    [Parameter, EditorRequired] public EventCallback<PropertyChange> Change { get; set; }
+    [Parameter] public bool Native { get; set; }
+
+    private object? CurrentValue => Native
+        ? Node.Options.FirstOrDefault(entry => entry.Key.Equals(Property.Name, StringComparison.OrdinalIgnoreCase)).Value
+        : typeof(TuiNode).GetProperty(Property.Name)!.GetValue(Node);
+
+    private string DisplayValue => CurrentValue switch {
+        null or JsonElement { ValueKind: JsonValueKind.Undefined } => "",
+        JsonElement element when Property.Choices.Length > 0 && element.ValueKind == JsonValueKind.String => element.GetString()!,
+        JsonElement element => element.GetRawText(),
+        string text => text,
+        _ => JsonSerializer.Serialize(CurrentValue, TuiDocument.JsonOptions)
+    };
+
+    private Task OnChange(ChangeEventArgs args) => Change.InvokeAsync(new PropertyChange(Property, Native, args.Value));
+
+    public sealed record PropertyChange(TuiPropertyInfo Property, bool Native, object? Value);
+}

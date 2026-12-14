@@ -1,6 +1,5 @@
 using System.Collections;
 using System.Globalization;
-using System.Management.Automation;
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
@@ -135,63 +134,6 @@ public sealed partial class TuiDocument {
         }
 
         return $"Invalid TUI definition at {error.Path ?? "$"} (line {(error.LineNumber ?? 0) + 1}). Check JSON syntax, property names and value types with Get-TuiControl.";
-    }
-
-    /// <summary>Converts a PowerShell-compatible layout object into a validated document.</summary>
-    /// <param name="value">The JSON-compatible object or PowerShell layout definition to convert.</param>
-    /// <returns>The converted document.</returns>
-    public static TuiDocument FromObject(object value) {
-        if (value is PSObject wrapper && wrapper.BaseObject is not PSCustomObject) {
-            value = wrapper.BaseObject;
-        }
-
-        return value is string json ? FromJson(json) : FromJson(JsonSerializer.Serialize(Normalize(value, 0), JsonOptions));
-    }
-
-    internal static TuiDocument FromControl(object value) =>
-        ParseJson(JsonSerializer.Serialize(Normalize(value, 0), JsonOptions), validateTargets: false);
-    /// <summary>Reads and validates a layout from a file.</summary>
-    /// <param name="path">The filesystem or resource path.</param>
-    /// <returns>The loaded document.</returns>
-    public static TuiDocument Load(string path) {
-        using var stream = File.OpenRead(path);
-        if (stream.Length > 1024 * 1024) {
-            throw new ArgumentException("TUI definitions are limited to 1 MiB.");
-        }
-
-        using var reader = new StreamReader(stream);
-        string text = reader.ReadToEnd();
-        return Path.GetExtension(path).Equals(".psd1", StringComparison.OrdinalIgnoreCase) ? TuiDataFile.Parse(text) : FromJson(text);
-    }
-
-    /// <summary>Writes the document to a layout file.</summary>
-    /// <param name="path">The filesystem or resource path.</param>
-    public void Save(string path) => Save(path, overwrite: true);
-
-    /// <summary>Writes the document to a layout file, optionally preserving an existing file.</summary>
-    /// <param name="path">The filesystem path.</param>
-    /// <param name="overwrite">Whether an existing layout may be replaced.</param>
-    public void Save(string path, bool overwrite) {
-        string text = Path.GetExtension(path).Equals(".psd1", StringComparison.OrdinalIgnoreCase) ? TuiDataFile.Generate(this) : ToJson();
-        if (Encoding.UTF8.GetByteCount(text) > 1024 * 1024) {
-            throw new ArgumentException("TUI definitions are limited to 1 MiB.");
-        }
-
-        WriteAtomic(path, text, overwrite);
-    }
-
-    internal static void WriteAtomic(string path, string text, bool overwrite = true) {
-        string target = Path.GetFullPath(path);
-        string temporary = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try {
-            File.WriteAllText(temporary, text, new System.Text.UTF8Encoding(false));
-            File.Move(temporary, target, overwrite);
-        }
-        finally {
-            if (File.Exists(temporary)) {
-                File.Delete(temporary);
-            }
-        }
     }
 
     /// <summary>Checks document structure, control types, and identifiers, throwing on invalid
@@ -420,9 +362,8 @@ public sealed partial class TuiDocument {
             if (node.Path is null || node.Path.Length > 4096 || node.BaseDirectory?.Length > 4096 || node.SecondaryPath is null
                 || node.SecondaryPath.Length > 4096
                 || node.RefreshInterval is < 100 or > 60000
-                || node.View is null
-                || !Enum.TryParse<Monitoring.MonitorView>(node.View, true, out var monitorView)
-                || !Enum.IsDefined(monitorView)) {
+                || !Enum.TryParse<Monitoring.MonitorView>(node.View, true, out var monitorView) || !Enum.IsDefined(monitorView)
+                || node.View is null) {
                 throw new ArgumentException("Path must be at most 4096 characters; RefreshInterval is 100–60000 ms; View is Processes, Services, Network, Gpu, Users or Dashboard.");
             }
 
@@ -495,10 +436,6 @@ public sealed partial class TuiDocument {
                 ]
             }
         };
-    /// <summary>Converts the document into objects suitable for PowerShell inspection.</summary>
-    /// <returns>The PowerShell representation of the layout.</returns>
-    public PSObject ToPowerShell() =>
-        Object(JsonSerializer.SerializeToElement(this, JsonOptions));
     internal static object? Plain(JsonElement value) =>
         value.ValueKind switch {
             JsonValueKind.Object => Dictionary(value),
@@ -509,15 +446,6 @@ public sealed partial class TuiDocument {
             JsonValueKind.Number => value.TryGetInt64(out long integer) ? (object)integer : value.GetDouble(),
             _ => null
         };
-    private static PSObject Object(JsonElement value) {
-        var result = new PSObject();
-        foreach (var property in value.EnumerateObject()) {
-            result.Properties.Add(new PSNoteProperty(property.Name, Plain(property.Value)));
-        }
-
-        return result;
-    }
-
     private static Hashtable Dictionary(JsonElement value) {
         var result = new Hashtable(StringComparer.OrdinalIgnoreCase);
         foreach (var property in value.EnumerateObject()) {
@@ -525,43 +453,6 @@ public sealed partial class TuiDocument {
         }
 
         return result;
-    }
-
-    private static object? Normalize(object? value, int depth) {
-        if (depth > 60) {
-            throw new ArgumentException("TUI definition nesting is too deep.");
-        }
-
-        if (value is PSObject wrapper) {
-            if (wrapper.BaseObject is not PSCustomObject) {
-                return Normalize(wrapper.BaseObject, depth + 1);
-            }
-
-            return wrapper.Properties.ToDictionary(x => x.Name, x => Normalize(x.Value, depth + 1));
-        }
-
-        if (value is IDictionary dictionary) {
-            var result = new Dictionary<string, object?>();
-            foreach (DictionaryEntry pair in dictionary) {
-                if (pair.Key is not string key) {
-                    throw new ArgumentException("TUI keys must be strings.");
-                }
-
-                result.Add(key, Normalize(pair.Value, depth + 1));
-            }
-
-            return result;
-        }
-
-        if (value is string or bool or byte or short or int or long or float or double or decimal || value is null) {
-            return value;
-        }
-
-        if (value is IEnumerable sequence) {
-            return sequence.Cast<object?>().Select(x => Normalize(x, depth + 1)).ToArray();
-        }
-
-        throw new ArgumentException("Definitions contain only PowerShell objects, dictionaries, arrays and JSON values; pass handlers separately to Invoke-Tui.");
     }
 
     [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_.-]{0,63}$", RegexOptions.CultureInvariant)]

@@ -39,24 +39,6 @@ public enum ProcessSort {
     GpuEngine
 }
 
-/// <summary>Selects the active performance monitor page.</summary>
-public enum MonitorView {
-    /// <summary>Shows the processes view.</summary>
-    Processes,
-    /// <summary>Shows the services view.</summary>
-    Services,
-    /// <summary>Shows the network view.</summary>
-    Network,
-    /// <summary>Shows the gpu view.</summary>
-    Gpu,
-    /// <summary>Shows the users view.</summary>
-    Users,
-    /// <summary>Shows the dashboard view.</summary>
-    Dashboard,
-    /// <summary>Shows storage devices and filesystem capacity.</summary>
-    Disks
-}
-
 /// <summary>Filters, sorts, and navigates process rows while retaining stable process identities.</summary>
 public sealed partial class ProcessView : IComparer<ProcessRow> {
     private readonly Comparison<ProcessRow> _comparison;

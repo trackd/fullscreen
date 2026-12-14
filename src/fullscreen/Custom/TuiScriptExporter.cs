@@ -4,6 +4,7 @@ using System.Text;
 namespace fullscreen.Custom;
 /// <summary>Exports runnable scaffolding while preserving existing application scripts.</summary>
 public static class TuiScriptExporter {
+#if !FULLSCREEN_BROWSER_DESIGNER
     /// <summary>Gets the script and optional layout paths for an export.</summary>
     /// <param name="path">The requested .ps1, .psd1 or .json export path.</param>
     /// <param name="linkedLayout">Whether a .ps1 export uses a sibling .tui.psd1 file.</param>
@@ -63,7 +64,7 @@ public static class TuiScriptExporter {
             throw new ArgumentException("LinkedLayout cannot be combined with Script:$false.");
         }
         string name = Path.GetFileName(layout);
-        string marker = "# Fullscreen linked layout: " + System.Management.Automation.Language.CodeGeneration.EscapeSingleQuotedStringContent(name);
+        string marker = "# Fullscreen linked layout: " + TuiDataFile.EscapeSingleQuotedStringContent(name);
         bool exists = File.Exists(script);
         bool scriptTarget = Path.GetExtension(path).Equals(".ps1", StringComparison.OrdinalIgnoreCase);
         if (scriptTarget && exists && !File.ReadLines(script).Contains(marker, StringComparer.Ordinal)) {
@@ -81,6 +82,7 @@ public static class TuiScriptExporter {
         }
     }
 
+#endif
     /// <summary>Generates a runnable PowerShell TUI script.</summary>
     /// <param name="document">The layout document to validate, render, or serialize.</param>
     /// <param name="layoutFile">The optional layout filename loaded by the generated script. Defaults to
@@ -147,7 +149,7 @@ $definition =
             script.AppendLine(TuiDataFile.Generate(document, compact: true));
         }
         else {
-            string name = System.Management.Automation.Language.CodeGeneration.EscapeSingleQuotedStringContent(layoutFile);
+            string name = TuiDataFile.EscapeSingleQuotedStringContent(layoutFile);
             script.Append("    Import-TuiDefinition -LiteralPath (Join-Path $PSScriptRoot '").Append(name).AppendLine("')");
             script.Append("# Fullscreen linked layout: ").AppendLine(name);
         }
@@ -308,7 +310,7 @@ if (-not $result.Cancelled) {
         };
     private static string StateKey(string key) {
         // Keys may contain line breaks. Keep generated references on one comment line.
-        string literal = System.Management.Automation.Language.CodeGeneration.EscapeSingleQuotedStringContent(key);
+        string literal = TuiDataFile.EscapeSingleQuotedStringContent(key);
         var safe = new StringBuilder("$state['");
         foreach (char character in literal) {
             if (char.IsControl(character) || character is '\u2028' or '\u2029') {
