@@ -99,8 +99,12 @@ public partial class App {
             json = document.ToJson();
             script = TuiScriptExporter.Generate(document);
             valid = true;
+#if FULLSCREEN_VSCODE_DESIGNER
+            status = "Use VS Code Save to write the layout.";
+#else
             status = showJson ? "Paste this JSON into the designer to reopen the layout." :
                 "Copy into a .ps1 file and run it with Fullscreen installed.";
+#endif
         }
         catch (ArgumentException error) {
             valid = false;
@@ -115,7 +119,11 @@ public partial class App {
 
     private async Task Copy() {
         try {
+#if FULLSCREEN_VSCODE_DESIGNER
+            await Browser.InvokeVoidAsync("fullscreenEditor.copy", showJson ? json : script);
+#else
             await Browser.InvokeVoidAsync("navigator.clipboard.writeText", showJson ? json : script);
+#endif
             status = showJson ? "Layout JSON copied." : "PowerShell copied.";
         }
         catch (JSException) {

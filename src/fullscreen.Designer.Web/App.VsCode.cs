@@ -1,0 +1,47 @@
+using fullscreen.Custom;
+using Microsoft.JSInterop;
+
+namespace Fullscreen.Designer.Web;
+
+public partial class App : IDisposable {
+    private DotNetObjectReference<App>? editorReference;
+    private string? synchronizedJson;
+    private bool workspaceReady;
+
+    protected override async Task OnInitializedAsync() {
+        editorReference = DotNetObjectReference.Create(this);
+        LoadWorkspaceDocument(await Browser.InvokeAsync<string>("fullscreenEditor.attach", editorReference));
+    }
+
+    [JSInvokable]
+    public void LoadWorkspaceDocument(string text) {
+        try {
+            string selection = selected.Id;
+            document = TuiDocument.FromJson(text);
+            selected = Nodes(document.Root).FirstOrDefault(node => node.Id == selection) ?? document.Root;
+            undo.Clear();
+            redo.Clear();
+            Refresh();
+            synchronizedJson = json;
+            workspaceReady = true;
+        }
+        catch (ArgumentException error) {
+            workspaceReady = false;
+            valid = false;
+            status = $"Fix the layout in VS Code's text editor. {error.Message}";
+        }
+        StateHasChanged();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender) {
+        if (workspaceReady && valid && synchronizedJson != json) {
+            synchronizedJson = json;
+            await Browser.InvokeVoidAsync("fullscreenEditor.update", json);
+        }
+    }
+
+    public void Dispose() {
+        editorReference?.Dispose();
+        GC.SuppressFinalize(this);
+    }
+}

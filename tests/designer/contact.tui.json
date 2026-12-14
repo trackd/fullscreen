@@ -1,0 +1,14 @@
+{
+  "Version": 1,
+  "Title": "Contact contract",
+  "Root": {
+    "Id": "contact",
+    "Type": "VStack",
+    "Spacing": 1,
+    "Children": [
+      { "Id": "heading", "Type": "Text", "Text": "Contact contract", "Bold": true },
+      { "Id": "name", "Type": "TextBox", "Bind": "name" },
+      { "Id": "send", "Type": "Button", "Text": "Send", "Close": true }
+    ]
+  }
+}
