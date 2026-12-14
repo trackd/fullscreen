@@ -7,6 +7,8 @@ public partial class App : IDisposable {
     private DotNetObjectReference<App>? editorReference;
     private string? synchronizedJson;
     private bool workspaceReady;
+    private bool previewOpened;
+    private string? previewSource;
 
     protected override async Task OnInitializedAsync() {
         waitingForWorkspace = true;
@@ -52,6 +54,10 @@ public partial class App : IDisposable {
         if (workspaceReady && valid && synchronizedJson != json) {
             synchronizedJson = json;
             await Browser.InvokeVoidAsync("fullscreenEditor.update", json);
+        }
+        if (previewOpened && valid && previewSource != script) {
+            previewSource = script;
+            await Browser.InvokeVoidAsync("fullscreenEditor.powerShell", "updatePowerShell", script);
         }
     }
 

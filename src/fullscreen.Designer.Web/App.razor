@@ -100,7 +100,13 @@
                     <button aria-pressed="@(!showJson)" @onclick="() => ShowFormat(false)">PowerShell</button>
                     <button aria-pressed="@showJson" @onclick="() => ShowFormat(true)">Layout JSON</button>
                 </div>
-                <button class="primary" disabled="@(!valid)" @onclick="Copy">Copy @(showJson ? "JSON" : "PowerShell")</button>
+                <div class="actions">
+                    @if (HasWorkspacePowerShell && !showJson) {
+                        <button class="secondary" disabled="@(!valid)" @onclick="PreviewPowerShell">Open PowerShell preview</button>
+                        <button class="secondary" disabled="@(!valid)" @onclick="OpenCompanionScript">Open companion script</button>
+                    }
+                    <button class="primary" disabled="@(!valid)" @onclick="Copy">Copy @(showJson ? "JSON" : "PowerShell")</button>
+                </div>
             </div>
             @if (showJson) {
                 <textarea class="code" readonly aria-label="Layout JSON" spellcheck="false" value="@(valid ? json : "")"></textarea>

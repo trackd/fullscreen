@@ -25,6 +25,11 @@ public partial class App {
     private string? workspaceConflict { get; set; }
     private bool WorkspaceBlocked => showTemplates || showImport || recoverableDraft is not null || waitingForWorkspace;
     private bool waitingForWorkspace { get; set; }
+#if FULLSCREEN_VSCODE_DESIGNER
+    private static bool HasWorkspacePowerShell => true;
+#else
+    private static bool HasWorkspacePowerShell => false;
+#endif
 
     protected override void OnInitialized() => LoadContactForm();
 
@@ -121,6 +126,20 @@ public partial class App {
     private async Task ReloadWorkspaceLayout() => await Browser.InvokeVoidAsync("fullscreenEditor.reload");
 
     private async Task ApplyRecoveredLayout() => await Browser.InvokeVoidAsync("fullscreenEditor.retry", json);
+
+    private async Task PreviewPowerShell() {
+#if FULLSCREEN_VSCODE_DESIGNER
+        previewOpened = true;
+        previewSource = script;
+#endif
+        await Browser.InvokeVoidAsync("fullscreenEditor.powerShell", "previewPowerShell", script);
+    }
+
+    private async Task OpenCompanionScript() {
+        string layoutName = await Browser.InvokeAsync<string>("fullscreenEditor.layoutName");
+        string source = TuiScriptExporter.Generate(document, layoutName);
+        await Browser.InvokeVoidAsync("fullscreenEditor.powerShell", "openCompanion", source);
+    }
 
     private Dictionary<string, string>? importFiles;
     private string? importFileName;

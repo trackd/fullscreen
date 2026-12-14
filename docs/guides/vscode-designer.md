@@ -11,6 +11,15 @@ Show-TuiDesigner -Path ./your-layout.tui.json
 The extension bundles the WASM editor for offline use. It does not execute
 PowerShell or launch the generated script.
 
+Use **Open PowerShell preview** to inspect live generated code in a read-only
+editor beside the designer. **Open companion script** opens the sibling
+`.ps1` or creates a linked scaffold if the file is absent. Save the layout
+before running the companion in your terminal. You can copy new handler stubs
+from the preview into the companion as the layout evolves.
+
+Install the [Microsoft PowerShell extension](https://marketplace.visualstudio.com/items?itemName=ms-vscode.PowerShell)
+for syntax highlighting and IntelliSense when editing the companion script.
+
 ## Build a local VSIX
 
 From the repository root, use .NET 10, Node.js and PowerShell 7 to build the

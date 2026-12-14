@@ -3,6 +3,7 @@
     let editor;
     let initial;
     let version = 0;
+    let layoutName = '';
     let pending;
     let nextRequestId = 0;
     let inFlight;
@@ -40,6 +41,7 @@
             }
         } else if (data.kind === "document" && data.version >= version) {
             version = data.version;
+            layoutName = data.name ?? layoutName;
             if (conflicted || inFlight || pending !== undefined) {
                 showConflict("The file changed while the designer was editing it.");
             } else if (initial) {
@@ -79,6 +81,12 @@
         },
         copy(text) {
             vscode.postMessage({ kind: "copy", text });
+        },
+        layoutName() {
+            return layoutName;
+        },
+        powerShell(kind, text) {
+            vscode.postMessage({ kind, text });
         }
     };
 })();

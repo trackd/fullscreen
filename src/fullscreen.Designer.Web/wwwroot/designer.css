@@ -61,6 +61,7 @@ h2 { font-size: .99rem; font-weight: 650; margin: 0 0 .85rem; }
     border-bottom: 1px solid var(--line);
 }
 .panel-heading h2 { margin: 0; }
+.source .panel-heading { flex-wrap: wrap; }
 .secondary, .primary, .tabs button {
     background: #22222c;
     border: 1px solid var(--line);
@@ -199,5 +200,4 @@ input[type=search], .inspector input:not([type=checkbox]) { width: 100%; }
     .workspace { grid-template-columns: minmax(0, 1fr); }
     .inspector { grid-column: auto; grid-row: auto; }
     .control-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-    .source .panel-heading { flex-wrap: wrap; }
 }

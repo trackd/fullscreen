@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { appendFile, readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
@@ -50,7 +50,15 @@ test('installed VSIX edits and saves a layout that Show-TuiDesigner reopens', { 
     await waitForTitle(editedTitle);
 
     await page.keyboard.press('Control+s');
-    await waitFor(async () => JSON.parse(await readFile(layout, 'utf8')).Title === editedTitle, 'Ctrl+S should save the designer change.');
+    await waitFor(async () => {
+        const text = await readFile(layout, 'utf8');
+        try {
+            return JSON.parse(text).Title === editedTitle;
+        } catch (error) {
+            if (!(error instanceof SyntaxError)) throw error;
+            return false;
+        }
+    }, 'Ctrl+S should save the designer change.');
     await page.locator('.tab.active.dirty').waitFor({ state: 'hidden' });
 
     const saved = JSON.parse(await readFile(layout, 'utf8'));
@@ -64,6 +72,35 @@ test('installed VSIX edits and saves a layout that Show-TuiDesigner reopens', { 
     await conflict.waitFor({ state: 'hidden' });
     assert.equal(await title.inputValue(), editedTitle);
     await reopenInTerminal(layout, modulePath, editedTitle);
+
+    await editor.getByRole('button', { name: 'Open PowerShell preview' }).click();
+    const previewTab = page.getByRole('tab', { name: /contact\.generated\.ps1/ });
+    await previewTab.waitFor();
+    assert.equal(await page.locator('.editor-group-container').count() >= 2, true);
+
+    await title.fill('Live scaffold refresh');
+    await title.press('Tab');
+    await previewTab.click();
+    await page.locator('.statusbar').getByText('PowerShell', { exact: true }).waitFor();
+    const previewGroup = page.locator('.editor-group-container').filter({ has: previewTab });
+    await previewGroup.locator('.view-lines:visible').click();
+    await page.keyboard.press('Control+f');
+    const search = previewGroup.locator('.find-widget').locator('input:visible, textarea:visible').first();
+    await search.fill('Live scaffold refresh');
+    await previewGroup.locator('.find-widget:visible .matchesCount').filter({ hasText: /[1-9] of [1-9]/ }).waitFor({ state: 'attached' });
+    await page.keyboard.press('Escape');
+
+    await editor.getByRole('button', { name: 'Open companion script' }).click();
+    const companion = layout.replace(/\.tui\.json$/i, '.ps1');
+    await page.getByRole('tab', { name: /^contact\.ps1/, selected: true }).waitFor();
+    const scaffold = await readFile(companion, 'utf8');
+    assert.match(scaffold, /Import-TuiDefinition -LiteralPath \(Join-Path \$PSScriptRoot 'contact\.tui\.json'\)/);
+    const customHandler = '\n# Handwritten handler code\n';
+    await appendFile(companion, customHandler);
+    await previewTab.click();
+    await editor.getByRole('button', { name: 'Open companion script' }).click();
+    await page.getByRole('tab', { name: /^contact\.ps1/, selected: true }).waitFor();
+    assert.equal(await readFile(companion, 'utf8'), scaffold + customHandler);
 });
 
 async function waitFor(probe, message, milliseconds = 10000) {
