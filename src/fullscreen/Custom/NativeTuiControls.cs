@@ -108,13 +108,18 @@ internal static partial class NativeTuiControls {
 
         var type = TypeOf(node);
         foreach (var (name, value) in node.Options) {
-            if (node.Type == "Grid" && name is "Rows" or "Columns") {
-                _ = GridLengths(value);
-                continue;
-            }
+            try {
+                if (node.Type == "Grid" && name is "Rows" or "Columns") {
+                    _ = GridLengths(value);
+                    continue;
+                }
 
-            var property = ConfigurableProperties(type).FirstOrDefault(property => property.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) ?? throw new ArgumentException($"Control '{node.Id}' ({node.Type}) has no configurable native property '{name}'.");
-            _ = ConvertValue(value, property.PropertyType);
+                var property = ConfigurableProperties(type).FirstOrDefault(property => property.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) ?? throw new ArgumentException($"Control '{node.Id}' ({node.Type}) has no configurable native property '{name}'.");
+                _ = ConvertValue(value, property.PropertyType);
+            }
+            catch (Exception error) when (error is InvalidOperationException or FormatException or OverflowException or JsonException) {
+                throw new ArgumentException($"Control '{node.Id}', native property '{name}': {error.Message}", error);
+            }
         }
     }
 

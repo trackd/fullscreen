@@ -12,13 +12,6 @@ using CodeControl = fullscreen.Files.TextMatePreview;
 using ImageControl = fullscreen.Files.ImagePreview;
 
 namespace fullscreen.Custom;
-/// <summary>Describes an interaction delivered to a custom TUI event handler.</summary>
-/// <param name="Id">The stable resource or process identifier.</param>
-/// <param name="Kind">The operation or event category.</param>
-/// <param name="Value">The input value to format, display, or append. Defaults to null.</param>
-public sealed record TuiEvent(string Id, string Kind, object? Value = null) {
-    internal Action<object?>? Complete { get; init; }
-}
 /// <summary>Describes state changes and an optional close request returned by a TUI event handler.</summary>
 /// <param name="State">The state exposed to the current view or callback. Defaults to null.</param>
 /// <param name="Close">Whether the callback requests closing the application. Defaults to false.</param>
@@ -177,39 +170,7 @@ public sealed partial class CustomTuiApp : IFullscreenApp {
 
     private void ApplyNodeStyles(TuiNode node) {
         var control = Controls[node.Id];
-        if (node.Foreground.Length > 0 || node.Background.Length > 0 || node.Bold) {
-            var foreground = ReadColor(node.Foreground) ?? _theme.Foreground;
-            var background = ReadColor(node.Background) ?? _theme.Background;
-            var basis = control.GetTheme();
-            control.SetStyle(new XenoAtom.Terminal.UI.Styling.Theme {
-                Foreground = foreground,
-                Background = background,
-                Surface = background,
-                SurfaceAlt = basis.SurfaceAlt,
-                PopupSurface = basis.PopupSurface,
-                ControlFill = background,
-                ControlFillHover = basis.ControlFillHover,
-                ControlFillPressed = basis.ControlFillPressed,
-                InputFill = background,
-                InputFillFocused = basis.InputFillFocused,
-                Border = basis.Border,
-                FocusBorder = basis.FocusBorder,
-                Accent = basis.Accent,
-                Selection = basis.Selection,
-                Disabled = basis.Disabled,
-                Primary = basis.Primary,
-                Success = basis.Success,
-                Warning = basis.Warning,
-                Error = basis.Error,
-                Muted = basis.Muted
-            });
-            control.SetStyle(new XenoAtom.Terminal.UI.Styling.TextBlockStyle {
-                Foreground = foreground,
-                Background = background,
-                FillBackground = node.Background.Length > 0,
-                TextStyle = node.Bold ? XenoAtom.Terminal.UI.Styling.TextStyle.Bold : XenoAtom.Terminal.UI.Styling.TextStyle.None
-            });
-        }
+        TuiVisualFactory.ApplyColors(control, node, _theme.Foreground, _theme.Background);
 
         foreach (var child in node.Children) {
             ApplyNodeStyles(child);
@@ -219,199 +180,144 @@ public sealed partial class CustomTuiApp : IFullscreenApp {
     private Visual Build(TuiNode node) {
         object? value = node.Bind.Length != 0 && State.ContainsKey(node.Bind) ? State[node.Bind] : null;
         string text = value is null ? node.Text : Convert.ToString(value, CultureInfo.InvariantCulture) ?? "";
-        Visual control;
         bool native = false;
-        switch (node.Type) {
-            case "VStack":
-                control = new VStack([.. node.Children.Select(Build)]) {
-                    Spacing = node.Spacing
-                };
-                break;
-            case "HStack":
-                control = new HStack([.. node.Children.Select(Build)]) {
-                    Spacing = node.Spacing
-                };
-                break;
-            case "Border":
-                control = new Border(node.Children.Count == 0 ? new TextBlock("") : Build(node.Children[0]));
-                break;
-            case "Tabs":
-                control = new TabControl([.. node.Children.Select(child => new TabPage(new TextBlock(child.TabTitle.Length == 0 ? child.Id : child.TabTitle), Build(child)))]);
-                break;
-            case "TextBox":
-                control = new TextBox(text);
-                break;
-            case "TextArea":
-                control = new TextArea(text) {
-                    MinHeight = node.Height ?? 4,
-                    MaxHeight = node.Height ?? 4,
-                    AcceptTab = false
-                };
-                break;
-            case "Button":
-                control = new Button(node.Children.Count == 0 ? new TextBlock(node.Text) : Build(node.Children[0])).Click(() => {
-                    if (_events.Count < 256) {
-                        _events.Enqueue(new(node.Id, "Click", node.Close));
-                    }
-                });
-                break;
-            case "CheckBox":
-                control = new CheckBox(node.Text, value is null ? node.Checked : Flag(value));
-                break;
-            case "Select":
-                control = new Select<string>(node.Items, node.Items.Length == 0 ? -1 : Math.Max(0, Array.IndexOf(node.Items, text)));
-                break;
-            case "Progress":
-                control = new ProgressBar(value is null ? node.Value : Math.Clamp(Number(value), 0, 1));
-                break;
-            case "Chart":
-                if (IsChartCollection(value) || node.YProperty.Length > 0 || Charts.ChartTopology.Supports(Enum.Parse<Charts.GraphKind>(node.GraphKind, true))) {
-                    var numericChart = new Charts.Chart {
-                        Title = node.Text,
-                        Minimum = node.Minimum,
-                        Maximum = node.Maximum,
-                        ReversalAmount = node.ReversalAmount,
-                        FlameReverse = node.FlameReverse,
-                        FlameFrameRows = node.FlameFrameRows,
-                        GraphKind = Enum.Parse<Charts.GraphKind>(node.GraphKind, true),
-                        ShowLegend = node.ShowLegend,
-                        ShowTooltips = node.ShowTooltips,
-                        FollowLiveHover = node.YProperty.Length > 0,
-                        EnableZoom = node.EnableZoom,
-                        ShowAxes = node.ShowAxes,
-                        PlotBands = [.. node.PlotBands.Select(band => new Charts.ChartPlotBand(band.From, ReadColor(band.Color)!.Value))],
-                        MinHeight = node.Height ?? 8
-                    };
-                    if (Charts.ChartTopology.Supports(numericChart.GraphKind)) {
-                        ReplaceChartTopology(numericChart, node, value);
-                    }
-                    else if (numericChart.GraphKind == Charts.GraphKind.Gantt) {
-                        ReplaceChartTasks(numericChart, node, value);
-                    }
-                    else if (numericChart.GraphKind == Charts.GraphKind.Flamegraph) {
-                        ReplaceChartFrames(numericChart, node, value);
-                    }
-                    else if (node.YProperty.Length > 0) {
-                        ReplaceChartObjectSeries(numericChart, node, value);
+        Visual? control = TuiVisualFactory.Create(node, UnwrapChartValue(value), text, Build, () => {
+            if (_events.Count < 256) {
+                _events.Enqueue(new(node.Id, "Click", node.Close));
+            }
+        });
+        if (control is null) {
+            switch (node.Type) {
+                case "Chart":
+                    if (IsChartCollection(value) || node.YProperty.Length > 0 || Charts.ChartTopology.Supports(Enum.Parse<Charts.GraphKind>(node.GraphKind, true))) {
+                        var numericChart = new Charts.Chart {
+                            Title = node.Text,
+                            Minimum = node.Minimum,
+                            Maximum = node.Maximum,
+                            ReversalAmount = node.ReversalAmount,
+                            FlameReverse = node.FlameReverse,
+                            FlameFrameRows = node.FlameFrameRows,
+                            GraphKind = Enum.Parse<Charts.GraphKind>(node.GraphKind, true),
+                            ShowLegend = node.ShowLegend,
+                            ShowTooltips = node.ShowTooltips,
+                            FollowLiveHover = node.YProperty.Length > 0,
+                            EnableZoom = node.EnableZoom,
+                            ShowAxes = node.ShowAxes,
+                            PlotBands = [.. node.PlotBands.Select(band => new Charts.ChartPlotBand(band.From, TuiVisualFactory.ReadColor(band.Color)!.Value))],
+                            MinHeight = node.Height ?? 8
+                        };
+                        if (Charts.ChartTopology.Supports(numericChart.GraphKind)) {
+                            ReplaceChartTopology(numericChart, node, value);
+                        }
+                        else if (numericChart.GraphKind == Charts.GraphKind.Gantt) {
+                            ReplaceChartTasks(numericChart, node, value);
+                        }
+                        else if (numericChart.GraphKind == Charts.GraphKind.Flamegraph) {
+                            ReplaceChartFrames(numericChart, node, value);
+                        }
+                        else if (node.YProperty.Length > 0) {
+                            ReplaceChartObjectSeries(numericChart, node, value);
+                        }
+                        else {
+                            ReplaceChartValues(numericChart, value);
+                        }
+                        control = numericChart;
                     }
                     else {
-                        ReplaceChartValues(numericChart, value);
+                        if (Charts.ChartMarket.Supports(Enum.Parse<Charts.GraphKind>(node.GraphKind, true))
+                            || Charts.ChartStackedArea.Supports(Enum.Parse<Charts.GraphKind>(node.GraphKind, true))
+                            || node.GraphKind.Equals("Flamegraph", StringComparison.OrdinalIgnoreCase) || node.GraphKind.Equals("Gantt", StringComparison.OrdinalIgnoreCase)) {
+                            throw new ArgumentException("Marimekko/Kagi and stacked areas require ordered collections; Flamegraph/Gantt require frame/task records. These kinds cannot use the scalar history adapter.");
+                        }
+                        var chart = new Charts.HistoryChart {
+                            Title = node.Text,
+                            Maximum = node.Maximum ?? 0,
+                            GraphKind = Enum.Parse<Charts.GraphKind>(node.GraphKind, true),
+                            ShowLegend = node.ShowLegend,
+                            ShowTooltips = node.ShowTooltips,
+                            EnableZoom = node.EnableZoom,
+                            ShowAxes = node.ShowAxes,
+                            MinHeight = node.Height ?? 8
+                        };
+                        chart.Add(value is null ? null : Number(value), DateTimeOffset.UtcNow);
+                        control = chart;
                     }
-                    control = numericChart;
-                }
-                else {
-                    if (Charts.ChartMarket.Supports(Enum.Parse<Charts.GraphKind>(node.GraphKind, true))
-                        || Charts.ChartStackedArea.Supports(Enum.Parse<Charts.GraphKind>(node.GraphKind, true))
-                        || node.GraphKind.Equals("Flamegraph", StringComparison.OrdinalIgnoreCase) || node.GraphKind.Equals("Gantt", StringComparison.OrdinalIgnoreCase)) {
-                        throw new ArgumentException("Marimekko/Kagi and stacked areas require ordered collections; Flamegraph/Gantt require frame/task records. These kinds cannot use the scalar history adapter.");
-                    }
-                    var chart = new Charts.HistoryChart {
-                        Title = node.Text,
-                        Maximum = node.Maximum ?? 0,
-                        GraphKind = Enum.Parse<Charts.GraphKind>(node.GraphKind, true),
-                        ShowLegend = node.ShowLegend,
-                        ShowTooltips = node.ShowTooltips,
-                        EnableZoom = node.EnableZoom,
-                        ShowAxes = node.ShowAxes,
-                        MinHeight = node.Height ?? 8
-                    };
-                    chart.Add(value is null ? null : Number(value), DateTimeOffset.UtcNow);
-                    control = chart;
-                }
 
-                break;
-            case "Code":
-            case "TextMate":
-                control = new CodeControl(text, node.Language ?? "markdown", forced: node.Language is not null) { PreferTextMate = true };
-                break;
-            case "Markdown":
-                control = new Media.MarkdownView(text, ImagePath(node.Path), string.IsNullOrEmpty(node.BaseDirectory) ? _directory : ImagePath(node.BaseDirectory)) { Protocol = Enum.Parse<Media.ImageProtocol>(node.Protocol ?? "Auto", true) };
-                break;
-            case "Image":
-                control = new ImageControl(ImagePath(value is null ? node.Path : text), node.Text.Length == 0 ? null : node.Text) { AllowUpscale = node.AllowUpscale, Protocol = Enum.Parse<Media.ImageProtocol>(node.Protocol ?? "Auto", true) };
-                break;
-            case "Spectre":
-                var spectre = new SpectreView();
-                spectre.SetContent(_preview ? null : value);
-                control = spectre;
-                break;
-            case "FTable":
-            case "FLogView":
-                var table = new ReusableTable(node, value);
-                table.Submitted += selected => Enqueue(node.Id, "Submit", selected);
-                _tables.Add((node, table));
-                control = table;
-                break;
-            case "ObjectExplorer":
-                var explorer = new ReusableObjectExplorer(node, value);
-                _explorers.Add((node, explorer));
-                control = explorer;
-                break;
-            case "FileBrowser":
-            case "FileCommander":
-            case "PerformanceMonitor":
-            case "UserList":
-                var component = new TuiComponentHost(
-                    node.Type,
-                    () => node.Type == "FileCommander" ? new Files.CommanderApp(
-                        Path.GetFullPath(node.Path.Length == 0 ? "." : node.Path, _directory),
-                        Path.GetFullPath(
-                            node.SecondaryPath.Length == 0 ? node.Path.Length == 0 ? "." : node.Path : node.SecondaryPath,
-                            _directory
-                        )
-                    ) : node.Type == "FileBrowser" ? new Files.FileManagerApp(
-                        Path.GetFullPath(node.Path.Length == 0 ? "." : node.Path, _directory),
-                        minimal: node.Minimal
-                    ) : new Monitoring.MonitorApp(
-                        30,
-                        node.RefreshInterval,
-                        "",
-                        Monitoring.ProcessSort.Cpu,
-                        Enum.Parse<Monitoring.MonitorView>(node.View, true),
-                        minimal: node.Minimal,
-                        includeUserProcesses: node.IncludeProcesses,
-                        usersOnly: node.Type == "UserList"
-                    ) {
-                        GraphType = Enum.Parse<Charts.GraphKind>(node.GraphKind, true)
-                    },
-                    _preview
-                );
-                component.Closed += selected => Enqueue(node.Id, "Close", selected);
-                _components.Add((node, component));
-                control = component;
-                break;
-            case "Rule":
-                control = new Rule();
-                break;
-            default:
-                native = NativeTuiControls.Contains(node.Type);
-                control = native ? NativeTuiControls.Create(
-                    node,
-                    value,
-                    Build,
-                    Enqueue,
-                    id => Controls.GetValueOrDefault(id)
-                ) : new TextBlock(text);
-                break;
+                    break;
+                case "Code":
+                case "TextMate":
+                    control = new CodeControl(text, node.Language ?? "markdown", forced: node.Language is not null) { PreferTextMate = true };
+                    break;
+                case "Markdown":
+                    control = new Media.MarkdownView(text, ImagePath(node.Path), string.IsNullOrEmpty(node.BaseDirectory) ? _directory : ImagePath(node.BaseDirectory)) { Protocol = Enum.Parse<Media.ImageProtocol>(node.Protocol ?? "Auto", true) };
+                    break;
+                case "Image":
+                    control = new ImageControl(ImagePath(value is null ? node.Path : text), node.Text.Length == 0 ? null : node.Text) { AllowUpscale = node.AllowUpscale, Protocol = Enum.Parse<Media.ImageProtocol>(node.Protocol ?? "Auto", true) };
+                    break;
+                case "Spectre":
+                    var spectre = new SpectreView();
+                    spectre.SetContent(_preview ? null : value);
+                    control = spectre;
+                    break;
+                case "FTable":
+                case "FLogView":
+                    var table = new ReusableTable(node, value);
+                    table.Submitted += selected => Enqueue(node.Id, "Submit", selected);
+                    _tables.Add((node, table));
+                    control = table;
+                    break;
+                case "ObjectExplorer":
+                    var explorer = new ReusableObjectExplorer(node, value);
+                    _explorers.Add((node, explorer));
+                    control = explorer;
+                    break;
+                case "FileBrowser":
+                case "FileCommander":
+                case "PerformanceMonitor":
+                case "UserList":
+                    var component = new TuiComponentHost(
+                        node.Type,
+                        () => node.Type == "FileCommander" ? new Files.CommanderApp(
+                            Path.GetFullPath(node.Path.Length == 0 ? "." : node.Path, _directory),
+                            Path.GetFullPath(
+                                node.SecondaryPath.Length == 0 ? node.Path.Length == 0 ? "." : node.Path : node.SecondaryPath,
+                                _directory
+                            )
+                        ) : node.Type == "FileBrowser" ? new Files.FileManagerApp(
+                            Path.GetFullPath(node.Path.Length == 0 ? "." : node.Path, _directory),
+                            minimal: node.Minimal
+                        ) : new Monitoring.MonitorApp(
+                            30,
+                            node.RefreshInterval,
+                            "",
+                            Monitoring.ProcessSort.Cpu,
+                            Enum.Parse<Monitoring.MonitorView>(node.View, true),
+                            minimal: node.Minimal,
+                            includeUserProcesses: node.IncludeProcesses,
+                            usersOnly: node.Type == "UserList"
+                        ) {
+                            GraphType = Enum.Parse<Charts.GraphKind>(node.GraphKind, true)
+                        },
+                        _preview
+                    );
+                    component.Closed += selected => Enqueue(node.Id, "Close", selected);
+                    _components.Add((node, component));
+                    control = component;
+                    break;
+                default:
+                    native = NativeTuiControls.Contains(node.Type);
+                    control = native ? NativeTuiControls.Create(
+                        node,
+                        value,
+                        Build,
+                        Enqueue,
+                        id => Controls.GetValueOrDefault(id)
+                    ) : new TextBlock(text);
+                    break;
+            }
         }
 
-        if (node.Width is { } width) {
-            control.MinWidth = width;
-            control.MaxWidth = width;
-        }
-
-        if (node.Height is { } height) {
-            control.MinHeight = height;
-            control.MaxHeight = height;
-        }
-
-        control.IsEnabled = node.Enabled;
-        control.HorizontalAlignment = Enum.Parse<Align>(node.HorizontalAlignment, true);
-        control.VerticalAlignment = Enum.Parse<Align>(node.VerticalAlignment, true);
-        if (control is Popup) {
-            control.HorizontalAlignment = Align.Stretch;
-            control.VerticalAlignment = Align.Stretch;
-        }
+        TuiVisualFactory.ApplyLayout(control, node);
 
         if (NativeTuiControls.Contains(node.Type)) {
             if (!native) {
@@ -592,7 +498,7 @@ public sealed partial class CustomTuiApp : IFullscreenApp {
         for (int series = 0; series < data.Length; series++) {
             data[series].SourceIndex = series;
             if (node.SeriesColor.Length > 0) {
-                data[series].Color = ReadColor(node.SeriesColor[series]);
+                data[series].Color = TuiVisualFactory.ReadColor(node.SeriesColor[series]);
             }
             data[series].Role = node.SeriesRole.Length == 0 ? Charts.ChartSeriesRole.Auto
                 : Enum.Parse<Charts.ChartSeriesRole>(node.SeriesRole[series], true);
@@ -647,13 +553,6 @@ public sealed partial class CustomTuiApp : IFullscreenApp {
 
     private string? HighlightSeries(TuiNode node) =>
         node.HighlightSeriesBind.Length == 0 ? null : State[node.HighlightSeriesBind] as string;
-
-    private static Color? ReadColor(string value) =>
-        value.Length == 0 ? null : Color.Rgb(
-            Convert.ToByte(value.Substring(1, 2), 16),
-            Convert.ToByte(value.Substring(3, 2), 16),
-            Convert.ToByte(value.Substring(5, 2), 16)
-        );
 
     private static bool Flag(object? value) =>
         Convert.ToBoolean(

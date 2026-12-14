@@ -1,0 +1,17 @@
+<button class="layer" aria-pressed="@(Node == Selected)" @onclick="() => Select.InvokeAsync(Node)">
+    <span aria-hidden="true">@(Node.Children.Count > 0 ? "▾" : "·")</span>
+    <span>@(Node.Text.Length > 0 && Node.Type is not ("TextBox" or "TextArea") ? Node.Text : Node.Id)</span>
+    <small>@Node.Type</small>
+</button>
+@if (Node.Children.Count > 0) {
+    <div class="layer-children">
+        @foreach (var child in Node.Children) {
+            <LayerTree @key="child" Node="child" Selected="Selected" Select="Select" />
+        }
+    </div>
+}
+@code {
+    [Parameter, EditorRequired] public TuiNode Node { get; set; } = null!;
+    [Parameter, EditorRequired] public TuiNode Selected { get; set; } = null!;
+    [Parameter, EditorRequired] public EventCallback<TuiNode> Select { get; set; }
+}

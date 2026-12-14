@@ -1,4 +1,6 @@
+#if !FULLSCREEN_BROWSER_DESIGNER
 using System.Management.Automation.Language;
+#endif
 using System.Text;
 using System.Text.Json;
 
@@ -6,6 +8,7 @@ namespace fullscreen.Custom;
 /// <summary>Portable PowerShell literal data. Parsing never invokes a script or a runspace.</summary>
 public static class TuiDataFile {
     private static readonly JsonElement NodeDefaults = JsonSerializer.SerializeToElement(new TuiNode(), TuiDocument.JsonOptions);
+#if !FULLSCREEN_BROWSER_DESIGNER
     /// <summary>Parses a PowerShell data-file layout without executing arbitrary script code.</summary>
     /// <param name="text">The source text to parse or display.</param>
     /// <returns>The parsed TUI document.</returns>
@@ -39,6 +42,7 @@ public static class TuiDataFile {
         return TuiDocument.FromObject(table.SafeGetValue(skipHashtableSizeCheck: true));
     }
 
+#endif
     /// <summary>Serializes a TUI document as PowerShell data-file text.</summary>
     /// <param name="document">The layout document to validate, render, or serialize.</param>
     /// <param name="compact">Whether to omit optional layout whitespace. Defaults to false.</param>
@@ -51,7 +55,7 @@ public static class TuiDataFile {
         void Indent(int depth) =>
             output.Append(' ', depth * 4);
         void String(string value) =>
-            output.Append('\'').Append(CodeGeneration.EscapeSingleQuotedStringContent(value)).Append('\'');
+            output.Append('\'').Append(EscapeSingleQuotedStringContent(value)).Append('\'');
         void Write(JsonElement value, int depth, bool node = false, bool children = false) {
             switch (value.ValueKind) {
                 case JsonValueKind.Object:
@@ -115,5 +119,16 @@ public static class TuiDataFile {
                     throw new ArgumentException("Unsupported PowerShell data-file value.");
             }
         }
+    }
+
+    internal static string EscapeSingleQuotedStringContent(string value) {
+        var result = new StringBuilder(value.Length);
+        foreach (char character in value) {
+            if (character is '\'' or '\u2018' or '\u2019' or '\u201a' or '\u201b') {
+                result.Append(character);
+            }
+            result.Append(character);
+        }
+        return result.ToString();
     }
 }

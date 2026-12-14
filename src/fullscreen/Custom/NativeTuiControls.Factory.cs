@@ -35,154 +35,12 @@ internal static partial class NativeTuiControls {
         Action<TuiEvent> enqueue,
         Func<string, Visual?> find
     ) {
-        var children = node.Children.Select(build).ToArray();
-        Visual? content = null;
-        Visual Content() =>
-            content ??= children.Length == 0 ? new TextBlock(node.Text) : children.Length == 1 ? children[0] : new VStack(children);
-        Visual visual = node.Type switch {
-            "ComputedVisual" => new ComputedVisual(Content),
-            "HScrollBar" => new HScrollBar(),
-            "VScrollBar" => new VScrollBar(),
-            "TabControl" => new TabControl([..children.Select((
-                child,
-                index
-            ) => new TabPage(
-                node.Children[index].TabTitle.Length == 0 ? node.Children[index].Id : node.Children[index].TabTitle,
-                child
-            ))]),
-            "HSplitter" => new HSplitter(
-                children.ElementAtOrDefault(0) ?? new TextBlock(""),
-                children.ElementAtOrDefault(1) ?? new TextBlock("")
-            ),
-            "VSplitter" => new VSplitter(
-                children.ElementAtOrDefault(0) ?? new TextBlock(""),
-                children.ElementAtOrDefault(1) ?? new TextBlock("")
-            ),
-            "Collapsible" => new Collapsible(new TextBlock(node.Text), Content()),
-            "Table" => new Table(),
-            "SearchReplacePopup" => new SearchReplacePopup(new NativeLogSearchTarget(() => find(node.Target) as LogControl ?? throw new ArgumentException("SearchReplacePopup.Target must identify a LogControl."))),
-            _ => (Visual)Activator.CreateInstance(TypeOf(node))!
-        };
+        var visual = BuildVisual(node, build, enqueue, find,
+            static (control, text) => RowSnapshots.GetOrCreateValue(control).ComputedText = text,
+            Selection);
         if (visual is DataGridControl) {
             RowSnapshots.GetOrCreateValue(visual).Edited = edit => enqueue(new(node.Id, "Edit", edit));
         }
-
-        if (node.Type is not ("ComputedVisual" or "TabControl" or "HSplitter" or "VSplitter" or "Collapsible"
-            or "DockLayout")) {
-            if (visual.GetType().GetProperty("Children")?.GetValue(visual) is ICollection<Visual> collection) {
-                foreach (var child in children) {
-                    collection.Add(child);
-                }
-            }
-            else if (visual.GetType().GetProperty("Content") is { CanWrite: true } property
-                && property.PropertyType == typeof(Visual)) {
-                property.SetValue(visual, Content());
-            }
-        }
-
-        switch (visual) {
-            case ComputedVisual when children.Length == 0:
-                RowSnapshots.GetOrCreateValue(visual).ComputedText = (TextBlock)Content();
-                break;
-            case Grid grid:
-                for (int i = 0; i < children.Length; i++) {
-                    grid.Cells.Add(children[i] as GridCell ?? new GridCell(children[i]) { Row = i });
-                }
-
-                break;
-            case Header header:
-                header.Left = children.ElementAtOrDefault(0) ?? new TextBlock(node.Text);
-                header.Center = children.ElementAtOrDefault(1);
-                header.Right = children.ElementAtOrDefault(2);
-                break;
-            case Footer footer:
-                footer.Left = children.ElementAtOrDefault(0) ?? new TextBlock(node.Text);
-                footer.Center = children.ElementAtOrDefault(1);
-                footer.Right = children.ElementAtOrDefault(2);
-                break;
-            case StatusBar status:
-                status.LeftText = children.ElementAtOrDefault(0) ?? new TextBlock(node.Text);
-                status.RightText = children.ElementAtOrDefault(1);
-                break;
-            case DockLayout dock:
-                dock.Top = children.ElementAtOrDefault(0);
-                dock.Content = children.ElementAtOrDefault(1);
-                dock.Bottom = children.ElementAtOrDefault(2);
-                break;
-            case Group group:
-                group.TopLeftText = new TextBlock(node.Text);
-                break;
-            case TooltipHost tooltip:
-                tooltip.TooltipContent = new TextBlock(node.Text);
-                break;
-            case Spinner spinner:
-                spinner.Label = Content();
-                break;
-            case Dialog dialog:
-                dialog.Title = new TextBlock(node.Text);
-                dialog.IsModal = true;
-                if (dialog.Content is { } body && !body.EnumerateVisualsDepthFirst().Any(child => child.Focusable)) {
-                    dialog.Content = null;
-                    dialog.Content = new VStack(body, new Button("Close").Click(() => dialog.Close()));
-                }
-
-                dialog.KeyDown((_, e) => {
-                    if (e.Key == TerminalKey.Escape) {
-                        dialog.Close();
-                        e.Handled = true;
-                    }
-                });
-                break;
-            case Popup popup:
-                if (popup.Content is { } popupBody
-                    && !popupBody.EnumerateVisualsDepthFirst().Any(child => child.Focusable)) {
-                    popup.Content = null;
-                    popup.Content = new VStack(popupBody, new Button("Close").Click(() => popup.Close()));
-                }
-
-                popup.KeyDown((_, e) => {
-                    if (e.Key == TerminalKey.Escape) {
-                        popup.Close();
-                        e.Handled = true;
-                    }
-                });
-                break;
-            case RadioButton radio:
-                radio.Text = new TextBlock(node.Text);
-                break;
-            case Link link:
-                link.Text = node.Text;
-                break;
-            case OptionList<string> list:
-                list.ItemActivated((_, _) => enqueue(new(node.Id, "Submit", Selection(list))));
-                break;
-            case PromptEditor prompt:
-                prompt.Accepted((_, e) => enqueue(new(node.Id, "Submit", e.Text)));
-                break;
-            case MenuBar menu:
-                foreach (string item in node.Items) {
-                    menu.Items.Add(new MenuItem(item, () => enqueue(new(node.Id, "Click", item))));
-                }
-
-                break;
-            case CommandBar or CommandPalette:
-                foreach (string item in node.Items) {
-                    visual.Commands.Add(new Command {
-                        Id = node.Id +
-                        "." + visual.Commands.Count,
-                        LabelMarkup = item,
-                        Presentation = CommandPresentation.CommandBar | CommandPresentation.CommandPalette,
-                        Execute = _ => enqueue(new(node.Id, "Click", item))
-                    });
-                }
-
-                break;
-        }
-
-        if (visual is not SearchReplacePopup) {
-            Configure(visual, node);
-        }
-
         Update(visual, node, value ?? (node.Items.Length > 0 ? node.Items : null));
         return visual;
     }
@@ -213,188 +71,19 @@ internal static partial class NativeTuiControls {
         Convert.ToDouble(Unwrap(value), CultureInfo.InvariantCulture);
     internal static void Update(Visual visual, TuiNode node, object? value) {
         value = Unwrap(value);
+        if (TryApplyPortableState(visual, node, value, Unwrap, Member)) {
+            return;
+        }
         switch (visual) {
-            case Markup markup:
-                markup.Text = value is null ? node.Text : Text(value);
-                break;
-            case Paragraph paragraph:
-                paragraph.Text = value is null ? node.Text : Text(value);
-                break;
-            case TextBlock text:
-                text.Text = value is null ? node.Text : Text(value);
-                break;
-            case TextFiglet figlet:
-                figlet.Text = value is null ? node.Text : Text(value);
-                break;
-            case MaskedInput input:
-                input.Value = value is null ? node.Text : Text(value);
-                break;
-            case PromptEditor prompt:
-                prompt.Text = value is null ? node.Text : Text(value);
-                break;
-            case NumberBox<double> number:
-                if (value is not null) {
-                    number.Value = Number(value);
-                }
-
-                break;
-            case Slider<double> slider:
-                if (value is not null) {
-                    slider.Value = Number(value);
-                }
-
-                break;
-            case Switch toggle:
-                if (value is not null) {
-                    toggle.IsOn = Convert.ToBoolean(value, CultureInfo.InvariantCulture);
-                }
-
-                break;
-            case RadioButton radio:
-                if (value is not null) {
-                    radio.IsChecked = Convert.ToBoolean(value, CultureInfo.InvariantCulture);
-                }
-
-                break;
-            case ColorPicker picker:
-                if (value is not null) {
-                    picker.Value = value is Color color ? color : (Color)ConvertValue(JsonSerializer.SerializeToElement(Text(value)), typeof(Color))!;
-                }
-
-                break;
             case Link link:
                 if (value is not null) {
                     link.Uri = Text(value);
                 }
 
                 break;
-            case ProgressBar progress:
-                if (value is not null) {
-                    progress.Value = Math.Clamp(Number(value), 0, 1);
-                }
-
-                break;
-            case ContentSwitcher content:
-                if (value is not null) {
-                    content.SelectedIndex = Convert.ToInt32(value, CultureInfo.InvariantCulture);
-                }
-
-                break;
-            case TabControl tabs:
-                if (value is not null) {
-                    tabs.SelectedIndex = Convert.ToInt32(value, CultureInfo.InvariantCulture);
-                }
-
-                break;
-            case Collapsible section:
-                if (value is not null) {
-                    section.IsExpanded = Convert.ToBoolean(value, CultureInfo.InvariantCulture);
-                }
-
-                break;
-            case HScrollBar scroll:
-                if (value is not null) {
-                    scroll.Value = Convert.ToInt32(value, CultureInfo.InvariantCulture);
-                }
-
-                break;
-            case VScrollBar scroll:
-                if (value is not null) {
-                    scroll.Value = Convert.ToInt32(value, CultureInfo.InvariantCulture);
-                }
-
-                break;
             case ComputedVisual computed:
                 if (RowSnapshots.TryGetValue(computed, out var computedRows) && computedRows.ComputedText is { } label) {
                     label.Text = value is null ? node.Text : Text(value);
-                }
-
-                break;
-            case EnumSelect<DayOfWeek> select:
-                if (value is not null) {
-                    select.Value = Enum.Parse<DayOfWeek>(Text(value), true);
-                }
-
-                break;
-            case DataPresenter<object> presenter:
-                presenter.Value = value ?? node.Text;
-                break;
-            case LogControl logs:
-                logs.Clear();
-                foreach (var line in Items(value)) {
-                    logs.AppendLine(Text(line));
-                }
-
-                break;
-            case DocumentFlow flow:
-                flow.Items.Clear();
-                foreach (var item in Items(value)) {
-                    flow.Items.Add(new() {
-                        Content = new FlowDocument().AddParagraph(Text(item))
-                    });
-                }
-
-                break;
-            case BarChart bars:
-                bars.Title = new TextBlock(node.Text);
-                bars.Items.Clear();
-                foreach (var item in Items(value)) {
-                    bars.Items.Add(new(
-                        new TextBlock(Text(Member(item, "Label") ?? Member(item, "Name"))),
-                        Number(Member(item, "Value") ?? item)
-                    ));
-                }
-
-                break;
-            case BreakdownChart breakdown:
-                breakdown.Title = new TextBlock(node.Text);
-                breakdown.Segments.Clear();
-                foreach (var item in Items(value)) {
-                    breakdown.Segments.Add(new(
-                        Number(Member(item, "Value") ?? item),
-                        new TextBlock(Text(Member(item, "Label") ?? Member(item, "Name")))
-                    ));
-                }
-
-                break;
-            case ProgressTaskGroup group:
-                group.Tasks.Clear();
-                foreach (var item in Items(value)) {
-                    group.Tasks.Add(new(new TextBlock(Text(Member(item, "Label") ?? Member(item, "Name")))) {
-                        Value = Number(Member(item, "Value") ?? 0),
-                        Maximum = Number(Member(item, "Maximum") ?? 100)
-                    });
-                }
-
-                break;
-            case LineChart line:
-                line.Values.Clear();
-                foreach (var item in Items(value)) {
-                    line.Values.Add(Number(item));
-                }
-
-                break;
-            case Sparkline sparkline:
-                sparkline.Values.Clear();
-                foreach (var item in Items(value)) {
-                    sparkline.Values.Add(Number(item));
-                }
-
-                break;
-            case ListBox<string> list:
-                SetItems(list.Items, value);
-                break;
-            case OptionList<string> list:
-                SetItems(list.Items, value);
-                break;
-            case RadioButtonList<string> list:
-                SetItems(list.Items, value);
-                break;
-            case SelectionList<string> list:
-                list.Items.Clear();
-                list.Checked.Clear();
-                foreach (var item in Items(value)) {
-                    list.AddItem(Text(item));
                 }
 
                 break;
@@ -527,13 +216,6 @@ internal static partial class NativeTuiControls {
     internal static object? Member(object? value, string name) {
         value = Unwrap(value);
         return value is IDictionary dictionary ? dictionary[name] : value is null ? null : PSObject.AsPSObject(value).Properties[name]?.Value;
-    }
-
-    private static void SetItems(BindableList<string> target, object? value) {
-        target.Clear();
-        foreach (var item in Items(value)) {
-            target.Add(Text(item));
-        }
     }
 
     private static DataGridDataTableDocument DataDocument(object value, TuiNode node, out object[] originals) {

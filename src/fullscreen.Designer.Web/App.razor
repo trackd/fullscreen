@@ -1,0 +1,161 @@
+@inject IJSRuntime Browser
+
+<header class="topbar" inert="@showImport">
+    <h1 class="brand"><span class="brand-icon" aria-hidden="true">⌘</span><span class="brand-name">Fullscreen <span>Designer</span></span></h1>
+    <div class="actions">
+        <button class="secondary" disabled="@(undo.Count == 0)" @onclick="Undo">Undo</button>
+        <button class="secondary" disabled="@(redo.Count == 0)" @onclick="Redo">Redo</button>
+        <button class="secondary" @onclick="NewLayout">Blank layout</button>
+        <button class="secondary" @onclick="LoadContactForm">Contact form</button>
+        <button class="secondary" @onclick="() => OpenImport(false)">Import layout</button>
+        <button class="secondary" @onclick="() => OpenImport(true)">Edit layout JSON</button>
+    </div>
+</header>
+
+<main class="workspace" inert="@showImport">
+    <aside class="left-column">
+        <section class="panel palette">
+            <h2>Controls</h2>
+            <input type="search" aria-label="Search controls" placeholder="Search controls" @bind="search" @bind:event="oninput">
+            <div class="catalog">
+                @foreach (var category in Controls.Where(MatchesSearch).GroupBy(control => control.Category)) {
+                    <details open="@(search.Length > 0 || category.Key is "Layout" or "Input" or "Display")">
+                        <summary>@category.Key</summary>
+                        <div class="control-grid">
+                            @foreach (var control in category) {
+                                <button class="control" data-control="@control.Name" title="@control.Description" @onclick="() => Add(control.Name)">
+                                    <span class="control-icon" aria-hidden="true">@ControlIcon(control.Name)</span>@ControlLabel(control.Name)
+                                </button>
+                            }
+                        </div>
+                    </details>
+                }
+            </div>
+        </section>
+        <section class="panel layers">
+            <h2>Layers</h2>
+            <LayerTree Node="document.Root" Selected="selected" Select="Select" />
+        </section>
+    </aside>
+
+    <div class="center-column">
+        <section class="panel preview">
+            <div class="panel-heading">
+                <h2>Layout preview</h2>
+                <div class="preview-size">
+                    <label title="Click the terminal to focus it. Escape returns to layout selection."><input type="checkbox" @bind="interactWithPreview"> Interact</label>
+                    <label>Columns
+                        <select @bind="columns"><option value="40">40</option><option value="60">60</option><option value="80">80</option></select>
+                    </label>
+                    <label>Rows
+                        <select @bind="rows">
+                            <option value="12">12</option>
+                            <option value="20">20</option>
+                            <option value="24">24</option>
+                            <option value="32">32</option>
+                            <option value="40">40</option>
+                        </select>
+                    </label>
+                </div>
+            </div>
+            <div class="stage">
+                <div class="terminal" style="@($"--columns: {columns}; --rows: {rows}")">
+                    <div class="terminal-bar"><span aria-hidden="true">›_</span> @document.Title</div>
+                    <div class="terminal-body">
+                        @if (valid) {
+                            <TerminalPreview Json="@json" Title="@document.Title" Columns="columns" Rows="rows"
+                                             Interactive="interactWithPreview" Select="SelectPreviewControl"
+                                             LeaveInteraction="() => interactWithPreview = false" />
+                        }
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="panel source">
+            <div class="panel-heading">
+                <div class="tabs" aria-label="Output format">
+                    <button aria-pressed="@(!showJson)" @onclick="() => ShowFormat(false)">PowerShell</button>
+                    <button aria-pressed="@showJson" @onclick="() => ShowFormat(true)">Layout JSON</button>
+                </div>
+                <button class="primary" disabled="@(!valid)" @onclick="Copy">Copy @(showJson ? "JSON" : "PowerShell")</button>
+            </div>
+            @if (showJson) {
+                <textarea class="code" readonly aria-label="Layout JSON" spellcheck="false" value="@(valid ? json : "")"></textarea>
+            }
+            else {
+                <PowerShellCode Source="@(valid ? script : "")" />
+            }
+            <p class="status" role="status">@status</p>
+        </section>
+    </div>
+
+    <aside class="panel inspector">
+        <h2>Properties</h2>
+        @if (selected == document.Root) {
+            <label>App title<input maxlength="512" value="@document.Title" @onchange="EditTitle"></label>
+        }
+        <div class="selected-control"><strong>@ControlLabel(selected.Type)</strong><code>@selected.Id</code></div>
+        <div class="properties" @key="selected">
+            @foreach (var group in TuiControlCatalog.GetProperties(selected.Type).GroupBy(property => property.Group)) {
+                <details open="@(group.Key is "Control" or "Layout")">
+                    <summary>@group.Key</summary>
+                    @foreach (var property in group) {
+                        <PropertyEditor @key="property.Name" Property="property" Node="selected" Change="EditProperty" />
+                    }
+                </details>
+            }
+            @if (TuiControlCatalog.Get(selected.Type).NativeProperties is { Length: > 0 } options) {
+                <details>
+                    <summary>Native options</summary>
+                    @foreach (var property in options) {
+                        <PropertyEditor @key="property.Name" Property="property" Node="selected" Change="EditProperty" Native="true" />
+                    }
+                </details>
+            }
+        </div>
+        @if (selected != document.Root) {
+            var siblings = ParentOf(document.Root, selected)!.Children;
+            int index = siblings.IndexOf(selected);
+            <div class="edit-actions">
+                <button class="secondary" disabled="@(index == 0)" @onclick="() => Move(-1)">↑ Up</button>
+                <button class="secondary" disabled="@(index == siblings.Count - 1)" @onclick="() => Move(1)">↓ Down</button>
+                <button class="secondary" @onclick="Duplicate">Duplicate</button>
+                <button class="secondary" @onclick="() => Select(ParentOf(document.Root, selected)!)">Parent</button>
+                <button class="secondary" disabled="@(index == 0 || !CanContain(siblings[index - 1]))" @onclick="Indent">Indent</button>
+                <button class="secondary" disabled="@(ParentOf(document.Root, selected) == document.Root)" @onclick="Outdent">Outdent</button>
+                <button class="secondary danger" @onclick="Remove">Remove</button>
+            </div>
+            <div class="edit-actions wrap-actions">
+                <label>Wrap in
+                    <select @onchange="Wrap">
+                        <option value="">Choose a container</option>
+                        <option value="VStack">Vertical stack</option>
+                        <option value="HStack">Horizontal stack</option>
+                        <option value="Border">Border</option>
+                    </select>
+                </label>
+            </div>
+        }
+    </aside>
+</main>
+
+@if (showImport) {
+    <div class="overlay">
+        <section class="panel import" role="dialog" aria-modal="true" aria-labelledby="import-title" @onkeydown="HandleImportKey">
+            <h2 id="import-title">@(editingJson ? "Edit layout JSON" : "Import layout")</h2>
+            @if (!editingJson) {
+                <label>Open JSON, PSD1, or a Fullscreen-generated PS1
+                    <InputFile OnChange="ReadLayoutFiles" accept=".json,.psd1,.ps1" multiple />
+                </label>
+                <p class="import-hint">For a linked script, select its layout file too. Import reads the layout and leaves the original script untouched.</p>
+            }
+            <textarea aria-label="@(editingJson ? "Edit layout JSON" : "Paste layout or script")" @bind="importText" @bind:event="oninput" spellcheck="false" autofocus></textarea>
+            <p class="status" role="status">@importError</p>
+            <div class="actions">
+                <button class="secondary" @onclick="() => showImport = false">Cancel</button>
+                <button class="primary" @onclick="Import" disabled="@readingImport">Replace layout</button>
+            </div>
+        </section>
+    </div>
+}

@@ -30,13 +30,12 @@ public sealed record ChartNode(string NodeId, string Name, ChartNodeShape Shape 
 /// <param name="Source">Original edge object for inspection.</param>
 public sealed record ChartEdge(string SourceId, string TargetId, string Label = "", bool Directed = true, object? Source = null);
 
-internal sealed class ChartTopology {
+internal sealed partial class ChartTopology {
     internal ChartNode[] Nodes { get; }
     internal ChartEdge[] Edges { get; }
     internal (int From, int To)[] Connections { get; }
     internal ChartDataSeries[] Data { get; }
     private readonly Dictionary<GraphKind, ChartDiagramLayout> _layouts = [];
-    internal static bool Supports(GraphKind kind) => kind is GraphKind.FlowChart or GraphKind.NetworkDiagram;
 
     internal ChartTopology(IReadOnlyList<ChartNode> nodes, IReadOnlyList<ChartEdge> edges) {
         if (nodes.Count > 256 || edges.Count > 4096) {
@@ -87,13 +86,6 @@ internal sealed class ChartTopology {
         return layout;
     }
 
-    internal static void ValidateOptions(double? minimum, double? maximum, double? minimumX, double? maximumX,
-        ChartScale x, ChartScale y, int thresholds, int annotations, ChartSelectedRange? selectedRange) {
-        if (minimum is not null || maximum is not null || minimumX is not null || maximumX is not null
-            || x != ChartScale.Linear || y != ChartScale.Linear || thresholds != 0 || annotations != 0 || selectedRange is not null) {
-            throw new ArgumentException("Relationship diagrams use intrinsic topology layout, not numeric axes, bounds, ranges or coordinate overlays.");
-        }
-    }
 
     internal static ChartTopology FromObjects(IReadOnlyList<object> nodes, IReadOnlyList<object> edges) {
         if (nodes.Count > 256 || edges.Count > 4096) {

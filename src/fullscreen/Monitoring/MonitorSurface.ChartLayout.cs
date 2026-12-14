@@ -5,14 +5,6 @@ using XenoAtom.Terminal.UI.Geometry;
 namespace fullscreen.Monitoring;
 
 public sealed partial class MonitorSurface {
-    internal static readonly GraphKind[] TimeGraphTypes = [
-        GraphKind.Line,
-        GraphKind.Area,
-        GraphKind.Bars,
-        GraphKind.Step,
-        GraphKind.Scatter,
-        GraphKind.Stem
-    ];
     private GraphKind _graphType = GraphKind.Area;
     private (int Upper, int Storage, int Lower) DashboardHeights(int height) {
         int available = Math.Max(9, height - (Minimal ? 0 : 3));

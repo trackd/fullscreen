@@ -2,18 +2,6 @@ using System.Globalization;
 using XenoAtom.Terminal.UI;
 
 namespace fullscreen.Charts;
-/// <summary>Selects how numeric axis values are transformed and labeled.</summary>
-public enum ChartScale {
-    /// <summary>Uses untransformed numeric coordinates.</summary>
-    Linear,
-    /// <summary>Transforms positive coordinates using a base-10 logarithm.</summary>
-    Logarithmic,
-    /// <summary>Interprets coordinates as UTC seconds since year 1 and formats time labels.</summary>
-    Time,
-    /// <summary>Labels coordinates using the corresponding category names.</summary>
-    Category
-}
-
 /// <summary>Selects the stroke pattern used to draw a chart series.</summary>
 public enum ChartLineStyle {
     /// <summary>Draws series lines with a solid stroke.</summary>
@@ -120,10 +108,6 @@ public sealed record ChartSelection(
     string Label,
     object? Source
 );
-/// <summary>Stores the inclusive X-coordinate limits of a chart selection.</summary>
-/// <param name="MinimumX">The inclusive lower X-coordinate limit.</param>
-/// <param name="MaximumX">The inclusive upper X-coordinate limit.</param>
-public sealed record ChartSelectedRange(double MinimumX, double MaximumX);
 /// <summary>Associates an aggregation key with the original objects represented by that group.</summary>
 /// <param name="Key">The value that identifies this aggregation group.</param>
 /// <param name="Items">The original input objects represented by this group, without mutation.</param>
@@ -140,16 +124,6 @@ public sealed record ChartThreshold(double Value, string Label = "", bool Vertic
 /// <param name="Text">The source text to parse or display.</param>
 /// <param name="Color">The display color, or null to use the palette default. Defaults to null.</param>
 public sealed record ChartAnnotation(double X, double Y, string Text, Color? Color = null);
-/// <summary>Selects a series role in a column/line combination.</summary>
-public enum ChartSeriesRole {
-    /// <summary>Uses columns for the first series and lines for subsequent series.</summary>
-    Auto,
-    /// <summary>Draws grouped columns.</summary>
-    Column,
-    /// <summary>Draws a line.</summary>
-    Line
-}
-
 /// <summary>Stores display options for an individual chart series.</summary>
 /// <param name="Name">The display name. Defaults to &quot;&quot;.</param>
 /// <param name="Color">The display color, or null to use the palette default. Defaults to null.</param>

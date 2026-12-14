@@ -354,24 +354,8 @@ public sealed partial class TuiDesignerApp : IFullscreenApp {
         }
     }
 
-    private static TuiNode NewControl(string type, List<Row> rows) {
-        var info = TuiControlCatalog.Get(type);
-        string id;
-        int number = 1;
-        do {
-            id = type.ToLowerInvariant() + number++;
-        }
-        while (rows.Any(row => row.Node.Id.Equals(id, StringComparison.OrdinalIgnoreCase)));
-        return new() {
-            Id = id,
-            Type = type,
-            Text = info.Category == "Layout" ? "" : type,
-            Bind = type != "Text" && info.Properties.Contains("Bind") ? id : "",
-            Items = type == "Select" ? ["First", "Second"] : [],
-            Height = type == "Chart" ? 10 : null,
-            Target = type == "SearchReplacePopup" ? rows.FirstOrDefault(row => row.Node.Type == "LogControl")?.Node.Id ?? throw new ArgumentException("Add a LogControl before adding its search popup.") : ""
-        };
-    }
+    private TuiNode NewControl(string type, List<Row> rows) =>
+        TuiControlCatalog.CreateNode(type, rows.Select(row => row.Node), Document.Commands);
 
     /// <summary>Removes the selected control when the document permits it.</summary>
     public void DeleteSelected() {
