@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Globalization;
 using System.Reflection;
 using System.Text;
@@ -6,6 +7,7 @@ using fullscreen.Themes;
 using XenoAtom.Terminal;
 using XenoAtom.Terminal.Backends;
 using XenoAtom.Terminal.UI;
+using XenoAtom.Terminal.UI.Collections;
 using XenoAtom.Terminal.UI.Controls;
 using XenoAtom.Terminal.UI.Hosting;
 using XenoAtom.Terminal.UI.Rendering;
@@ -76,6 +78,9 @@ internal sealed class TerminalPreviewSession : IDisposable {
             string text = value is null ? node.Text : Convert.ToString(value, CultureInfo.InvariantCulture) ?? "";
             var control = TuiVisualFactory.Create(node, value, text, Build, static () => { });
             bool builtIn = control is not null;
+            if (node.Type is "FTable" or "Table" && node.Columns.Length != 0 && value is object?[] records) {
+                control = BuildSampleTable(node.Columns, records);
+            }
             control ??= NativeTuiControls.Contains(node.Type) && node.Type != "Link"
                 ? NativeTuiControls.BuildVisual(node, Build, static _ => { }, id => visualIds.GetValueOrDefault(id))
                 : CreatePlaceholder(node, text, Build);
@@ -93,10 +98,25 @@ internal sealed class TerminalPreviewSession : IDisposable {
         }
     }
 
+    private static Table BuildSampleTable(string[] columns, object?[] records) {
+        var table = new Table();
+        foreach (string column in columns) {
+            table.HeaderCells.Add(new TextBlock(column));
+        }
+        foreach (var record in records.OfType<IDictionary>().Take(64)) {
+            var cells = new VisualList<Visual>(table, nameof(Table.RowCells));
+            foreach (string column in columns) {
+                cells.Add(new TextBlock(Convert.ToString(record[column], CultureInfo.InvariantCulture) ?? ""));
+            }
+            table.RowCells.Add(cells);
+        }
+        return table;
+    }
+
     private static Visual CreatePlaceholder(TuiNode node, string text, Func<TuiNode, Visual> build) => node.Type switch {
         "Code" or "TextMate" or "Markdown" => new Paragraph(text),
         "Link" => new TextBlock(text),
-        _ => new Border(new VStack([new TextBlock($"[{node.Type}]"), .. node.Children.Select(build)]))
+        _ => new Border(new VStack([new TextBlock($"[{node.Type} · rendered locally]"), .. node.Children.Select(build)]))
     };
 
     internal string Capture() {

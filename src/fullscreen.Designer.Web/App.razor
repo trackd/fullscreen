@@ -118,6 +118,9 @@
             <label>App title<input maxlength="512" value="@document.Title" @onchange="EditTitle"></label>
         }
         <div class="selected-control"><strong>@ControlLabel(selected.Type)</strong><code>@selected.Id</code></div>
+        @if (selected.Type is "FTable" or "Table") {
+            <p class="import-hint">Preview shows up to 64 rows from the layout state. Fullscreen table actions run locally.</p>
+        }
         <div class="properties" @key="selected">
             @foreach (var group in TuiControlCatalog.GetProperties(selected.Type).GroupBy(property => property.Group)) {
                 <details open="@(group.Key is "Control" or "Layout")">

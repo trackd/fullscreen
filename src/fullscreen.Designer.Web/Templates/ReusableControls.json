@@ -72,7 +72,7 @@
     },
     "source": "# Editable deployment draft\nservice: api-gateway\nenvironment: production\nreplicas: 2\nport: 443\nhealthCheck: /health/ready\nstrategy: rolling",
     "details": "# api-gateway\n\n**Environment:** production · **Instances:** 2\n\nHTTPS :443 · rolling updates · readiness check enabled",
-    "metric": 54
+    "metric": [38, 42, 40, 58, 61, 55, 72, 64, 54]
   },
   "Root": {
     "Id": "root",
@@ -113,7 +113,7 @@
           {
             "Id": "instructions",
             "Type": "Text",
-            "Text": "Arrows select · / filter · S sort · Enter choose"
+            "Text": "Open locally to filter, sort, and select deployments."
           },
           {
             "Id": "actions",
@@ -147,12 +147,16 @@
             "Height": 6
           },
           {
-            "Id": "simulated",
-            "Type": "Chart",
+            "Id": "chartHeading",
+            "Type": "Text",
             "Text": "SIMULATED UTILIZATION %",
+            "Bold": true
+          },
+          {
+            "Id": "simulated",
+            "Type": "LineChart",
             "Bind": "metric",
-            "Height": 9,
-            "Maximum": 100
+            "Height": 9
           },
           {
             "Id": "draftLabel",

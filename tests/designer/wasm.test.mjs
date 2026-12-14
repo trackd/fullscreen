@@ -67,6 +67,9 @@ test('standalone WASM opens every template and restores a browser draft', { time
             ).includes(text);
         }, text);
         assert.match(await page.getByRole('region', { name: 'Generated PowerShell' }).textContent(), /Invoke-Tui/);
+        if (name === 'Night shift') {
+            assert.match(await readFrame(page.locator('.terminal-frame')), /Payments/);
+        }
     }
 
     await page.reload();
