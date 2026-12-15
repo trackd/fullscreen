@@ -147,15 +147,20 @@
         <section class="panel preview">
             <div class="panel-heading">
                 <h2>Layout preview</h2>
-                <div class="actions workspace-view" role="group" aria-label="Workspace view">
-                    <button class="secondary" data-workspace-toggle="controls" aria-pressed="true" aria-controls="workspace-controls">Controls &amp; Layers</button>
-                    <button class="secondary" data-workspace-toggle="properties" aria-pressed="true" aria-controls="workspace-properties">Properties</button>
-                    <button class="secondary" data-workspace-toggle="focus" aria-pressed="false">Focus preview</button>
-                </div>
-                <button class="secondary with-icon" aria-expanded="@(showProblems ? "true" : "false")" @onclick="ToggleProblems">
+                <details class="workspace-menu">
+                    <summary class="secondary"><span aria-hidden="true">☰</span> Panels</summary>
+                    <div class="workspace-view" role="group" aria-label="Workspace view">
+                        <button class="secondary" data-workspace-toggle="controls" aria-pressed="true" aria-controls="workspace-controls">Controls &amp; Layers</button>
+                        <button class="secondary" data-workspace-toggle="properties" aria-pressed="true" aria-controls="workspace-properties">Properties</button>
+                        <button class="secondary" data-workspace-toggle="settings" aria-pressed="true">Preview settings</button>
+                        <button class="secondary" data-workspace-toggle="source" aria-pressed="true" aria-controls="workspace-source">Generated code</button>
+                        <button class="secondary" data-workspace-toggle="focus" aria-pressed="false">Focus preview</button>
+                    </div>
+                </details>
+                <button class="secondary with-icon" data-workspace-preview-setting aria-expanded="@(showProblems ? "true" : "false")" @onclick="ToggleProblems">
                     <span class="action-icon icon-problems" aria-hidden="true"></span>Problems
                 </button>
-                <div class="preview-size">
+                <div class="preview-size" data-workspace-preview-setting>
                     <label>Terminal theme
                         <select @bind="previewTheme" @bind:after="Refresh">
                             @foreach (string name in fullscreen.Themes.ThemeCatalog.Names) {
@@ -175,14 +180,14 @@
                     </label>
                 </div>
             </div>
-            <div class="actions terminal-presets" aria-label="Terminal size presets">
+            <div class="actions terminal-presets" data-workspace-preview-setting aria-label="Terminal size presets">
                 @foreach (var size in TerminalSizes) {
                     <button class="secondary" aria-pressed="@(columns == size.Columns && rows == size.Rows ? "true" : "false")"
                             @onclick="() => ResizePreview(size.Columns, size.Rows)">@size.Name · @size.Columns × @size.Rows</button>
                 }
             </div>
             @if (showProblems) {
-                <section class="preview-problems" aria-label="Layout problems">
+                <section class="preview-problems" data-workspace-preview-setting aria-label="Layout problems">
                     <button class="secondary" disabled="@(!valid)" @onclick="CheckPresets">Check all presets</button>
                     <p>@(resultsCoverPresets ? "Checked Compact, Standard, and Wide." : $"Checks for {columns} × {rows} at the current tab and scroll position.")</p>
                     @if (problems.Count == 0) {
@@ -198,7 +203,7 @@
                     }
                 </section>
             }
-            <details class="preview-sizing">
+            <details class="preview-sizing" data-workspace-preview-setting>
                 <summary>Terminal sizes and layout rules</summary>
                 <div class="preview-size cell-size">
                     <label>Cell width (px)
@@ -238,7 +243,7 @@
             </div>
         </section>
 
-        <section class="panel source">
+        <section class="panel source" id="workspace-source">
             <div class="panel-heading">
                 <div class="tabs" aria-label="Output format">
                     <button aria-pressed="@(!showJson)" @onclick="() => ShowFormat(false)">@(NativeOnly ? "C#" : "PowerShell")</button>

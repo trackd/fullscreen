@@ -95,7 +95,35 @@ button:disabled { opacity: .48; cursor: default; }
 }
 .workspace-resize:is(:hover, :focus-visible, :active)::before { background: var(--accent); }
 .preview .panel-heading { flex-wrap: wrap; }
+.workspace-menu { position: relative; }
+.workspace-menu summary {
+    display: flex;
+    align-items: center;
+    gap: .45rem;
+    cursor: pointer;
+    list-style: none;
+}
+.workspace-menu summary::-webkit-details-marker { display: none; }
+.workspace-view {
+    position: absolute;
+    z-index: 3;
+    inset-block-start: calc(100% + .35rem);
+    inset-inline-end: 0;
+    display: grid;
+    gap: .3rem;
+    width: max-content;
+    padding: .4rem;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--panel);
+    box-shadow: 0 8px 20px #0006;
+}
+.workspace-view button { text-align: start; }
 .workspace-view button[aria-pressed="true"] { border-color: var(--accent); }
+.workspace[data-settings-visible="false"] [data-workspace-preview-setting],
+.workspace[data-source-visible="false"] .source { display: none; }
+.workspace[data-focus-preview="true"] { padding: .5rem; }
+.workspace[data-focus-preview="true"] .stage { max-height: 86dvh; padding: .6rem; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; min-width: 0; }
 .palette, .layers, .inspector, .import { padding: 1rem; }
 h2 { font-size: .99rem; font-weight: 650; margin: 0 0 .85rem; }
@@ -372,7 +400,7 @@ input[type=search], .inspector input:not([type=checkbox]) { width: 100%; }
 .ps-parameter { color: #d9bce9; }
 .ps-number { color: #f2adbd; }
 .status { margin: 0; padding: .55rem 1rem; min-height: 2rem; color: var(--muted); font-size: .85rem; }
-.overlay { position: fixed; inset: 0; background: #08080bbd; display: grid; place-items: center; padding: 1rem; }
+.overlay { position: fixed; z-index: 4; inset: 0; background: #08080bbd; display: grid; place-items: center; padding: 1rem; }
 .import { width: min(100%, 640px); box-shadow: 0 20px 60px #0008; }
 .import .status { padding-inline: 0; }
 .import .actions { justify-content: end; }

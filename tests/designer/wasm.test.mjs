@@ -487,6 +487,9 @@ test('workspace panels collapse, resize, and restore without changing the layout
     const page = await openBrowser(t, origin);
     await page.goto(origin);
     const width = selector => page.locator(selector).evaluate(element => element.clientWidth);
+    const menu = page.locator('.workspace-menu summary');
+    const settings = page.getByRole('button', { name: 'Preview settings' });
+    const source = page.getByRole('button', { name: 'Generated code' });
     const focus = page.getByRole('button', { name: 'Focus preview' });
     const controls = page.getByRole('button', { name: 'Controls & Layers' });
     const properties = page.getByRole('button', { name: 'Properties', exact: true });
@@ -514,7 +517,10 @@ test('workspace panels collapse, resize, and restore without changing the layout
     await page.getByRole('separator', { name: 'Resize Properties' }).press('ArrowLeft');
     assert.equal(await page.getByRole('separator', { name: 'Resize Properties' }).getAttribute('aria-valuenow'), '265');
 
+    await menu.press('Enter');
     await controls.click();
+    await source.click();
+    await json.waitFor({ state: 'hidden' });
     await page.locator('#workspace-controls').waitFor({ state: 'hidden' });
     assert.ok(await width('.stage') > initialStageWidth);
     await page.waitForFunction(initialWidth => document.querySelector('.stage canvas')?.width > initialWidth, initialPaintWidth);
@@ -522,14 +528,27 @@ test('workspace panels collapse, resize, and restore without changing the layout
     await page.locator('#workspace-properties').waitFor({ state: 'hidden' });
     assert.equal(await focus.getAttribute('aria-pressed'), 'true');
     assert.ok(await controls.isDisabled());
+    await columns.waitFor({ state: 'hidden' });
     await focus.click();
     await page.locator('#workspace-properties').waitFor();
     assert.equal(await controls.getAttribute('aria-pressed'), 'false');
     assert.equal(await properties.getAttribute('aria-pressed'), 'true');
+    await columns.waitFor();
+    await json.waitFor({ state: 'hidden' });
+    await source.click();
+    await json.waitFor();
     assert.equal(await json.inputValue(), original);
+    await settings.click();
+    await columns.waitFor({ state: 'hidden' });
+    await settings.press('Escape');
+    await settings.waitFor({ state: 'hidden' });
 
     await page.reload();
     await page.waitForFunction(() => document.querySelector('.workspace')?.dataset.controlsVisible === 'false');
+    await menu.click();
+    await columns.waitFor({ state: 'hidden' });
+    await settings.click();
+    await columns.waitFor();
     await controls.click();
     assert.equal(await width('#workspace-controls'), initialSidebarWidth + 60);
     await page.setViewportSize({ width: 650, height: 900 });

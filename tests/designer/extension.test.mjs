@@ -53,6 +53,8 @@ test('installed VSIX edits and saves a layout that Show-TuiDesigner reopens', { 
     await waitForTitle(original.Title);
     assert.equal(await page.locator('.tab.active.dirty').count(), 0, 'Opening a layout must not mark it as modified.');
 
+    const panels = editor.locator('.workspace-menu summary');
+    await panels.click();
     const focusPreview = editor.getByRole('button', { name: 'Focus preview' });
     await focusPreview.click();
     await editor.locator('#workspace-controls').waitFor({ state: 'hidden' });
@@ -62,6 +64,7 @@ test('installed VSIX edits and saves a layout that Show-TuiDesigner reopens', { 
     await editor.locator('#workspace-properties').waitFor();
     assert.equal(await page.locator('.tab.active.dirty').count(), 0, 'Workspace preferences should stay out of the layout file.');
 
+    await focusPreview.press('Escape');
     const previewSize = editor.locator('.preview-size');
     await previewSize.getByLabel('Columns').fill('132');
     await previewSize.getByLabel('Columns').press('Tab');

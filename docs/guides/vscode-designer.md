@@ -26,7 +26,7 @@ editor inside VS Code.
 2. Select **Templates** to pick an example, or **Blank layout** to start from
    scratch. Save your changes with **File → Save**.
 
-Use **Controls & Layers** and **Properties** to hide either sidebar. **Focus preview** hides both and restores your previous view when toggled again. In a wide editor, drag a divider or focus it and use the arrow keys to resize a sidebar.
+Open **Panels** in the layout preview to hide either sidebar, the preview settings, or the generated code. **Focus preview** hides all four and gives the terminal more room. Toggle it again to restore your previous view. In a wide editor, drag a divider or focus it and use the arrow keys to resize a sidebar.
 
 ## Run your design
 

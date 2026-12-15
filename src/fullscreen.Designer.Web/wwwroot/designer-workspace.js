@@ -20,10 +20,23 @@
         const state = {
             controls: saved?.controls !== false,
             properties: saved?.properties !== false,
+            settings: saved?.settings !== false,
+            source: saved?.source !== false,
             focus: saved?.focus === true,
             controlsWidth: Number.isFinite(saved?.controlsWidth) ? clampWidth(saved.controlsWidth) : 250,
             propertiesWidth: Number.isFinite(saved?.propertiesWidth) ? clampWidth(saved.propertiesWidth) : 255
         };
+        const menu = workspace.querySelector('.workspace-menu');
+        menu.addEventListener('keydown', event => {
+            if (event.key !== 'Escape' || !menu.open) return;
+            event.preventDefault();
+            event.stopPropagation();
+            menu.open = false;
+            menu.querySelector('summary').focus();
+        });
+        document.addEventListener('pointerdown', event => {
+            if (menu.open && !menu.contains(event.target)) menu.open = false;
+        });
         const toggles = [...workspace.querySelectorAll('[data-workspace-toggle]')];
         const handles = [...workspace.querySelectorAll('[data-workspace-resize]')];
 
@@ -41,6 +54,9 @@
         function render() {
             workspace.dataset.controlsVisible = String(state.controls && !state.focus);
             workspace.dataset.propertiesVisible = String(state.properties && !state.focus);
+            workspace.dataset.settingsVisible = String(state.settings && !state.focus);
+            workspace.dataset.sourceVisible = String(state.source && !state.focus);
+            workspace.dataset.focusPreview = String(state.focus);
             workspace.style.setProperty('--workspace-controls-width', state.controlsWidth + 'px');
             workspace.style.setProperty('--workspace-properties-width', state.propertiesWidth + 'px');
             for (const toggle of toggles) {
