@@ -158,7 +158,7 @@ internal sealed class TerminalPreviewSession : IDisposable {
         var tasks = new List<Visual>();
         foreach (var item in PreviewItems(data).Take(64)) {
             var fields = item as IDictionary;
-            string label = Convert.ToString(fields?["Label"] ?? item, CultureInfo.InvariantCulture) ?? "";
+            string label = Convert.ToString(fields?["Label"] ?? fields?["Name"] ?? item, CultureInfo.InvariantCulture) ?? "";
             double value = ReadProgressNumber(fields?["Value"], 0);
             double maximum = ReadProgressNumber(fields?["Maximum"], 100);
             tasks.Add(new TextBlock(label));

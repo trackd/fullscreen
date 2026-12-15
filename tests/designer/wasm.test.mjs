@@ -124,12 +124,15 @@ test('new native data controls and layout markers are visible without adding sam
     assert.deepEqual(json.Root.Children.map(node => node.Type), ['ListBox', 'Placeholder', 'Backdrop', 'Table', 'TreeView', 'LogControl']);
 
     json.State.table1 = [{ Status: 'Author supplied row <script>' }];
+    json.State.tasks = [{ Name: 'Named task', Value: 50 }];
+    json.Root.Children.push({ Id: 'tasks', Type: 'ProgressTaskGroup', Bind: 'tasks' });
     await page.getByRole('button', { name: 'Edit layout JSON' }).click();
     const dialog = page.getByRole('dialog', { name: 'Edit layout JSON' });
     await dialog.getByRole('textbox').fill(JSON.stringify(json));
     await dialog.getByRole('button', { name: 'Replace layout' }).click();
     await dialog.waitFor({ state: 'hidden' });
     assert.match(await readFrame(page.locator('.terminal-frame')), /Author supplied row/);
+    assert.match(await readFrame(page.locator('.terminal-frame')), /Named task/);
     assert.equal(await page.locator('.terminal-frame svg script').count(), 0);
 });
 

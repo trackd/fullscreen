@@ -12,9 +12,11 @@ test('trackd/web navigation opens the embedded WASM designer', { timeout: 60000 
     assert.deepEqual(await nav.getByRole('link').allTextContents(), ['Modules', 'Designer', 'Notes']);
     await nav.getByRole('link', { name: 'Designer' }).click();
     assert.equal(await nav.getByRole('link', { name: 'Designer' }).getAttribute('aria-current'), 'page');
+    await page.getByRole('heading', { name: 'fullscreen Designer', exact: true }).waitFor();
     const workspace = page.frameLocator('iframe[title="fullscreen Designer workspace" i]');
     const frame = workspace.locator('.terminal-frame');
     await frame.waitFor();
+    assert.equal(await workspace.locator('h1.brand').textContent(), '⌘fullscreen Designer');
     assert.match(await readFrame(frame), /Contact details/);
     const designerPage = await frame.locator('svg').evaluate(svg => ({
         theme: svg.ownerDocument.documentElement.dataset.siteTheme,
