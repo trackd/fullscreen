@@ -65,6 +65,22 @@ test('installed VSIX edits and saves a layout that Show-TuiDesigner reopens', { 
     assert.equal(await page.locator('.tab.active.dirty').count(), 0, 'Workspace preferences should stay out of the layout file.');
 
     await focusPreview.press('Escape');
+    const controlsPanel = editor.locator('[data-workspace-panel="palette"] > summary');
+    await controlsPanel.click();
+    await editor.getByRole('searchbox', { name: 'Search controls' }).waitFor({ state: 'hidden' });
+    await editor.getByRole('searchbox', { name: 'Search layers' }).waitFor();
+    await controlsPanel.click();
+    await editor.getByRole('searchbox', { name: 'Search controls' }).waitFor();
+    const leftDock = editor.locator('[data-workspace-dock="controls"]');
+    const rightDock = editor.locator('[data-workspace-dock="properties"]');
+    await leftDock.click();
+    await rightDock.click();
+    await editor.locator('#controls-dock-content').waitFor({ state: 'hidden' });
+    await editor.locator('#properties-dock-content').waitFor({ state: 'hidden' });
+    await leftDock.click();
+    await rightDock.click();
+    await editor.locator('#controls-dock-content').waitFor();
+    await editor.locator('#properties-dock-content').waitFor();
     const previewSize = editor.locator('.preview-size');
     await previewSize.getByLabel('Columns').fill('132');
     await previewSize.getByLabel('Columns').press('Tab');

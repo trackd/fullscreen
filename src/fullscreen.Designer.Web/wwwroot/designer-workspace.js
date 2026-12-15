@@ -23,6 +23,7 @@
             settings: saved?.settings !== false,
             source: saved?.source !== false,
             focus: saved?.focus === true,
+            collapsed: saved?.collapsed ?? {},
             controlsWidth: Number.isFinite(saved?.controlsWidth) ? clampWidth(saved.controlsWidth) : 250,
             propertiesWidth: Number.isFinite(saved?.propertiesWidth) ? clampWidth(saved.propertiesWidth) : 255
         };
@@ -39,6 +40,7 @@
         });
         const toggles = [...workspace.querySelectorAll('[data-workspace-toggle]')];
         const handles = [...workspace.querySelectorAll('[data-workspace-resize]')];
+        const docks = [...workspace.querySelectorAll('[data-workspace-dock]')];
 
         const visibleMaximum = () => Math.max(minWidth, Math.min(maxWidth, Math.floor(window.innerWidth * .29)));
         const visibleWidth = width => Math.min(visibleMaximum(), width);
@@ -64,12 +66,44 @@
                 toggle.disabled = pane !== 'focus' && state.focus;
                 toggle.setAttribute('aria-pressed', String(pane === 'focus' ? state.focus : state[pane] && !state.focus));
             }
+            for (const dock of docks) {
+                const side = dock.dataset.workspaceDock;
+                const collapsed = state.collapsed[side + 'Dock'] === true;
+                dock.parentElement.dataset.dockCollapsed = String(collapsed);
+                document.getElementById(dock.getAttribute('aria-controls')).hidden = collapsed;
+                const label = (collapsed ? 'Expand ' : 'Collapse ') +
+                    (side === 'controls' ? 'Controls and Layers' : 'Properties');
+                dock.setAttribute('aria-expanded', String(!collapsed));
+                dock.setAttribute('aria-label', label);
+                dock.title = label;
+                dock.firstElementChild.textContent = (side === 'controls') === collapsed ? '›' : '‹';
+            }
             for (const handle of handles) {
                 handle.setAttribute('aria-valuemax', visibleMaximum());
                 handle.setAttribute('aria-valuenow', visibleWidth(state[handle.dataset.workspaceResize + 'Width']));
             }
             const canvas = workspace.querySelector('.terminal-frame canvas');
             if (canvas) window.fullscreenCanvas.repaint(canvas);
+        }
+
+        for (const dock of docks) {
+            dock.addEventListener('click', () => {
+                const key = dock.dataset.workspaceDock + 'Dock';
+                state.collapsed[key] = !state.collapsed[key];
+                render();
+                persist();
+            });
+        }
+
+        for (const panel of workspace.querySelectorAll('[data-workspace-panel]')) {
+            const name = panel.dataset.workspacePanel;
+            panel.open = state.collapsed[name] !== true;
+            panel.addEventListener('toggle', () => {
+                if (state.collapsed[name] === !panel.open) return;
+                state.collapsed[name] = !panel.open;
+                render();
+                persist();
+            });
         }
 
         for (const toggle of toggles) {

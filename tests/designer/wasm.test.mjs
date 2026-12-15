@@ -556,4 +556,46 @@ test('workspace panels collapse, resize, and restore without changing the layout
     assert.ok(await page.locator('#workspace-properties').isHidden());
     assert.equal(await page.getByRole('separator', { name: 'Resize Controls and Layers' }).count(), 0);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 650);
+    await focus.click();
+    await focus.press('Escape');
+    await page.setViewportSize({ width: 1600, height: 900 });
+
+    const panel = name => page.locator(`[data-workspace-panel="${name}"] > summary`);
+    const expandedWidth = await width('.stage');
+    await panel('palette').press('Enter');
+    await page.getByRole('searchbox', { name: 'Search controls' }).waitFor({ state: 'hidden' });
+    await page.getByRole('searchbox', { name: 'Search layers' }).waitFor();
+    await panel('layers').click();
+    await page.getByRole('searchbox', { name: 'Search layers' }).waitFor({ state: 'hidden' });
+    assert.ok(await width('.stage') > expandedWidth);
+
+    const leftDock = page.locator('[data-workspace-dock="controls"]');
+    const rightDock = page.locator('[data-workspace-dock="properties"]');
+    const dockWidth = await width('.stage');
+    await leftDock.press('Enter');
+    await rightDock.click();
+    assert.equal(await leftDock.getAttribute('aria-label'), 'Expand Controls and Layers');
+    assert.equal(await rightDock.getAttribute('aria-label'), 'Expand Properties');
+    assert.ok(await width('#workspace-controls') < 40);
+    assert.ok(await width('#workspace-properties') < 40);
+    assert.ok(await width('.stage') > dockWidth);
+    await page.getByLabel('App title').waitFor({ state: 'hidden' });
+    await panel('source').click();
+    await json.waitFor({ state: 'hidden' });
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('fullscreen-designer.workspace.v1'))?.collapsed?.source);
+    await page.reload();
+    await panel('source').waitFor();
+    await page.waitForFunction(() => document.querySelector('.workspace')?.dataset.focusPreview === 'false');
+    assert.equal(await page.locator('.dock-panel[open]').count(), 0);
+    assert.equal(await leftDock.getAttribute('aria-expanded'), 'false');
+    assert.equal(await rightDock.getAttribute('aria-expanded'), 'false');
+    await leftDock.click();
+    await rightDock.click();
+    await page.getByRole('searchbox', { name: 'Search layers' }).waitFor({ state: 'hidden' });
+    for (const name of ['palette', 'layers', 'source']) {
+        await panel(name).click();
+    }
+    await page.getByRole('searchbox', { name: 'Search controls' }).waitFor();
+    await page.getByRole('searchbox', { name: 'Search layers' }).waitFor();
+    await page.getByLabel('App title').waitFor();
 });

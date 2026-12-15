@@ -26,7 +26,7 @@ editor inside VS Code.
 2. Select **Templates** to pick an example, or **Blank layout** to start from
    scratch. Save your changes with **File → Save**.
 
-Open **Panels** in the layout preview to hide either sidebar, the preview settings, or the generated code. **Focus preview** hides all four and gives the terminal more room. Toggle it again to restore your previous view. In a wide editor, drag a divider or focus it and use the arrow keys to resize a sidebar.
+Use the chevrons on the inside edges of the sidebars to collapse each dock to a slim rail. Click the rail chevron to reopen the dock. **Controls**, **Layers**, and **Generated code** also have their own header chevrons. Open **Panels** in the layout preview to hide either sidebar, the preview settings, or the generated code. **Focus preview** hides all four and gives the terminal more room. Toggle it again to restore your previous view. In a wide editor, drag a divider or focus it and use the arrow keys to resize a sidebar.
 
 ## Run your design
 
