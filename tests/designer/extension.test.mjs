@@ -70,13 +70,19 @@ test('installed VSIX edits and saves a layout that Show-TuiDesigner reopens', { 
     await conflict.getByRole('button', { name: 'Reload file layout' }).click();
     await conflict.waitFor({ state: 'hidden' });
     assert.equal(await title.inputValue(), editedTitle);
-    await writeFile(layout, '{');
-    const invalid = editor.getByRole('alert').filter({ hasText: /Fix the layout in VS Code/ });
-    await invalid.waitFor();
-    assert.notEqual(await editor.locator('header').getAttribute('inert'), null);
-    await writeFile(layout, JSON.stringify(saved));
-    await invalid.waitFor({ state: 'hidden' });
-    await waitForTitle(editedTitle);
+    for (const name of ['Templates', 'Import layout']) {
+        await editor.getByRole('button', { name, exact: true }).click();
+        const dialog = editor.getByRole('dialog', { name });
+        await dialog.waitFor();
+        await writeFile(layout, '{');
+        const invalid = editor.getByRole('alert').filter({ hasText: /Fix the layout in VS Code/ });
+        await invalid.waitFor();
+        assert.notEqual(await editor.locator('header').getAttribute('inert'), null);
+        await dialog.waitFor({ state: 'hidden' });
+        await writeFile(layout, JSON.stringify(saved));
+        await invalid.waitFor({ state: 'hidden' });
+        await waitForTitle(editedTitle);
+    }
     await reopenInTerminal(layout, modulePath, editedTitle);
 
     await editor.getByRole('button', { name: 'Open PowerShell preview' }).click();

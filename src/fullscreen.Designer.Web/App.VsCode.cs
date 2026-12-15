@@ -34,6 +34,9 @@ public partial class App : IDisposable {
         catch (ArgumentException error) {
             workspaceReady = false;
             waitingForWorkspace = true;
+            showTemplates = false;
+            showImport = false;
+            importRevision++;
             valid = false;
             workspaceLoadError = $"Fix the layout in VS Code's text editor. {error.Message}";
         }
