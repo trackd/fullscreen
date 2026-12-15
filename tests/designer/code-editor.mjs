@@ -9,7 +9,7 @@ export async function verifyCodeEditorLanguages(editor) {
         Title: 'Code editor languages',
         Root: {
             Id: 'source', Type: 'CodeEditor', Language: 'powershell',
-            Text: '#:package Example@1.0.0\nvar text = """sample""";\n$service = Get-Process'
+            Text: '#:package Example@1.0.0\nvar text = """sample""";\n$service = Get-Process\n{"enabled":true}'
         }
     }));
     await dialog.getByRole('button', { name: 'Replace layout' }).click();
@@ -36,6 +36,10 @@ export async function verifyCodeEditorLanguages(editor) {
     await language.press('Tab');
     assert.equal(JSON.parse(await json.inputValue()).Root.Language, 'rust');
     const plain = await pixels();
+    await language.fill('json');
+    await language.press('Tab');
+    assert.equal(JSON.parse(await json.inputValue()).Root.Language, 'json');
+    assert.ok(await pixels() !== plain, 'JSON should highlight the preview without TextMate.');
     assert.ok(powershell !== plain, 'PowerShell should highlight the preview.');
     assert.ok(csharp !== plain, 'C# should highlight the preview.');
     assert.ok(powershell !== csharp, 'The same source should highlight differently between languages.');

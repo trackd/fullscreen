@@ -5,6 +5,7 @@ BeforeDiscovery {
         @{ AliasName = 'ftop'; CommandName = 'Show-SystemMonitor' }
         @{ AliasName = 'ffile'; CommandName = 'Show-FileManager' }
         @{ AliasName = 'fmc'; CommandName = 'Show-Commander' }
+        @{ AliasName = 'fedit'; CommandName = 'Show-CodeEditor' }
         @{ AliasName = 'fobject'; CommandName = 'Show-ObjectTable' }
         @{ AliasName = 'flog'; CommandName = 'Show-LogViewer' }
         @{ AliasName = 'fgit'; CommandName = 'Show-GitManager' }
@@ -22,8 +23,8 @@ BeforeAll {
 
 Describe 'Module exports and packaging' {
     It 'Exports exactly the documented cmdlets' {
-        (Test-ModuleManifest $manifestPath).ExportedCmdlets.Count | Should -Be 17
-        @(Get-Command -Module fullscreen -CommandType Cmdlet).Count | Should -Be 17
+        (Test-ModuleManifest $manifestPath).ExportedCmdlets.Count | Should -Be 18
+        @(Get-Command -Module fullscreen -CommandType Cmdlet).Count | Should -Be 18
     }
 
     It 'Exports <CommandName> through the private assembly context' -ForEach $commandCases {
@@ -46,8 +47,8 @@ Describe 'Module exports and packaging' {
         (Get-Command $AliasName).Definition | Should -Be $CommandName
     }
 
-    It 'Supports themes and minimal mode on all ten interactive commands' {
-        @(Get-Command -Module fullscreen -CommandType Cmdlet | Where-Object { $_.Parameters.ContainsKey('Theme') }).Count | Should -Be 11
+    It 'Supports themes and minimal mode on interactive commands' {
+        @(Get-Command -Module fullscreen -CommandType Cmdlet | Where-Object { $_.Parameters.ContainsKey('Theme') }).Count | Should -Be 12
     }
 
     It 'Renders native Markdown with the host parser and ships no duplicate Markdig assembly' {
@@ -71,7 +72,6 @@ Describe 'Module exports and packaging' {
         @($packaged | Where-Object Name -In 'System.Memory.dll', 'System.Buffers.dll', 'System.Runtime.CompilerServices.Unsafe.dll', 'PolySharp.dll').Count | Should -Be 0
         Join-Path $PSScriptRoot '../output/lib/compat' | Should -Not -Exist
         Join-Path $PSScriptRoot '../output/lib/AzureCli.ps1' | Should -Not -Exist
-        Get-Command fullscreen\Show-CodeEditor -ErrorAction SilentlyContinue | Should -BeNullOrEmpty
     }
 
     It 'Uses current Azure CLI authentication parameters and rejects a missing CLI before opening a terminal' {

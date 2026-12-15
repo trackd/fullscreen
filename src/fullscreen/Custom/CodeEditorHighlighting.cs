@@ -6,14 +6,17 @@ using XenoAtom.Terminal.UI.Text;
 namespace fullscreen.Custom;
 
 internal static partial class CodeEditorHighlighting {
-    internal static void Apply(CodeEditor editor, string? language) {
+    private const int HighlightLimit = 262_144;
+
+    internal static void Apply(CodeEditor editor, string? language, bool allowTextMate = true) {
+        editor.Highlighter = default;
         if (CodeSyntax.ForLanguage(language) is { } lexer) {
             var cache = new SnapshotRuns(source => Tokenize(source, lexer));
             editor.Highlighter(cache.HighlightLine);
         }
 #if !FULLSCREEN_BROWSER_DESIGNER
-        else if (!string.IsNullOrWhiteSpace(language) && !language.Equals("plaintext", StringComparison.OrdinalIgnoreCase)) {
-            var cache = new SnapshotRuns(source => TextMateRuns(source, language));
+        else if (allowTextMate && UsesTextMate(language)) {
+            var cache = new SnapshotRuns(source => TextMateRuns(source, language!));
             editor.Highlighter(cache.HighlightLine);
         }
 #endif
@@ -21,12 +24,15 @@ internal static partial class CodeEditorHighlighting {
 
     private static StyledRun[] Tokenize(string source, Regex lexer) {
         var ranges = new List<StyledRun>();
+        bool json = ReferenceEquals(lexer, CodeSyntax.JsonTokens());
         foreach (Match token in lexer.Matches(source)) {
             if (token.Groups["identifier"].Success) {
                 continue;
             }
 
-            var color = CodeSyntax.Kind(token) switch {
+            string kind = json ? JsonKind(source, token) : CodeSyntax.Kind(token);
+            var color = kind switch {
+                "punctuation" => Color.Rgb(168, 178, 191),
                 "comment" => Color.Rgb(124, 149, 115),
                 "string" => Color.Rgb(224, 153, 123),
                 "variable" => Color.Rgb(112, 190, 231),
@@ -41,25 +47,49 @@ internal static partial class CodeEditorHighlighting {
         return [.. ranges];
     }
 
-    private sealed class SnapshotRuns(Func<string, StyledRun[]> tokenize) {
-        private ITextSnapshot? snapshot;
-        private StyledRun[] ranges = [];
+    private static string JsonKind(string source, Match token) => source[token.Index] switch {
+        '"' => source.AsSpan(token.Index + token.Length).TrimStart().StartsWith(":") ? "variable" : "string",
+        't' or 'f' or 'n' => "keyword",
+        '{' or '}' or '[' or ']' or ':' or ',' => "punctuation",
+        _ => "number"
+    };
+
+#if !FULLSCREEN_BROWSER_DESIGNER
+    internal static bool UsesTextMate(string? language) =>
+        !string.IsNullOrWhiteSpace(language) && !language.Equals("plaintext", StringComparison.OrdinalIgnoreCase)
+        && CodeSyntax.ForLanguage(language) is null;
+
+    internal static void ApplyTextMateSnapshot(CodeEditor editor, ITextSnapshot snapshot, string language) {
+        var ranges = snapshot.Length <= HighlightLimit
+            ? TextMateRuns(ReadSnapshot(snapshot), language)
+            : [];
+        var cache = new SnapshotRuns(null) { Snapshot = snapshot, Ranges = ranges };
+        editor.Highlighter(cache.HighlightLine);
+    }
+#endif
+
+    private static string ReadSnapshot(ITextSnapshot snapshot) =>
+        string.Create(snapshot.Length, snapshot, static (span, text) => text.CopyTo(0, span));
+
+    private sealed class SnapshotRuns(Func<string, StyledRun[]>? tokenize) {
+        internal ITextSnapshot? Snapshot;
+        internal StyledRun[] Ranges = [];
 
         internal void HighlightLine(in CodeEditorLineHighlightRequest request, List<StyledRun> runs) {
-            if (!ReferenceEquals(snapshot, request.Snapshot)) {
-                snapshot = request.Snapshot;
+            if (Snapshot?.Version != request.Snapshot.Version) {
+                Snapshot = request.Snapshot;
                 // Keep highlighting work bounded for large pasted documents.
-                ranges = snapshot.Length <= 262_144
-                    ? tokenize(string.Create(snapshot.Length, snapshot, static (span, text) => text.CopyTo(0, span)))
+                Ranges = tokenize is not null && Snapshot.Length <= HighlightLimit
+                    ? tokenize(ReadSnapshot(Snapshot))
                     : [];
             }
 
-            var line = snapshot!.GetLine(request.LineIndex);
+            var line = request.Snapshot.GetLine(request.LineIndex);
             int low = 0;
-            int high = ranges.Length;
+            int high = Ranges.Length;
             while (low < high) {
                 int middle = low + (high - low) / 2;
-                var range = ranges[middle];
+                var range = Ranges[middle];
                 if (range.Start + range.Length <= line.Start) {
                     low = middle + 1;
                 }
@@ -68,8 +98,8 @@ internal static partial class CodeEditorHighlighting {
                 }
             }
 
-            for (int i = low; i < ranges.Length && ranges[i].Start < line.End; i++) {
-                var range = ranges[i];
+            for (int i = low; i < Ranges.Length && Ranges[i].Start < line.End; i++) {
+                var range = Ranges[i];
                 int start = Math.Max(range.Start, line.Start);
                 int end = Math.Min(range.Start + range.Length, line.End);
                 if (end > start) {

@@ -137,7 +137,7 @@ Describe 'Cmdlet help' {
         Join-Path $output 'lib/en-US' | Should -Not -Exist
         Join-Path $output 'LICENSE' | Should -Not -Exist
         @(Get-ChildItem $output -Filter '*.xml' -File -Recurse).Count | Should -Be 1
-        @(Get-ChildItem (Join-Path $PSScriptRoot '../docs/en-US') -Filter '*.md').Count | Should -Be 17
+        @(Get-ChildItem (Join-Path $PSScriptRoot '../docs/en-US') -Filter '*.md').Count | Should -Be 18
         $xml = [xml](Get-Content (Join-Path $output 'en-US/fullscreen.dll-Help.xml') -Raw)
         $documentedNames = @($xml.SelectNodes("//*[local-name()='parameters']/*[local-name()='parameter']/*[local-name()='name']") |
             ForEach-Object InnerText)

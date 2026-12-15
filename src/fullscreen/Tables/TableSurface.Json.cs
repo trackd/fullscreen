@@ -1,16 +1,12 @@
-using System.Text.RegularExpressions;
+using fullscreen.Custom;
 using XenoAtom.Terminal.UI.Rendering;
 
 namespace fullscreen.Tables;
 
 public sealed partial class TableSurface {
-    [GeneratedRegex("""
-        "(?:[^"\\]|\\.)*"|\b(?:true|false|null)\b|-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?|[{}\[\]:,]
-        """, RegexOptions.CultureInvariant, 50)]
-    private static partial Regex JsonTokens();
     private void RenderJsonTokens(CellBuffer buffer, ReadOnlySpan<char> source, int y) {
         int measured = Math.Min(_documentX, source.Length), x = 2;
-        foreach (var token in JsonTokens().EnumerateMatches(source)) {
+        foreach (var token in CodeSyntax.JsonTokens().EnumerateMatches(source)) {
             int start = Math.Max(token.Index, _documentX), end = token.Index + token.Length;
             if (start >= end) {
                 continue;

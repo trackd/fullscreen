@@ -6,6 +6,7 @@ internal static partial class CodeSyntax {
     internal static Regex? ForLanguage(string? language) => language?.Trim().ToLowerInvariant() switch {
         "powershell" or "ps1" or ".ps1" or "pwsh" => PowerShell(),
         "csharp" or "c#" or "cs" or ".cs" => CSharp(),
+        "json" or ".json" => JsonTokens(),
         _ => null
     };
 
@@ -41,4 +42,9 @@ internal static partial class CodeSyntax {
         | (?<number> (?<!\w)(?:0[xX][\da-fA-F_]+|0[bB][01_]+|\d[\d_]*(?:\.[\d_]+)?(?:[eE][+-]?[\d_]+)?)[uUlLfFdDmM]*\b )
         """""", RegexOptions.Multiline | RegexOptions.IgnorePatternWhitespace | RegexOptions.CultureInvariant)]
     private static partial Regex CSharp();
+
+    [GeneratedRegex("""
+        "(?:[^"\\]|\\.)*"|\b(?:true|false|null)\b|-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?|[{}\[\]:,]
+        """, RegexOptions.CultureInvariant, 50)]
+    internal static partial Regex JsonTokens();
 }

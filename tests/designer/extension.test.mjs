@@ -252,7 +252,7 @@ test('installed VSIX edits and saves a layout that Show-TuiDesigner reopens', { 
     await tab.waitFor();
     await verifyCodeEditorLanguages(editor);
     await page.keyboard.press('Control+s');
-    await waitFor(async () => JSON.parse(await readFile(layout, 'utf8')).Root.Language === 'rust',
+    await waitFor(async () => JSON.parse(await readFile(layout, 'utf8')).Root.Language === 'json',
         'Saving the designer document should persist the CodeEditor language.');
 });
 
