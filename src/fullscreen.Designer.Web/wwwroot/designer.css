@@ -152,7 +152,15 @@ input[type=search], .inspector input:not([type=checkbox]) { width: 100%; }
 }
 .terminal-frame { display: block; max-width: none; user-select: none; }
 .terminal-frame svg { display: block; pointer-events: none; }
-.terminal-frame svg text { font-family: var(--terminal-font-family, "CaskaydiaCove Nerd Font Mono", "Cascadia Mono", Consolas, monospace); }
+.terminal-frame svg text {
+    font-family: var(--terminal-font-family, "CaskaydiaCove Nerd Font Mono", "Cascadia Mono", Consolas, monospace);
+    font-size: var(--cell-height);
+    dominant-baseline: text-before-edge;
+    white-space: pre;
+    font-variant-ligatures: none;
+    font-kerning: none;
+    letter-spacing: 0;
+}
 .terminal-frame:focus-visible { outline-offset: -2px; }
 .terminal-caret { position: absolute; width: var(--cell-width); height: var(--cell-height); border-bottom: 2px solid currentColor; pointer-events: none; }
 .wrap-actions { margin-top: .55rem; }

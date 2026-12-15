@@ -1,7 +1,8 @@
 using System.Collections;
 using System.Globalization;
 using System.Reflection;
-using System.Xml.Linq;
+using System.Text;
+using System.Xml;
 using fullscreen.Custom;
 using fullscreen.Themes;
 using XenoAtom.Terminal;
@@ -20,7 +21,6 @@ internal sealed class TerminalPreviewSession : IDisposable {
 
     // The pinned XenoAtom package exposes frame stepping internally, like fullscreen's PTY-free tests.
     private static readonly MethodInfo BeginRun = FindStep("BeginRun");
-    private static readonly MethodInfo Tick = FindStep("Tick");
     private static readonly MethodInfo EndRun = FindStep("EndRun");
     private static readonly MethodInfo HandleTerminalEvent = FindStep("HandleTerminalEvent");
     private static readonly MethodInfo TryGetDesiredCursor = FindStep("TryGetDesiredCursor");
@@ -33,12 +33,14 @@ internal sealed class TerminalPreviewSession : IDisposable {
     };
 
     private readonly Dictionary<Visual, string> controlIds = [];
-    private readonly InMemoryTerminalBackend backend;
+    private readonly PreviewOutput output = new();
+    private readonly VirtualTerminalBackend backend;
     private readonly TerminalSession terminalSession;
     private readonly TerminalApp app;
+    private readonly Action<long?> tick;
     private readonly Visual root;
-    private string? lastSvg;
     private string? lastSource;
+    private long capturedVersion = -1;
 
     internal TerminalPreviewSession(TuiDocument document, int columns, int rows, ThemePalette theme) {
         var styles = new List<(TuiNode Node, Visual Control)>();
@@ -52,7 +54,7 @@ internal sealed class TerminalPreviewSession : IDisposable {
             TuiVisualFactory.ApplyColors(control, node, theme.Foreground, theme.Background);
         }
 
-        backend = new InMemoryTerminalBackend(new TerminalSize(columns, rows));
+        backend = new VirtualTerminalBackend(output, TextWriter.Null, new TerminalSize(columns, rows));
         var terminal = Terminal.Open(backend, new TerminalOptions { ImplicitStartInput = true }, force: true);
         terminalSession = terminal;
         app = new TerminalApp(root, terminal.Instance, new TerminalAppOptions {
@@ -60,6 +62,7 @@ internal sealed class TerminalPreviewSession : IDisposable {
             EnableMouse = true,
             EnableBracketedPaste = false
         });
+        tick = FindStep("Tick").CreateDelegate<Action<long?>>(app);
         try {
             BeginRun.Invoke(app, null);
             Frame();
@@ -208,31 +211,64 @@ internal sealed class TerminalPreviewSession : IDisposable {
     };
 
     internal string Capture() {
-        string svg = app.CaptureSvg(ExportOptions);
-        if (svg != lastSvg) {
-            lastSvg = svg;
-            lastSource = InlineSvg(svg);
+        if (capturedVersion != output.Version) {
+            lastSource = InlineSvg(app.CaptureSvg(ExportOptions));
+            capturedVersion = output.Version;
         }
         return lastSource!;
     }
 
     private static string InlineSvg(string svg) {
-        var root = XElement.Parse(svg, LoadOptions.PreserveWhitespace);
-        foreach (var element in root.DescendantsAndSelf().ToArray()) {
-            if (element.Name.NamespaceName != "http://www.w3.org/2000/svg"
-                || element.Name.LocalName is not ("svg" or "g" or "rect" or "text" or "tspan" or "line" or "path" or "defs" or "clipPath")) {
-                element.Remove();
-                continue;
-            }
-            foreach (var attribute in element.Attributes().ToArray()) {
-                string name = attribute.Name.LocalName;
-                if (name.StartsWith("on", StringComparison.OrdinalIgnoreCase) || name is "href" or "src"
-                    || attribute.Value.Contains("url(", StringComparison.OrdinalIgnoreCase) && name != "clip-path") {
-                    attribute.Remove();
+        const string svgNamespace = "http://www.w3.org/2000/svg";
+        const string xmlNamespace = "http://www.w3.org/XML/1998/namespace";
+        using var reader = XmlReader.Create(new StringReader(svg));
+        if (reader.MoveToContent() != XmlNodeType.Element || reader.LocalName != "svg" || reader.NamespaceURI != svgNamespace) {
+            throw new InvalidDataException("The terminal renderer did not export an SVG root.");
+        }
+
+        var result = new StringBuilder(svg.Length);
+        using (var writer = XmlWriter.Create(result, new XmlWriterSettings { OmitXmlDeclaration = true })) {
+            while (!reader.EOF) {
+                switch (reader.NodeType) {
+                    case XmlNodeType.Element:
+                        if (reader.NamespaceURI != svgNamespace
+                            || reader.LocalName is not ("svg" or "rect" or "text")) {
+                            reader.Skip();
+                            continue;
+                        }
+                        writer.WriteStartElement(reader.LocalName, svgNamespace);
+                        bool empty = reader.IsEmptyElement;
+                        while (reader.MoveToNextAttribute()) {
+                            if (reader.NamespaceURI.Length == 0 && reader.LocalName is
+                                "viewBox" or "width" or "height" or "x" or "y" or "shape-rendering"
+                                or "fill" or "opacity" or "class" or "textLength" or "lengthAdjust"
+                                or "font-weight" or "font-style" or "text-decoration") {
+                                if (reader.LocalName != "fill" || !reader.Value.Contains("url(", StringComparison.OrdinalIgnoreCase)) {
+                                    writer.WriteAttributeString(reader.LocalName, reader.Value);
+                                }
+                            }
+                            else if (reader.NamespaceURI == xmlNamespace && reader.LocalName == "space") {
+                                writer.WriteAttributeString("xml", "space", xmlNamespace, reader.Value);
+                            }
+                        }
+                        reader.MoveToElement();
+                        if (empty) {
+                            writer.WriteEndElement();
+                        }
+                        break;
+                    case XmlNodeType.EndElement:
+                        writer.WriteFullEndElement();
+                        break;
+                    case XmlNodeType.Text:
+                    case XmlNodeType.Whitespace:
+                    case XmlNodeType.SignificantWhitespace:
+                        writer.WriteString(reader.Value);
+                        break;
                 }
+                reader.Read();
             }
         }
-        return root.ToString(SaveOptions.DisableFormatting);
+        return result.ToString();
     }
 
     internal string? FindControl(int column, int row) {
@@ -263,6 +299,7 @@ internal sealed class TerminalPreviewSession : IDisposable {
     internal bool FocusAcceptsText => app.FocusedElement is TextEditorBase;
 
     internal void Resize(int columns, int rows) {
+        capturedVersion = -1;
         var size = new TerminalSize(columns, rows);
         backend.SetSize(size);
         Send(new TerminalResizeEvent { Size = size });
@@ -273,7 +310,16 @@ internal sealed class TerminalPreviewSession : IDisposable {
         return TryGetDesiredCursor.Invoke(app, position) is true ? ((int)position[0]!, (int)position[1]!) : null;
     }
 
-    internal void Frame() => Tick.Invoke(app, [null]);
+    internal void Frame() => tick(null);
+
+    // The preview reads cells from TerminalApp, so the ANSI output only signals a changed frame.
+    private sealed class PreviewOutput : TextWriter {
+        internal long Version { get; private set; }
+        public override Encoding Encoding => Encoding.UTF8;
+        public override void Write(char value) => Version++;
+        public override void Write(string? value) => Version++;
+        public override void Write(ReadOnlySpan<char> buffer) => Version++;
+    }
 
     private static MethodInfo FindStep(string name) =>
         typeof(TerminalApp).GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)

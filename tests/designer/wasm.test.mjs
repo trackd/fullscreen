@@ -123,7 +123,7 @@ test('new native data controls and layout markers are visible without adding sam
     assert.deepEqual(json.State, {});
     assert.deepEqual(json.Root.Children.map(node => node.Type), ['ListBox', 'Placeholder', 'Backdrop', 'Table', 'TreeView', 'LogControl']);
 
-    json.State.table1 = [{ Status: 'Author supplied row <script>' }];
+    json.State.table1 = [{ Status: 'Author supplied row </text><script>alert(1)</script>' }];
     json.State.tasks = [{ Name: 'Named task', Value: 50 }];
     json.Root.Children.push({ Id: 'tasks', Type: 'ProgressTaskGroup', Bind: 'tasks' });
     for (const [type, field] of [['DataGridControl', 'Value'], ['ProgressTaskGroup', 'Name']]) {
@@ -145,6 +145,8 @@ test('new native data controls and layout markers are visible without adding sam
         assert.doesNotMatch(preview, new RegExp(`${type} row 9`));
     }
     assert.equal(await page.locator('.terminal-frame svg script').count(), 0);
+    assert.equal(await page.locator('.terminal-frame svg style').count(), 0);
+    assert.equal(await page.locator('.terminal-frame svg text').first().evaluate(text => getComputedStyle(text).fontSize), '20px');
 });
 
 test('standalone WASM searches and opens every template and restores a browser draft', { timeout: 90000 }, async t => {
