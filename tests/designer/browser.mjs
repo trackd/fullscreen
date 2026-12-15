@@ -59,7 +59,7 @@ export async function readFramePixels(locator) {
 }
 
 export async function readFrameSize(locator) {
-    return locator.locator('canvas').evaluate(canvas => [canvas.clientWidth, canvas.clientHeight]);
+    return locator.evaluate(frame => [frame.clientWidth, frame.clientHeight]);
 }
 
 export function normalizeLines(text) {

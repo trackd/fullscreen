@@ -150,15 +150,15 @@ input[type=search], .inspector input:not([type=checkbox]) { width: 100%; }
     position: relative;
     min-height: calc(var(--rows) * var(--cell-height));
 }
-.terminal-frame { display: block; max-width: none; user-select: none; }
+.terminal-frame { position: relative; display: block; max-width: none; user-select: none; }
 .terminal-frame canvas {
     display: block;
-    width: 100%;
-    height: 100%;
+    position: absolute;
     pointer-events: none;
     font-family: var(--terminal-font-family, "CaskaydiaCove Nerd Font Mono", "Cascadia Mono", Consolas, monospace);
     font-size: var(--cell-height);
 }
+.terminal-frame canvas[hidden] { display: none; }
 .terminal-frame-text {
     position: absolute;
     width: 1px;

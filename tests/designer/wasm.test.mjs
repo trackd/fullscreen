@@ -192,6 +192,22 @@ test('canvas preview preserves wide glyphs and combining text at their terminal 
     assert.equal((await readFrame(frame)).split('\n')[0].normalize(), text.normalize());
     assert.equal(await frame.locator('svg').count(), 0);
     assert.deepEqual(await readFrameSize(frame), [600, 480]);
+
+    const previewSize = page.locator('.preview-size');
+    for (const axis of ['Columns', 'Rows']) {
+        await previewSize.getByLabel(axis).fill('256');
+        await previewSize.getByLabel(axis).press('Tab');
+    }
+    assert.deepEqual(await readFrameSize(frame), [2560, 5120]);
+    const canvas = frame.locator('canvas');
+    const size = await canvas.evaluate(node => ({ width: node.width, height: node.height }));
+    assert.ok(size.width < 2560 && size.height < 5120, 'Only the viewport needs a bitmap.');
+    await page.locator('.stage').evaluate(stage => stage.scrollTo(540, 600));
+    await page.waitForFunction(() => {
+        const node = document.querySelector('.terminal-frame canvas');
+        return node?.offsetLeft > 400 && node.offsetTop > 400;
+    });
+    assert.equal((await readFrame(frame)).split('\n')[0].normalize(), text.normalize());
 });
 
 test('standalone WASM searches and opens every template and restores a browser draft', { timeout: 90000 }, async t => {

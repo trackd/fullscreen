@@ -40,11 +40,32 @@ internal sealed class TerminalCanvasFrame(Color foreground, Color background) {
         Graphemes.Clear();
         var scalars = ReadScalars(buffer);
         var styles = ReadStyles(buffer);
+        Style previousStyle = default;
+        uint ink = 0;
+        uint paper = 0;
+        int flags = 0;
+        bool continuation = false;
+        bool hidden = false;
         for (int index = 0; index < scalars.Length; index++) {
-            var style = styles[index];
+            ref readonly var style = ref styles[index];
+            if (index == 0 || !style.Equals(previousStyle)) {
+                previousStyle = style;
+                continuation = IsContinuation(in style);
+                var textStyle = style.TextStyle;
+                flags = 0;
+                if ((textStyle & TextStyle.Bold) != 0) flags |= 1;
+                if ((textStyle & TextStyle.Italic) != 0) flags |= 2;
+                if ((textStyle & TextStyle.Underline) != 0) flags |= 4;
+                if ((textStyle & TextStyle.Strikethrough) != 0) flags |= 8;
+                if ((textStyle & TextStyle.Dim) != 0) flags |= 16;
+                hidden = (textStyle & TextStyle.Hidden) != 0;
+                ink = Pack(style.TryGetForeground(out var fg) ? fg : foreground, foreground);
+                paper = Pack(style.TryGetBackground(out var bg) ? bg : background, background);
+                if ((textStyle & TextStyle.Invert) != 0) (ink, paper) = (paper, ink);
+            }
             int glyph = scalars[index];
             int width = 1;
-            if (IsContinuation(in style)) {
+            if (continuation) {
                 glyph = 0;
                 width = 0;
             }
@@ -57,27 +78,15 @@ internal sealed class TerminalCanvasFrame(Color foreground, Color background) {
                 glyph = id;
                 width = graphemeWidth;
             }
-            else if ((index + 1) % Columns != 0 && IsContinuation(in styles[index + 1])) {
+            else if (glyph > 32 && (index + 1) % Columns != 0 && IsContinuation(in styles[index + 1])) {
                 width = 2;
             }
-            var textStyle = style.TextStyle;
-            int flags = width << 8;
-            if ((textStyle & TextStyle.Bold) != 0) flags |= 1;
-            if ((textStyle & TextStyle.Italic) != 0) flags |= 2;
-            if ((textStyle & TextStyle.Underline) != 0) flags |= 4;
-            if ((textStyle & TextStyle.Strikethrough) != 0) flags |= 8;
-            if ((textStyle & TextStyle.Dim) != 0) flags |= 16;
-
-            uint ink = Pack(style.TryGetForeground(out var fg) ? fg : foreground, foreground);
-            uint paper = Pack(style.TryGetBackground(out var bg) ? bg : background, background);
-            if ((textStyle & TextStyle.Invert) != 0) (ink, paper) = (paper, ink);
-            if ((textStyle & TextStyle.Hidden) != 0) glyph = 0;
 
             var cell = Cells.AsSpan(index * CellBytes, CellBytes);
-            BinaryPrimitives.WriteInt32LittleEndian(cell, glyph);
+            BinaryPrimitives.WriteInt32LittleEndian(cell, hidden ? 0 : glyph);
             BinaryPrimitives.WriteUInt32LittleEndian(cell[4..], ink);
             BinaryPrimitives.WriteUInt32LittleEndian(cell[8..], paper);
-            BinaryPrimitives.WriteInt32LittleEndian(cell[12..], flags);
+            BinaryPrimitives.WriteInt32LittleEndian(cell[12..], flags | width << 8);
         }
     }
 
