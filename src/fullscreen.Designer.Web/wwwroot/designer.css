@@ -7,7 +7,7 @@
     --line: #2b2b36;
     --muted: #a7a5b8;
     --accent: #c9bcff;
-    --mono: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+    --mono: monospace;
 }
 * { box-sizing: border-box; }
 body { margin: 0; }
@@ -279,7 +279,7 @@ input[type=search], .inspector input:not([type=checkbox]) { width: 100%; }
     display: block;
     position: absolute;
     pointer-events: none;
-    font-family: var(--terminal-font-family, "CaskaydiaCove Nerd Font Mono", "Cascadia Mono", Consolas, monospace);
+    font-family: var(--terminal-font-family, monospace);
     font-size: var(--cell-height);
 }
 .terminal-frame canvas[hidden] { display: none; }

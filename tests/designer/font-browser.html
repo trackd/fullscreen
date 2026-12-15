@@ -1,0 +1,58 @@
+<!doctype html><meta charset="utf-8"><title>Designer regular monospace regression</title>
+<link rel="stylesheet" href="../../src/fullscreen.Designer.Web/wwwroot/designer.css">
+<style>.stage{width:800px;height:120px}.terminal-frame{width:800px;height:120px}</style>
+<h1>Designer regular monospace</h1><p id="status">Running</p>
+<div class="stage"><div class="terminal-frame"><canvas></canvas><pre class="terminal-frame-text"></pre></div></div>
+<pre id="results"></pre>
+<script src="../../src/fullscreen.Designer.Web/wwwroot/designer-canvas.js"></script>
+<script>
+(async()=>{
+  const report=[],canvas=document.querySelector('canvas');
+  const assert=(value,message)=>{if(!value)throw Error(message);report.push({passed:true,message});};
+  const requests=()=>performance.getEntriesByType('resource').filter(entry=>entry.name.endsWith('.woff2'));
+  function draw(text,height=24){
+    const bytes=new Uint8Array(32*16),cells=new DataView(bytes.buffer);
+    [...text.padEnd(32)].forEach((glyph,index)=>{
+      const offset=index*16;
+      cells.setInt32(offset,glyph.codePointAt(0),true);cells.setUint32(offset+4,0x88ddffff,true);
+      cells.setUint32(offset+8,0x10141cff,true);cells.setInt32(offset+12,256,true);
+    });
+    fullscreenCanvas.draw(canvas,32,1,16,height,bytes,[]);
+  }
+  function assertPaint(text,height){
+    const scale=devicePixelRatio||1;
+    assert(canvas.width===Math.floor(32*16*scale)&&canvas.height===Math.floor(height*scale),
+      'Bitmap dimensions match the cell grid at '+height+'px');
+    const pixels=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+    const columns=[...text.padEnd(32)];
+    for(let column=0;column<32;column++){
+      let ink=0;
+      const left=Math.floor(column*canvas.width/32),right=Math.floor((column+1)*canvas.width/32);
+      for(let y=0;y<canvas.height;y++)for(let x=left;x<right;x++){
+        const offset=(y*canvas.width+x)*4;
+        // Cyan foreground differs from both dark background and transparent pixels.
+        if(pixels[offset+3]&&pixels[offset]>60&&pixels[offset+1]>120&&pixels[offset+2]>150)ink++;
+      }
+      // Adjacent glyphs may overhang into spaces. The final padding cell is isolated.
+      if(columns[column]===' '&&column!==31)continue;
+      assert(columns[column]===' '?ink===0:ink>0,
+        'Visible glyph pixels for cell '+column+' at '+height+'px ('+JSON.stringify(columns[column])+')');
+    }
+  }
+  try{
+    draw('Text-only designer preview');await document.fonts.ready;
+    assertPaint('Text-only designer preview',24);
+    assert(requests().length===0,'ASCII canvas rendering does not load a symbols font');
+    assert(getComputedStyle(canvas).fontFamily==='monospace','Canvas uses regular monospace without a patched font');
+    draw('Unicode ☑ ↵ ▣ ┌─┐');await document.fonts.ready;
+    assertPaint('Unicode ☑ ↵ ▣ ┌─┐',24);
+    assert(requests().length===0,'Built-in Unicode symbols require no downloadable font');
+    assert(canvas.nextElementSibling.textContent.includes('☑'),'Accessible canvas transcript retains ordinary Unicode symbols');
+    draw('Resized ☑ ↵ ▣',32);await document.fonts.ready;
+    assertPaint('Resized ☑ ↵ ▣',32);
+    assert(requests().length===0,'Resizing keeps the Designer font-free');
+    document.querySelector('#status').textContent='PASS';
+  }catch(error){document.querySelector('#status').textContent='FAIL '+error.message;report.push({error:error.stack});}
+  document.querySelector('#results').textContent=JSON.stringify(report,null,2);
+})();
+</script>
