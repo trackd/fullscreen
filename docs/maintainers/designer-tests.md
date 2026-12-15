@@ -56,7 +56,7 @@ pwsh.exe -NoProfile -File src/fullscreen.Designer.VSCode/Build-Vsix.ps1 -PreRele
 For the integration test, have a built fullscreen module available. The test requires Windows and desktop VS Code with `code.cmd` on PATH or a portable installation.
 
 ```powershell
-pwsh.exe -NoProfile -File tests/designer/Run-ExtensionTest.ps1 -VsixPath artifacts/vscode-designer/fullscreen-designer-0.1.1.vsix -ModulePath path/to/fullscreen.psd1
+pwsh.exe -NoProfile -File tests/designer/Run-ExtensionTest.ps1 -VsixPath artifacts/vscode-designer/fullscreen-designer-0.1.2.vsix -ModulePath path/to/fullscreen.psd1
 ```
 
 Pass `-CodePath` to use a portable VS Code installation. The launcher uses an isolated profile and a copy of the contact layout. It verifies editing, template selection, undo and redo, rejected edit recovery, and saving a layout that reopens in `Show-TuiDesigner`. The test profile and saved fixture are under `artifacts/designer-tests`.
