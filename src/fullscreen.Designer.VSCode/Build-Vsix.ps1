@@ -19,7 +19,7 @@ $null = New-Item -ItemType Directory -Force -Path $media
 try {
     dotnet publish (Join-Path $repoRoot 'src/fullscreen.Designer.Web') -c Release -p:DesignerHost=VSCode -o $publish
 
-    foreach ($file in 'package.json', '.vscodeignore', 'extension.cjs') {
+    foreach ($file in 'package.json', '.vscodeignore', 'extension.cjs', $package.icon) {
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination $staging
     }
     Copy-Item -LiteralPath (Join-Path $repoRoot 'docs/guides/vscode-designer.md') -Destination (Join-Path $staging 'README.md')
