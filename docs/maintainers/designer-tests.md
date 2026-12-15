@@ -30,7 +30,13 @@ The test checks the header and documentation links, the embedded renderer, copyi
 
 ## VS Code
 
-Build the [VSIX](../guides/vscode-designer.md) and have a built fullscreen module available. This test requires Windows and desktop VS Code with `code.cmd` on PATH or a portable installation.
+Build a VSIX under `artifacts/vscode-designer` with .NET 10, Node.js 24 and PowerShell 7.
+
+```powershell
+pwsh.exe -NoProfile -File src/fullscreen.Designer.VSCode/Build-Vsix.ps1 -PreRelease
+```
+
+For the integration test, have a built fullscreen module available. The test requires Windows and desktop VS Code with `code.cmd` on PATH or a portable installation.
 
 ```powershell
 pwsh.exe -NoProfile -File tests/designer/Run-ExtensionTest.ps1 -VsixPath artifacts/vscode-designer/fullscreen-designer-0.1.1.vsix -ModulePath path/to/fullscreen.psd1

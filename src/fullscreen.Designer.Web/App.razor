@@ -41,9 +41,12 @@
     <aside class="left-column">
         <section class="panel palette">
             <h2>Controls</h2>
+            @if (HasWorkspacePowerShell) {
+                <label><input type="checkbox" @bind="NativeOnly" @bind:after="Refresh"> XenoAtom native only</label>
+            }
             <input type="search" aria-label="Search controls" placeholder="Search controls" @bind="search" @bind:event="oninput">
             <div class="catalog">
-                @foreach (var category in Controls.Where(MatchesSearch).GroupBy(control => control.Category)) {
+                @foreach (var category in Controls.Where(control => (!NativeOnly || NativeTuiControls.Contains(control.Name)) && MatchesSearch(control)).GroupBy(control => control.Category)) {
                     <details open="@(search.Length > 0 || category.Key is "Layout" or "Input" or "Display")">
                         <summary>@category.Key</summary>
                         <div class="control-grid">
@@ -109,19 +112,28 @@
         <section class="panel source">
             <div class="panel-heading">
                 <div class="tabs" aria-label="Output format">
-                    <button aria-pressed="@(!showJson)" @onclick="() => ShowFormat(false)">PowerShell</button>
+                    <button aria-pressed="@(!showJson)" @onclick="() => ShowFormat(false)">@(NativeOnly ? "C#" : "PowerShell")</button>
                     <button aria-pressed="@showJson" @onclick="() => ShowFormat(true)">Layout JSON</button>
                 </div>
                 <div class="actions">
-                    @if (HasWorkspacePowerShell && !showJson) {
+                    @if (ShowNativeCode) {
+                        <button class="secondary" disabled="@(!valid || nativeSource is null)" @onclick="OpenNativeSource">Open C# in Editor</button>
+                    }
+                    else if (HasWorkspacePowerShell && !showJson) {
                         <button class="secondary" disabled="@(!valid)" @onclick="PreviewPowerShell">Open PowerShell preview</button>
                         <button class="secondary" disabled="@(!valid)" @onclick="OpenCompanionScript">Open companion script</button>
                     }
-                    <button class="primary" disabled="@(!valid)" @onclick="Copy">Copy @(showJson ? "JSON" : "PowerShell")</button>
+                    <button class="primary" disabled="@(!valid || ShowNativeCode && nativeSource is null)" @onclick="Copy">Copy @(showJson ? "JSON" : NativeOnly ? "C#" : "PowerShell")</button>
                 </div>
             </div>
             @if (showJson) {
                 <textarea class="code" readonly aria-label="Layout JSON" spellcheck="false" value="@(valid ? json : "")"></textarea>
+            }
+            else if (ShowNativeCode) {
+                @if (valid && nativeExportError is not null) {
+                    <p class="status" role="status">@nativeExportError</p>
+                }
+                <textarea class="code" readonly aria-label="C# source" spellcheck="false" value="@nativeSource"></textarea>
             }
             else {
                 <PowerShellCode Source="@(valid ? script : "")" />
@@ -147,7 +159,8 @@
                 <details open="@(group.Key is "Control" or "Layout")">
                     <summary>@group.Key</summary>
                     @foreach (var property in group) {
-                        <PropertyEditor @key="property.Name" Property="property" Node="selected" Change="EditProperty" />
+                        <PropertyEditor @key="property.Name" Property="property" Node="selected" Change="EditProperty"
+                                        NativeTypesOnly="@(NativeOnly && property.Name == nameof(TuiNode.Type))" />
                     }
                 </details>
             }

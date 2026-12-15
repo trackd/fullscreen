@@ -16,6 +16,7 @@ test('trackd/web navigation opens the embedded WASM designer', { timeout: 60000 
     const workspace = page.frameLocator('iframe[title="fullscreen Designer workspace" i]');
     const frame = workspace.locator('.terminal-frame');
     await frame.waitFor();
+    assert.equal(await workspace.getByLabel('XenoAtom native only').count(), 0);
     assert.equal(await workspace.locator('h1.brand').textContent(), '⌘fullscreen Designer');
     assert.match(await readFrame(frame), /Contact details/);
     const designerPage = await frame.locator('svg').evaluate(svg => ({

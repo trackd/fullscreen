@@ -85,6 +85,9 @@
         layoutName() {
             return layoutName;
         },
+        openCSharp(text) {
+            vscode.postMessage({ kind: "openCSharp", text });
+        },
         powerShell(kind, text) {
             vscode.postMessage({ kind, text });
         }

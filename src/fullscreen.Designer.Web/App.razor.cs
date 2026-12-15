@@ -102,6 +102,7 @@ public partial class App {
         try {
             json = document.ToJson();
             script = TuiScriptExporter.Generate(document, null, previewTheme);
+            RefreshNativeSource();
             valid = true;
 #if FULLSCREEN_VSCODE_DESIGNER
             status = "Use VS Code Save to write the layout.";
@@ -124,11 +125,11 @@ public partial class App {
     private async Task Copy() {
         try {
 #if FULLSCREEN_VSCODE_DESIGNER
-            await Browser.InvokeVoidAsync("fullscreenEditor.copy", showJson ? json : script);
+            await Browser.InvokeVoidAsync("fullscreenEditor.copy", showJson ? json : NativeOnly ? nativeSource : script);
 #else
             await Browser.InvokeVoidAsync("navigator.clipboard.writeText", showJson ? json : script);
 #endif
-            status = showJson ? "Layout JSON copied." : "PowerShell copied.";
+            status = showJson ? "Layout JSON copied." : NativeOnly ? "C# copied." : "PowerShell copied.";
         }
         catch (JSException) {
             status = "Clipboard unavailable. Select and copy the code from the pane.";

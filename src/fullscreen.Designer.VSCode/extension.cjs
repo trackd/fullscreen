@@ -84,6 +84,11 @@ function activate(context) {
                     await vscode.env.clipboard.writeText(message.text);
                     return;
                 }
+                if (message.kind === 'openCSharp' && typeof message.text === 'string') {
+                    const source = await vscode.workspace.openTextDocument({ language: 'csharp', content: message.text });
+                    await vscode.window.showTextDocument(source, { viewColumn: vscode.ViewColumn.Beside, preview: false });
+                    return;
+                }
                 if (typeof message.text === 'string' && ['previewPowerShell', 'updatePowerShell', 'openCompanion'].includes(message.kind)) {
                     try {
                         if (message.kind === 'openCompanion') {

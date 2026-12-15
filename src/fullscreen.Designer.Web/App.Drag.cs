@@ -43,7 +43,7 @@ public partial class App {
         }
 
         ChangeLayout(() => {
-            var control = moving ?? fullscreen.Custom.TuiControlCatalog.CreateNode(type!, Nodes(document.Root), document.Commands);
+            var control = moving ?? CreatePaletteNode(type!);
             previousParent?.Children.Remove(control);
             int index = inside ? parent.Children.Count : parent.Children.IndexOf(target) + (drop.Vertical >= .5 ? 1 : 0);
             parent.Children.Insert(index, control);

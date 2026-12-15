@@ -125,10 +125,18 @@ public partial class App {
             return;
         }
         ChangeLayout(() => {
-            var node = TuiControlCatalog.CreateNode(type, Nodes(document.Root), document.Commands);
+            var node = CreatePaletteNode(type);
             parent.Children.Add(node);
             selected = node;
         });
+    }
+
+    private TuiNode CreatePaletteNode(string type) {
+        var node = TuiControlCatalog.CreateNode(type, Nodes(document.Root), document.Commands);
+        if (NativeOnly) {
+            node.Bind = "";
+        }
+        return node;
     }
 
     private void Move(int offset) {

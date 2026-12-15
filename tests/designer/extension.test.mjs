@@ -122,6 +122,45 @@ test('installed VSIX edits and saves a layout that Show-TuiDesigner reopens', { 
     await page.getByRole('tab', { name: /^contact\.ps1/, selected: true }).waitFor();
     assert.equal(await readFile(companion, 'utf8'), scaffold + customHandler);
 
+    await editor.getByLabel('XenoAtom native only').check();
+    assert.equal(await editor.locator('[data-control="FTable"]').count(), 0);
+    assert.equal(await editor.locator('[data-control="TextBlock"]').count(), 1);
+    assert.ok(await editor.getByRole('button', { name: 'Open C# in Editor' }).isDisabled(),
+        'A mixed layout cannot export native C#.');
+    await editor.getByRole('button', { name: 'Blank layout' }).click();
+    const paletteSearch = editor.getByRole('searchbox', { name: 'Search controls' });
+    await paletteSearch.fill('TextArea');
+    await editor.locator('[data-control="TextArea"]').click();
+    await paletteSearch.fill('CheckBox');
+    await editor.locator('[data-control="CheckBox"]').dragTo(editor.locator('.layers .layer').first(),
+        { targetPosition: { x: 25, y: 16 } });
+    const csharpSource = editor.getByRole('textbox', { name: 'C# source' });
+    const source = await csharpSource.inputValue();
+    assert.match(source, /^#:property TargetFramework=net10.0\r?\n#:package XenoAtom\.Terminal\.UI@/);
+    assert.match(source, /new TextArea\(.+\.MinHeight = 4;.+\.MaxHeight = 4;.+\.AcceptTab = false;/s);
+    assert.match(source, /new CheckBox\(/);
+
+    await editor.getByRole('button', { name: 'Layout JSON', exact: true }).click();
+    const nativeLayout = JSON.parse(await editor.getByRole('textbox', { name: 'Layout JSON' }).inputValue());
+    const [textArea, checkBox] = nativeLayout.Root.Children;
+    assert.ok(!textArea.Bind && !checkBox.Bind, 'Native palette controls should not acquire fullscreen bindings.');
+    const replaceNativeLayout = async () => {
+        await editor.getByRole('button', { name: 'Edit layout JSON' }).click();
+        const dialog = editor.getByRole('dialog', { name: 'Edit layout JSON' });
+        await dialog.getByRole('textbox').fill(JSON.stringify(nativeLayout));
+        await dialog.getByRole('button', { name: 'Replace layout' }).click();
+        await dialog.waitFor({ state: 'hidden' });
+    };
+    textArea.Options = { IsEnabled: false };
+    nativeLayout.Root.Children.push({ Id: 'exit', Type: 'Button', Text: 'Exit', Close: true });
+    await replaceNativeLayout();
+    await editor.getByRole('button', { name: 'C#', exact: true }).click();
+    await editor.getByText("Clear Close on 'exit' and wire the exit action in C#.").waitFor();
+    nativeLayout.Root.Children.pop();
+    await replaceNativeLayout();
+    assert.match(await csharpSource.inputValue(), /control1\.IsEnabled = false;\s+control1\.IsEnabled = true;/);
+    await editor.getByRole('button', { name: 'Open C# in Editor' }).click();
+    await page.locator('.view-lines:visible').getByText(/XenoAtom\.Terminal\.UI@/).first().waitFor();
 });
 
 async function hasSavedTitle(layout, expected) {
