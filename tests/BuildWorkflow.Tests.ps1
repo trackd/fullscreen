@@ -38,12 +38,33 @@ Describe 'Build task graph' {
             PSReadLine = '2.4.5'
             'Microsoft.PowerShell.PSResourceGet' = '1.3.1'
         }
+        # Only InvokeBuild executes code in the worker. Use minimal module fixtures for
+        # the other tools so the restore test is independent of installed versions.
+        $invokeBuild = Get-Module -ListAvailable -FullyQualifiedName @{
+            ModuleName = 'InvokeBuild'
+            ModuleVersion = $versions.InvokeBuild
+        } | Where-Object { -not $_.PrivateData.PSData.Prerelease } | Sort-Object Version | Select-Object -First 1
+        $invokeBuild | Should -Not -BeNullOrEmpty
         foreach ($module in $versions.GetEnumerator()) {
-            $installed = Get-Module -ListAvailable -FullyQualifiedName @{
-                ModuleName = $module.Key
-                RequiredVersion = $module.Value
-            } | Select-Object -First 1
-            $sources[$module.Key] = $installed.ModuleBase
+            $source = Join-Path $root 'fixtures' $module.Key
+            $null = New-Item -ItemType Directory -Path $source -Force
+            $manifestPath = Join-Path $source "$($module.Key).psd1"
+            if ($module.Key -eq 'InvokeBuild') {
+                Get-ChildItem -LiteralPath $invokeBuild.ModuleBase -Force | Copy-Item -Destination $source -Recurse -Force
+                if ($invokeBuild.Version -ne [version]$module.Value) {
+                    Update-ModuleManifest -Path $manifestPath -ModuleVersion $module.Value
+                }
+            }
+            else {
+                New-ModuleManifest -Path $manifestPath -ModuleVersion $module.Value
+            }
+            $sources[$module.Key] = $source
+        }
+        if ($RestoreFailure -eq 'gallery-once') {
+            # Exercise the already-available path even if the host bundles an older version.
+            $availablePath = Join-Path $moduleRoot 'Microsoft.PowerShell.PSResourceGet' '1.4.0'
+            $null = New-Item -ItemType Directory -Path $availablePath -Force
+            New-ModuleManifest -Path (Join-Path $availablePath 'Microsoft.PowerShell.PSResourceGet.psd1') -ModuleVersion '1.4.0'
         }
         $sources | Export-Clixml -LiteralPath (Join-Path $root 'sources.xml')
         $olderPath = Join-Path $moduleRoot 'InvokeBuild' '5.14.22'
@@ -129,16 +150,25 @@ task Bootstrap {
     }
     Set-Content -LiteralPath (Join-Path $PSScriptRoot 'worker.txt') -Value $env:PSModulePath
     (Get-Module InvokeBuild).Version.ToString() | Set-Content -LiteralPath (Join-Path $PSScriptRoot 'invoke-build-version.txt')
+    (Get-Module Microsoft.PowerShell.PSResourceGet).Version.ToString() |
+        Set-Content -LiteralPath (Join-Path $PSScriptRoot 'psresourceget-version.txt')
 }
 '@
         $powerShell = Join-Path $PSHOME $(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' })
         $run = {
             param($root)
             $env:PSModulePath = (Join-Path $root 'modules') + [IO.Path]::PathSeparator + (Join-Path $PSHOME 'Modules')
+            $compatibleResourceGet = Get-Module -ListAvailable -FullyQualifiedName @{
+                ModuleName = 'Microsoft.PowerShell.PSResourceGet'
+                ModuleVersion = '1.3.1'
+            } | Where-Object { -not $_.PrivateData.PSData.Prerelease }
+            [bool]$compatibleResourceGet | Set-Content -LiteralPath (Join-Path $root 'psresourceget-available.txt')
             . (Join-Path $root 'restore.ps1')
             & (Join-Path $root 'build.ps1') -Task Bootstrap
             exit $LASTEXITCODE
         }
+        # Some cases intentionally fail, so assert the child exit code directly.
+        $PSNativeCommandUseErrorActionPreference = $false
         $restoreOutput = & $powerShell -NoProfile -Command $run -args $root 2>&1
         if ($RepositoryState -eq 'invalid') {
             $LASTEXITCODE | Should -Not -Be 0
@@ -155,13 +185,21 @@ task Bootstrap {
             Test-Path -LiteralPath (Join-Path $root 'worker.txt') | Should -BeFalse
             return
         }
-        $LASTEXITCODE | Should -Be 0
+        $LASTEXITCODE | Should -Be 0 -Because ($restoreOutput | Out-String)
         ($attempts -join ',') | Should -Be $(if ($RestoreFailure -eq 'mirror') { 'pwsh.gallery,PSGallery' } else { 'pwsh.gallery,PSGallery,pwsh.gallery,PSGallery' })
         $installed = @(Get-Content -LiteralPath (Join-Path $root 'installed.txt'))
         $installed | Should -Contain 'InvokeBuild=5.14.23'
         $installed | Should -Contain 'Microsoft.PowerShell.PlatyPS=1.0.3'
         $installed | Should -Contain 'Pester=6.3.0'
-        $installed | Should -Contain 'Microsoft.PowerShell.PSResourceGet=1.3.1'
+        $workerVersion = [version](Get-Content -LiteralPath (Join-Path $root 'psresourceget-version.txt'))
+        $workerVersion | Should -BeGreaterOrEqual ([version]'1.3.1')
+        $compatibleResourceGet = [bool]::Parse((Get-Content -LiteralPath (Join-Path $root 'psresourceget-available.txt')))
+        if ($compatibleResourceGet) {
+            $installed | Should -Not -Contain 'Microsoft.PowerShell.PSResourceGet=1.3.1'
+        }
+        else {
+            $installed | Should -Contain 'Microsoft.PowerShell.PSResourceGet=1.3.1'
+        }
         (Get-Content -LiteralPath (Join-Path $root 'worker.txt') -Raw) |
             Should -Match ([regex]::Escape((Join-Path $root '.tools' 'Modules')))
         $null = New-Item -ItemType File -Path (Join-Path $root 'offline')
