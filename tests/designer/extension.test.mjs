@@ -131,7 +131,7 @@ test('installed VSIX edits and saves a layout that Show-TuiDesigner reopens', { 
     const source = await editor.getByRole('textbox', { name: 'C# source' }).inputValue();
     assert.match(source, /^#:property TargetFramework=net10.0\r?\n#:package XenoAtom\.Terminal\.UI@/);
     await editor.getByRole('button', { name: 'Open C# in Editor' }).click();
-    await page.locator('.statusbar').getByText('C#', { exact: true }).waitFor();
+    await page.locator('.view-lines:visible').getByText(/XenoAtom\.Terminal\.UI@/).first().waitFor();
 });
 
 async function hasSavedTitle(layout, expected) {
