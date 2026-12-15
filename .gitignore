@@ -7,6 +7,12 @@ BenchmarkDotNet.Artifacts/
 benchmark*.log
 .tools/
 **/TestResults/
+node_modules/
+
+# Generated VS Code designer package inputs and output.
+/src/fullscreen.Designer.VSCode/media/
+/src/fullscreen.Designer.VSCode/*.vsix
+/src/fullscreen.Designer.VSCode/LICENSE
 
 # Required project assets may match developer-wide ignore rules.
 !module/lib/
