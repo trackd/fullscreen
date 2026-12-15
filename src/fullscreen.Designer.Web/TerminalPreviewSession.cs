@@ -18,6 +18,8 @@ namespace fullscreen.Designer.Web;
 internal sealed class TerminalPreviewSession : IDisposable {
     internal const int CellWidth = 10;
     internal const int CellHeight = 20;
+    internal const int MaxTableColumns = 32;
+    internal const int MaxTableRows = 64;
 
     // The pinned XenoAtom package exposes frame stepping internally, like fullscreen's PTY-free tests.
     private static readonly MethodInfo BeginRun = FindStep("BeginRun");
@@ -141,16 +143,17 @@ internal sealed class TerminalPreviewSession : IDisposable {
         var records = PreviewItems(data);
         if (columns.Length == 0) {
             columns = records.OfType<IDictionary>().FirstOrDefault() is { } first
-                ? [.. first.Keys.OfType<string>().Order(StringComparer.OrdinalIgnoreCase)]
+                ? [.. first.Keys.OfType<string>().Take(MaxTableColumns).Order(StringComparer.OrdinalIgnoreCase)]
                 : ["Value"];
         }
+        int columnCount = Math.Min(columns.Length, MaxTableColumns);
         var table = new Table();
-        foreach (string column in columns) {
-            table.HeaderCells.Add(new TextBlock(column));
+        for (int index = 0; index < columnCount; index++) {
+            table.HeaderCells.Add(new TextBlock(columns[index]));
         }
-        foreach (var record in records.Take(64)) {
+        foreach (var record in records.Take(MaxTableRows)) {
             var cells = new VisualList<Visual>(table, nameof(Table.RowCells));
-            for (int index = 0; index < columns.Length; index++) {
+            for (int index = 0; index < columnCount; index++) {
                 object? cell = record is IDictionary fields ? fields[columns[index]] : index == 0 ? record : null;
                 cells.Add(new TextBlock(Convert.ToString(cell, CultureInfo.InvariantCulture) ?? ""));
             }

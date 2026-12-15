@@ -139,8 +139,8 @@
         @if (PreviewSamples.For(selected, document.State.ContainsKey(selected.Bind)) is not null) {
             <p class="import-hint">Preview uses sample data. Add Items or set the bound value in the layout JSON to use your own data.</p>
         }
-        else if (selected.Type is "FTable" or "Table" or "DataGridControl") {
-            <p class="import-hint">Preview shows up to 64 rows from the layout state. fullscreen table actions run locally.</p>
+        @if (selected.Type is "FTable" or "Table" or "DataGridControl") {
+            <p class="import-hint">Preview shows up to @TerminalPreviewSession.MaxTableRows rows and @TerminalPreviewSession.MaxTableColumns columns. fullscreen table actions run locally.</p>
         }
         <div class="properties" @key="selected">
             @foreach (var group in TuiControlCatalog.GetProperties(selected.Type).GroupBy(property => property.Group)) {

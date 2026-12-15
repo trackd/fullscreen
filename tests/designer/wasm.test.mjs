@@ -149,6 +149,37 @@ test('new native data controls and layout markers are visible without adding sam
     assert.equal(await page.locator('.terminal-frame svg text').first().evaluate(text => getComputedStyle(text).fontSize), '20px');
 });
 
+test('table previews bound inferred and explicit columns without truncating exported layouts', { timeout: 60000 }, async t => {
+    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net10.0/publish/wwwroot');
+    const origin = await serve(t, output);
+    const page = await openBrowser(t, origin);
+    await page.goto(origin);
+    const columns = Array.from({ length: 256 }, (_, index) => `K${String(index).padStart(3, '0')}`);
+    const row = Object.fromEntries(columns.map(column => [column, '']));
+    const layout = {
+        Title: 'Wide table', State: { rows: [row] },
+        Root: { Id: 'table', Type: 'Table', Bind: 'rows' }
+    };
+    const width = page.locator('.preview-size').getByLabel('Columns');
+    await width.fill('512');
+    await width.press('Tab');
+    for (const explicit of [false, true]) {
+        if (explicit) layout.Root.Columns = columns;
+        await page.getByRole('button', { name: 'Edit layout JSON' }).click();
+        const dialog = page.getByRole('dialog', { name: 'Edit layout JSON' });
+        await dialog.getByRole('textbox').fill(JSON.stringify(layout));
+        await dialog.getByRole('button', { name: 'Replace layout' }).click();
+        await dialog.waitFor({ state: 'hidden' });
+        const frame = page.locator('.terminal-frame');
+        await frame.locator('svg text').filter({ hasText: 'K031' }).first().waitFor();
+        assert.doesNotMatch(await readFrame(frame), /K032/);
+        await page.getByRole('button', { name: 'Layout JSON', exact: true }).click();
+        const saved = JSON.parse(await page.getByRole('textbox', { name: 'Layout JSON' }).inputValue());
+        assert.equal(Object.keys(saved.State.rows[0]).length, 256);
+        if (explicit) assert.deepEqual(saved.Root.Columns, columns);
+    }
+});
+
 test('standalone WASM searches and opens every template and restores a browser draft', { timeout: 90000 }, async t => {
     const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net10.0/publish/wwwroot');
     const origin = await serve(t, output);
