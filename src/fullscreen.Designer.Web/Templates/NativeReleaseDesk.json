@@ -1,0 +1,33 @@
+{
+  "Version": 1,
+  "Title": "Release desk",
+  "State": {
+    "checklist": ["Confirm migration backup", "Review the changelog", "Verify the signed package", "Notify the on-call engineer"],
+    "targets": [
+      { "Target": "Staging", "Build": "2026.12.15.3", "Status": "Passed" },
+      { "Target": "Canary", "Build": "2026.12.15.3", "Status": "Ready" },
+      { "Target": "Production", "Build": "2026.12.08.1", "Status": "Waiting" }
+    ],
+    "notes": "Release window: 14:00 UTC.\nWatch the canary for 20 minutes before continuing."
+  },
+  "Root": {
+    "Id": "release", "Type": "VStack", "Spacing": 1,
+    "Children": [
+      { "Id": "title", "Type": "TextBlock", "Text": "RELEASE DESK / WINTER UPDATE", "Bold": true },
+      {
+        "Id": "pages", "Type": "TabControl",
+        "Children": [
+          {
+            "Id": "readiness", "Type": "VStack", "TabTitle": "Readiness", "Spacing": 1,
+            "Children": [
+              { "Id": "checks", "Type": "SelectionList", "Bind": "checklist", "Height": 7 },
+              { "Id": "hint", "Type": "TextBlock", "Text": "Use Space to check the selected item." }
+            ]
+          },
+          { "Id": "deployments", "Type": "DataGridControl", "TabTitle": "Deployments", "Bind": "targets", "Columns": ["Target", "Build", "Status"], "Height": 8 },
+          { "Id": "runNotes", "Type": "TextArea", "TabTitle": "Run notes", "Bind": "notes", "Height": 8 }
+        ]
+      }
+    ]
+  }
+}

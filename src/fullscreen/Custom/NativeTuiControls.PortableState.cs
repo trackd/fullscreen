@@ -29,6 +29,9 @@ internal static partial class NativeTuiControls {
             case PromptEditor prompt:
                 prompt.Text = value is null ? node.Text : Text(value);
                 return true;
+            case CodeEditor editor:
+                editor.Text = value is null ? node.Text : Text(value);
+                return true;
             case NumberBox<double> number:
                 if (value is not null) {
                     number.Value = Number(value);

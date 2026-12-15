@@ -27,4 +27,7 @@
   <ItemGroup Condition="'$(DesignerHost)' != 'VSCode'">
     <Compile Remove="App.VsCode.cs" />
   </ItemGroup>
+  <ItemGroup Condition="'$(DesignerHost)' == 'VSCode'">
+    <Content Include="../fullscreen.Designer.VSCode/icon.png" Link="wwwroot/designer-logo.png" />
+  </ItemGroup>
 </Project>

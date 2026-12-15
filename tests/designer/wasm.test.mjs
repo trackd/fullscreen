@@ -13,6 +13,17 @@ test('standalone WASM imports a layout, renders native input, and copies highlig
     page.on('pageerror', error => errors.push(error.message));
     page.on('response', response => responses.push(response.url()));
     await page.goto(origin);
+    const toolbar = page.locator('.topbar');
+    await toolbar.getByRole('button', { name: 'Undo', exact: true }).waitFor();
+    const icons = await toolbar.locator('.action-icon').evaluateAll(elements => elements.map(element => {
+        const style = getComputedStyle(element);
+        return { source: style.maskImage, position: style.maskPosition, width: element.clientWidth };
+    }));
+    assert.equal(icons.length, 7);
+    assert.equal(new Set(icons.map(icon => icon.position)).size, icons.length);
+    assert.ok(icons.every(icon => icon.source.includes('/designer-icons.png') && icon.width === 16));
+    await page.waitForFunction(() => performance.getEntriesByType('resource').some(entry =>
+        entry.name.endsWith('/designer-icons.png') && entry.decodedBodySize > 0));
     await page.getByRole('button', { name: 'Import layout', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Import layout' });
     await dialog.locator('input[type=file]').setInputFiles(fileURLToPath(new URL('./contact.tui.json', import.meta.url)));
@@ -34,11 +45,29 @@ test('standalone WASM imports a layout, renders native input, and copies highlig
         stage.scrollWidth > stage.clientWidth && stage.scrollHeight > stage.clientHeight));
     await frame.click({ position: { x: 15, y: 10 } });
     await page.locator('.selected-control code').filter({ hasText: 'heading' }).waitFor();
+    const selection = frame.locator('.terminal-selection');
+    await selection.waitFor();
+    assert.equal(await selection.evaluate(outline => getComputedStyle(outline).pointerEvents), 'none');
+    assert.equal(await selection.evaluate(outline => outline.offsetHeight), 20);
+    await page.getByText('Terminal sizes and layout rules', { exact: true }).click();
+    const cellWidth = page.getByLabel('Cell width (px)');
+    const cellHeight = page.getByLabel('Cell height (px)');
+    await cellWidth.fill('14');
+    await cellWidth.press('Tab');
+    await cellHeight.fill('24');
+    await cellHeight.press('Tab');
+    assert.deepEqual(await readFrameSize(frame), [2240, 1728]);
+    assert.equal(await selection.evaluate(outline => outline.offsetHeight), 24);
+    assert.equal(await frame.locator('canvas').evaluate(canvas => getComputedStyle(canvas).fontSize), '24px');
+    assert.match(await readFrame(frame), /Contact contract/);
+    await page.getByRole('button', { name: 'Reset cell size' }).click();
+    assert.deepEqual(await readFrameSize(frame), [1600, 1440]);
     await size.getByLabel('Rows').fill('512');
     await size.getByLabel('Rows').press('Tab');
     await page.getByText('Use 1–512 columns and rows, up to 65,536 cells in total.').waitFor();
     assert.deepEqual(await readFrameSize(frame), [1600, 1440]);
     await page.getByLabel('Interact').check();
+    await selection.waitFor({ state: 'detached' });
     await frame.focus();
     await page.keyboard.type('Preview only');
     assert.match(await readFrame(frame), /Preview only/);
@@ -68,32 +97,139 @@ test('drag and drop adds, nests, and moves controls in the terminal and layout t
     const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net10.0/publish/wwwroot');
     const origin = await serve(t, output);
     const page = await openBrowser(t, origin);
+    await page.addInitScript(() => {
+        const setDragImage = DataTransfer.prototype.setDragImage;
+        DataTransfer.prototype.setDragImage = function (element, x, y) {
+            window.dragPreview = { text: element.textContent, width: element.offsetWidth, height: element.offsetHeight };
+            setDragImage.call(this, element, x, y);
+        };
+    });
     await page.goto(origin);
     await page.getByRole('button', { name: 'Blank layout' }).click();
     const search = page.getByRole('searchbox', { name: 'Search controls' });
     const frame = page.locator('.terminal-frame');
     const layer = name => page.locator('.layer').filter({ hasText: name }).first();
+    async function dragPointer(source, from, target, to) {
+        await source.scrollIntoViewIfNeeded();
+        await target.scrollIntoViewIfNeeded();
+        const origin = await source.boundingBox();
+        const destination = await target.boundingBox();
+        await page.mouse.move(origin.x + from.x, origin.y + from.y);
+        await page.mouse.down();
+        await page.mouse.move(destination.x + to.x, destination.y + to.y, { steps: 8 });
+        await page.mouse.move(destination.x + to.x + 1, destination.y + to.y);
+    }
+
     await search.fill('Text');
-    await page.locator('[data-control="Text"]').dragTo(frame, { targetPosition: { x: 15, y: 10 } });
+    await dragPointer(page.locator('[data-control="Text"]'), { x: 15, y: 10 }, frame, { x: 15, y: 10 });
+    await frame.locator('.terminal-drop-marker[data-position="Inside"]').waitFor();
+    await page.mouse.up();
     await layer('Text').waitFor();
     await search.fill('HStack');
     await page.locator('[data-control="HStack"]').dragTo(layer('root'), { targetPosition: { x: 25, y: 16 } });
     await layer('hstack1').waitFor();
     await search.fill('Button');
-    await page.locator('[data-control="Button"]').dragTo(layer('hstack1'), { targetPosition: { x: 25, y: 16 } });
+    await dragPointer(page.locator('[data-control="Button"]'), { x: 15, y: 10 }, layer('hstack1'), { x: 25, y: 16 });
+    await page.locator('.layer[data-drop-position="Inside"]').filter({ hasText: 'hstack1' }).waitFor();
+    await page.mouse.up();
     await layer('Button').waitFor();
 
-    await frame.dragTo(frame, {
-        sourcePosition: { x: 15, y: 10 },
-        targetPosition: { x: 15, y: 59 }
+    await page.getByText('Terminal sizes and layout rules', { exact: true }).click();
+    await page.getByLabel('Cell width (px)').fill('14');
+    await page.getByLabel('Cell height (px)').fill('28');
+    await page.getByLabel('Cell height (px)').press('Tab');
+    await layer('Button').click();
+    const buttonBounds = await frame.locator('.terminal-selection').evaluate(element => ({
+        x: element.offsetLeft, y: element.offsetTop, width: element.offsetWidth, height: element.offsetHeight
+    }));
+    await dragPointer(frame, { x: 21, y: 14 }, frame, {
+        x: buttonBounds.x + Math.floor(buttonBounds.width * .8),
+        y: buttonBounds.y + Math.floor(buttonBounds.height / 2)
     });
+    await frame.locator('.terminal-drop-marker[data-position="After"][data-horizontal="true"]').waitFor();
+    await page.mouse.up();
+    const preview = await page.evaluate(() => window.dragPreview);
+    assert.equal(preview.text, 'Text');
+    assert.ok(preview.width > 0 && preview.width < 220 && preview.height > 0 && preview.height < 50);
+    await page.locator('.designer-drag-preview').waitFor({ state: 'detached' });
     await page.getByRole('button', { name: 'Layout JSON', exact: true }).click();
     const outputJson = page.getByRole('textbox', { name: 'Layout JSON', exact: true });
     const moved = JSON.parse(await outputJson.inputValue());
     assert.deepEqual(moved.Root.Children.map(node => node.Type), ['HStack']);
     assert.deepEqual(moved.Root.Children[0].Children.map(node => node.Type), ['Button', 'Text']);
+    await frame.locator('.terminal-drop-marker').waitFor({ state: 'detached' });
+    await dragPointer(layer('Text'), { x: 20, y: 12 }, frame, { x: 2, y: 14 });
+    await frame.locator('.terminal-drop-marker[data-position="Before"][data-horizontal="true"]').waitFor();
+    await page.mouse.up();
+    assert.deepEqual(JSON.parse(await outputJson.inputValue()).Root.Children[0].Children.map(node => node.Type), ['Text', 'Button']);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
     await page.getByRole('button', { name: 'Undo', exact: true }).click();
     assert.deepEqual(JSON.parse(await outputJson.inputValue()).Root.Children.map(node => node.Type), ['Text', 'HStack']);
+    await dragPointer(frame, { x: 21, y: 70 }, frame, { x: 21, y: 4 });
+    await frame.locator('.terminal-drop-marker[data-position="Before"][data-horizontal="false"]').waitFor();
+    await page.mouse.up();
+    assert.equal(await page.evaluate(() => window.dragPreview.text), 'Button');
+    assert.deepEqual(JSON.parse(await outputJson.inputValue()).Root.Children.map(node => node.Type), ['Button', 'Text', 'HStack']);
+});
+
+test('designer practice preserves the draft and layout problems reveal the affected tab', { timeout: 60000 }, async t => {
+    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net10.0/publish/wwwroot');
+    const origin = await serve(t, output);
+    const page = await openBrowser(t, origin);
+    await page.goto(origin);
+    const layer = text => page.locator('.layer').filter({ hasText: text }).first();
+    const title = page.getByLabel('App title');
+    await title.fill('Keep this draft');
+    await title.press('Tab');
+    await page.waitForFunction(() => localStorage.getItem('fullscreen-designer.layout-draft.v1')?.includes('Keep this draft'));
+
+    await layer('Submit').click();
+    await page.getByText('PowerShell handler', { exact: true }).click();
+    await page.getByLabel('Event', { exact: true }).selectOption('Click');
+    await page.getByRole('button', { name: 'Copy handler stub' }).click();
+    assert.match(await page.evaluate(() => navigator.clipboard.readText()), /'submit:Click' = \{/);
+
+    await page.getByRole('button', { name: 'Try a practice layout' }).click();
+    assert.equal(await title.inputValue(), 'Practice contact form');
+    await page.getByRole('searchbox', { name: 'Search controls' }).fill('Button');
+    await page.locator('[data-control="Button"]').click();
+    await page.getByText(/Drag a button inside practiceActions/).waitFor();
+    await page.locator('.layer[data-layer-id="button1"]').dragTo(layer('practiceActions'), { targetPosition: { x: 25, y: 16 } });
+    await page.getByText(/Select Compact to check the layout/).waitFor();
+    await page.getByRole('button', { name: /^Compact/ }).click();
+    await page.getByText(/Practice complete/).waitFor();
+    assert.match(await page.evaluate(() => localStorage.getItem('fullscreen-designer.layout-draft.v1')), /Keep this draft/);
+    await page.getByRole('button', { name: 'Exit practice' }).click();
+    await layer('root').click();
+    assert.equal(await title.inputValue(), 'Keep this draft');
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    assert.equal(await title.inputValue(), 'Contact details');
+
+    await page.getByRole('button', { name: 'Edit layout JSON' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Edit layout JSON' });
+    await dialog.getByRole('textbox').fill(JSON.stringify({
+        Version: 1, Title: 'Clipping check',
+        Root: { Id: 'root', Type: 'Tabs', Children: [
+            { Id: 'overview', Type: 'TextBlock', TabTitle: 'Overview', Text: 'Overview content' },
+            { Id: 'wide', Type: 'TextBlock', TabTitle: 'Details', Text: 'Wide details content', Width: 100 }
+        ] }
+    }));
+    await dialog.getByRole('button', { name: 'Replace layout' }).click();
+    await page.getByLabel('Collapse root', { exact: true }).click();
+    assert.equal(await layer('Wide details content').count(), 0);
+    await page.getByRole('searchbox', { name: 'Search layers' }).fill('wide');
+    await layer('Wide details content').waitFor();
+    await page.getByRole('searchbox', { name: 'Search layers' }).clear();
+    await page.getByRole('button', { name: 'Problems', exact: true }).click();
+    await page.getByRole('button', { name: 'Check all presets', exact: true }).click();
+    await page.getByRole('button', { name: /wide may be clipped at 60 × 20/ }).click();
+    assert.equal(await page.locator('.preview-size').getByLabel('Columns').inputValue(), '60');
+    await page.locator('.terminal-frame-text').filter({ hasText: 'Wide details content' }).waitFor({ state: 'attached' });
+    assert.equal(await layer('Wide details content').getAttribute('aria-pressed'), 'true');
+    await page.waitForFunction(() => document.activeElement?.closest('label')?.firstChild?.textContent.trim() === 'Width');
+    await page.getByLabel('Actions for wide', { exact: true }).click();
+    await page.getByRole('button', { name: 'Wrap in vertical stack' }).click();
+    await page.locator('.selected-control').filter({ hasText: 'Vertical stack' }).waitFor();
 });
 
 test('new native data controls and layout markers are visible without adding sample data to exports', { timeout: 60000 }, async t => {
@@ -220,6 +356,17 @@ test('standalone WASM searches and opens every template and restores a browser d
     await page.getByRole('button', { name: 'Templates', exact: true }).click();
     await library.getByRole('searchbox').waitFor();
     assert.equal(await library.locator('.template-card').count(), 18);
+    await page.setViewportSize({ width: 340, height: 820 });
+    const description = library.getByText('A compact tour of forms, tables, sliders, and native controls', { exact: true });
+    const wrapped = await description.evaluate(element => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        const maxRight = element.getBoundingClientRect().right;
+        const lines = [...range.getClientRects()];
+        return lines.length > 1 && lines.every(line => line.right <= maxRight + 1);
+    });
+    assert.ok(wrapped, 'Descriptions should wrap inside the card at narrow viewport widths.');
+    await page.setViewportSize({ width: 1440, height: 980 });
     await library.getByRole('searchbox').fill('Show-Commander');
     await page.waitForFunction(() => document.querySelectorAll('.template-card').length === 1);
     assert.equal(await library.locator('.template-card').count(), 1);

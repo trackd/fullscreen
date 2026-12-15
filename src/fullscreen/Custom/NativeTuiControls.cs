@@ -62,10 +62,6 @@ internal static partial class NativeTuiControls {
         var result = new Dictionary<string, Type>(StringComparer.Ordinal);
         foreach (var type in typeof(Visual).Assembly.GetExportedTypes().Where(type => type.Namespace == typeof(Button).Namespace && !type.IsAbstract
             && typeof(Visual).IsAssignableFrom(type))) {
-            if (type == typeof(CodeEditor)) {
-                continue;
-            }
-
             string name = type.Name.Split('`')[0];
             var concrete = type.IsGenericTypeDefinition ? type.MakeGenericType(name switch {
                 "NumberBox" or "Slider" => typeof(double),
@@ -81,7 +77,7 @@ internal static partial class NativeTuiControls {
 
     internal static PropertyInfo[] ConfigurableProperties(string name) =>
         ConfigurableProperties(TypeOf(name));
-    private static PropertyInfo[] ConfigurableProperties(Type type) =>
+    internal static PropertyInfo[] ConfigurableProperties(Type type) =>
         Configurables.GetOrAdd(
             type,
             static type => [.. type.GetProperties().Where(property => property.SetMethod?.IsPublic == true && property.GetIndexParameters().Length == 0
@@ -169,7 +165,7 @@ internal static partial class NativeTuiControls {
         }
     }
 
-    private static object? ConvertValue(JsonElement value, Type type) {
+    internal static object? ConvertValue(JsonElement value, Type type) {
         if (type == typeof(object)) {
             return TuiDocument.Plain(value);
         }
@@ -223,7 +219,7 @@ internal static partial class NativeTuiControls {
         }
     }
 
-    private static GridLength[] GridLengths(JsonElement value) {
+    internal static GridLength[] GridLengths(JsonElement value) {
         if (value.ValueKind != JsonValueKind.Array || value.GetArrayLength() > 128) {
             throw new ArgumentException("Grid Rows/Columns must be arrays of at most 128 lengths: Auto, *, 2*, or fixed cell counts.");
         }

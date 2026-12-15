@@ -6,19 +6,45 @@
 @if (source is not null) {
     <div class="terminal-frame" role="region" aria-label="@Title" tabindex="@(Interactive ? 0 : -1)"
          draggable="@(Interactive ? "false" : "true")"
-         style="@($"width: {Columns * TerminalPreviewSession.CellWidth}px; height: {Rows * TerminalPreviewSession.CellHeight}px")"
+         data-drag-label="@dragLabel"
+         style="@($"width: {Columns * CellWidth}px; height: {Rows * CellHeight}px")"
          @ref="frame"
-         @onclick="SelectControl" @onmousedown="MouseDown" @onmouseup="MouseUp" @onmousemove="MouseMove"
+         @onclick="SelectControl" @onmousedown="MouseDown" @onmouseup="MouseUp" @onmousemove="MouseMove" @onmouseleave="ClearHover"
          @onkeydown="KeyDown" @onkeydown:preventDefault="Interactive"
-         @ondragstart="StartDrag" @ondragend="() => EndDrag.InvokeAsync()"
-         @ondragover:preventDefault="@(!Interactive)" @ondrop="DropOnFrame" @ondrop:preventDefault="@(!Interactive)"
+         @ondragstart="StartDrag" @ondragend="FinishDrag"
+         @ondragover="PreviewDrop" @ondragover:preventDefault="@(!Interactive)" @ondragleave="ClearDropPreview"
+         @ondrop="DropOnFrame" @ondrop:preventDefault="@(!Interactive)"
          @onwheel="Wheel" @onwheel:preventDefault="Interactive">
         <canvas aria-hidden="true" @ref="canvas"></canvas>
         <pre class="terminal-frame-text"></pre>
+        @if (!Interactive && session is { } active) {
+            @if (hoveredId is not null && hoveredId != Selected.Id && active.FindControlBounds(hoveredId) is { } hover) {
+                <span class="terminal-hover" aria-hidden="true" style="@BoundsStyle(hover)"></span>
+            }
+            @if (active.FindControlBounds(Selected.Id) is { } bounds) {
+                @if (ShowLayoutGuides) {
+                    @foreach (var child in Selected.Children) {
+                        @if (active.FindControlBounds(child.Id) is { } childBounds) {
+                            <span class="terminal-guide" aria-hidden="true" style="@BoundsStyle(childBounds)"></span>
+                        }
+                    }
+                }
+                <span class="terminal-selection" aria-hidden="true" style="@BoundsStyle(bounds)">
+                    <span class="terminal-selection-size">@bounds.Width × @bounds.Height</span>
+                </span>
+            }
+            @if (DragActive && dropPreview is { } preview) {
+                var dropBounds = active.FindControlBounds(preview.Id) ?? (0, 0, Columns, Rows);
+                <span class="terminal-drop-marker" aria-hidden="true" data-position="@preview.Position"
+                      data-horizontal="@(preview.Horizontal ? "true" : "false")" style="@BoundsStyle(dropBounds)">
+                    <span>@preview.Position</span>
+                </span>
+            }
+        }
     </div>
     @if (Interactive && session?.Cursor() is { } cursor) {
         <span class="terminal-caret" aria-hidden="true"
-              style="@($"left: {cursor.X * TerminalPreviewSession.CellWidth}px; top: {cursor.Y * TerminalPreviewSession.CellHeight}px")"></span>
+              style="@($"left: {cursor.X * CellWidth}px; top: {cursor.Y * CellHeight}px")"></span>
     }
 }
 @if (error is not null) {
@@ -30,12 +56,22 @@
     [Parameter, EditorRequired] public string Title { get; set; } = "";
     [Parameter] public int Columns { get; set; }
     [Parameter] public int Rows { get; set; }
+    [Parameter, EditorRequired] public int CellWidth { get; set; }
+    [Parameter, EditorRequired] public int CellHeight { get; set; }
     [Parameter, EditorRequired] public string Theme { get; set; } = "Default";
     [Parameter] public bool Interactive { get; set; }
+    [Parameter, EditorRequired] public TuiNode Selected { get; set; } = null!;
+    [Parameter, EditorRequired] public TuiNode LayoutRoot { get; set; } = null!;
+    [Parameter] public bool ShowLayoutGuides { get; set; }
     [Parameter, EditorRequired] public EventCallback<string> Select { get; set; }
     [Parameter, EditorRequired] public EventCallback<string> BeginDrag { get; set; }
+    [Parameter, EditorRequired] public Func<string, string?> DragLabel { get; set; } = null!;
     [Parameter, EditorRequired] public EventCallback EndDrag { get; set; }
-    [Parameter, EditorRequired] public EventCallback<(string Id, double Vertical)> Drop { get; set; }
+    [Parameter, EditorRequired] public EventCallback<LayoutDropPoint> Drop { get; set; }
+    [Parameter, EditorRequired] public Func<LayoutDropPoint, LayoutDropPlacement?> ResolvePlacement { get; set; } = null!;
+    [Parameter] public bool DragActive { get; set; }
+    [Parameter] public bool WatchProblems { get; set; }
+    [Parameter] public EventCallback LayoutChanged { get; set; }
     [Parameter] public EventCallback LeaveInteraction { get; set; }
 
     private TerminalPreviewSession? session;
@@ -45,13 +81,66 @@
     private bool pendingPaint;
     private string? error;
     private (string Json, int Columns, int Rows, string Theme) current;
+    private (int Width, int Height) currentCellSize;
     private (int X, int Y, long Buttons)? pointer;
     private PeriodicTimer? timer;
     private string? dragCandidate;
+    private string? dragLabel;
+    private LayoutDropPlacement? dropPreview;
+    private string? hoveredId;
+    private TuiNode? renderedSelection;
+
+    internal string? PreviewError => error;
+
+    internal IEnumerable<(string Id, string Property)> ClippedControls(TuiNode root) =>
+        session?.ClippedControls(root, Columns, Rows) ?? [];
+
+    internal List<(string Id, string Property, int Columns, int Rows)> CheckPresetClipping(
+        TuiNode root, IReadOnlyList<(string Name, int Columns, int Rows)> sizes) {
+        var result = new List<(string, string, int, int)>();
+        if (session is not { } active) {
+            return result;
+        }
+        try {
+            foreach (var size in sizes) {
+                active.Resize(size.Columns, size.Rows);
+                foreach (var (id, property) in active.ClippedControls(root, size.Columns, size.Rows)) {
+                    result.Add((id, property, size.Columns, size.Rows));
+                }
+            }
+        }
+        finally {
+            active.Resize(Columns, Rows);
+            Capture(active);
+            StateHasChanged();
+        }
+        return result;
+    }
+
+    internal void RevealSelection(TuiNode node) {
+        if (session is { } active && active.Reveal(LayoutRoot, node)) {
+            active.Frame();
+            Capture(active);
+            StateHasChanged();
+        }
+    }
 
     protected override void OnParametersSet() {
+        if (!DragActive || Interactive) {
+            ClearDropPreview();
+        }
+        var cellSize = (CellWidth, CellHeight);
+        if (cellSize != currentCellSize) {
+            currentCellSize = cellSize;
+            pendingPaint = source is not null;
+            ClearHover();
+        }
         var next = (Json, Columns, Rows, Theme);
         if (next == current) {
+            if (renderedSelection != Selected) {
+                renderedSelection = Selected;
+                RevealSelection(Selected);
+            }
             return;
         }
         bool resized = session is not null && current.Json == Json && current.Theme == Theme;
@@ -66,6 +155,10 @@
             }
             Capture(session!);
             error = null;
+            renderedSelection = Selected;
+            if (!resized && Selected != LayoutRoot) {
+                RevealSelection(Selected);
+            }
         }
         catch (Exception exception) when (exception is not OutOfMemoryException) {
             ShowPreviewError(exception);
@@ -77,7 +170,7 @@
             pendingPaint = false;
             ((IJSInProcessRuntime)Browser).InvokeVoid(
                 "fullscreenCanvas.draw", canvas, preview.Columns, preview.Rows,
-                TerminalPreviewSession.CellWidth, TerminalPreviewSession.CellHeight, preview.Cells, preview.Graphemes);
+                CellWidth, CellHeight, preview.Cells, preview.Graphemes);
         }
         return firstRender ? RefreshFramesAsync() : Task.CompletedTask;
     }
@@ -110,41 +203,75 @@
         }
     }
 
-    private Task SelectControl(MouseEventArgs mouse) {
+    private async Task SelectControl(MouseEventArgs mouse) {
+        if (!Interactive && mouse.Button == 0 && session?.IsNavigationHeader(Column(mouse), Row(mouse)) == true) {
+            await SendMouse(mouse, TerminalMouseKind.Down);
+            await SendMouse(mouse, TerminalMouseKind.Up);
+            return;
+        }
         string? id = session?.FindControl(Column(mouse), Row(mouse));
-        return !Interactive && id is not null ? Select.InvokeAsync(id) : Task.CompletedTask;
+        if (!Interactive && id is not null) {
+            await Select.InvokeAsync(id);
+        }
     }
 
     private async Task MouseDown(MouseEventArgs mouse) {
+        dragCandidate = null;
+        dragLabel = null;
         if (Interactive) {
-            await frame.FocusAsync();
             await SendMouse(mouse, TerminalMouseKind.Down);
+            await frame.FocusAsync(preventScroll: true);
         }
-        else {
-            dragCandidate = session?.FindControl(Column(mouse), Row(mouse));
+        else if (mouse.Button == 0) {
+            int column = Column(mouse);
+            int row = Row(mouse);
+            dragCandidate = session?.IsNavigationHeader(column, row) == false ? session.FindControl(column, row) : null;
+            dragLabel = dragCandidate is { } id ? DragLabel(id) : null;
         }
     }
 
-    private Task StartDrag() => !Interactive && dragCandidate is { } id
+    private Task StartDrag() => !Interactive && dragLabel is not null && dragCandidate is { } id
         ? BeginDrag.InvokeAsync(id)
         : Task.CompletedTask;
 
+    private Task FinishDrag() {
+        dragCandidate = null;
+        dragLabel = null;
+        ClearDropPreview();
+        return EndDrag.InvokeAsync();
+    }
+
+    private LayoutDropPoint DropPoint(DragEventArgs mouse) =>
+        session?.FindDropControl(mouse.OffsetX / CellWidth, mouse.OffsetY / CellHeight)
+        ?? new("", .5, .5, FromCanvas: true);
+
+    private void PreviewDrop(DragEventArgs mouse) {
+        dropPreview = DragActive && !Interactive ? ResolvePlacement(DropPoint(mouse)) : null;
+    }
+
+    private void ClearDropPreview() => dropPreview = null;
+
     private Task DropOnFrame(DragEventArgs mouse) {
+        ClearDropPreview();
         if (Interactive) {
             return Task.CompletedTask;
         }
 
-        return Drop.InvokeAsync(session?.FindDropControl(Column(mouse), mouse.OffsetY / TerminalPreviewSession.CellHeight) ?? ("", .5));
+        return Drop.InvokeAsync(DropPoint(mouse));
     }
 
     private Task MouseUp(MouseEventArgs mouse) => Interactive ? SendMouse(mouse, TerminalMouseKind.Up) : Task.CompletedTask;
 
     private Task MouseMove(MouseEventArgs mouse) {
         var cell = (Column(mouse), Row(mouse), mouse.Buttons);
-        if (!Interactive || cell == pointer) {
+        if (cell == pointer) {
             return Task.CompletedTask;
         }
         pointer = cell;
+        if (!Interactive) {
+            hoveredId = session?.FindControl(cell.Item1, cell.Item2);
+            return Task.CompletedTask;
+        }
         return Send(new TerminalMouseEvent {
             Kind = mouse.Buttons == 0 ? TerminalMouseKind.Move : TerminalMouseKind.Drag,
             Button = (mouse.Buttons & 1) != 0 ? TerminalMouseButton.Left : TerminalMouseButton.None,
@@ -153,6 +280,14 @@
             Modifiers = Modifiers(mouse.ShiftKey, mouse.CtrlKey, mouse.AltKey, mouse.MetaKey)
         });
     }
+
+    private void ClearHover() {
+        hoveredId = null;
+        pointer = null;
+    }
+
+    private string BoundsStyle((int X, int Y, int Width, int Height) bounds) =>
+        $"left: {bounds.X * CellWidth}px; top: {bounds.Y * CellHeight}px; width: {bounds.Width * CellWidth}px; height: {bounds.Height * CellHeight}px";
 
     private Task Wheel(WheelEventArgs wheel) => Interactive ? Send(new TerminalMouseEvent {
         Kind = TerminalMouseKind.Wheel,
@@ -226,13 +361,15 @@
     private Task Send(TerminalEvent input) {
         if (session is { } active) {
             active.Send(input);
-            Capture(active);
+            if (Capture(active) && WatchProblems) {
+                return LayoutChanged.InvokeAsync();
+            }
         }
         return Task.CompletedTask;
     }
 
-    private static int Column(MouseEventArgs mouse) => (int)(mouse.OffsetX / TerminalPreviewSession.CellWidth);
-    private static int Row(MouseEventArgs mouse) => (int)(mouse.OffsetY / TerminalPreviewSession.CellHeight);
+    private int Column(MouseEventArgs mouse) => (int)(mouse.OffsetX / CellWidth);
+    private int Row(MouseEventArgs mouse) => (int)(mouse.OffsetY / CellHeight);
     private static TerminalModifiers Modifiers(bool shift, bool ctrl, bool alt, bool meta) =>
         (shift ? TerminalModifiers.Shift : TerminalModifiers.None) | (ctrl ? TerminalModifiers.Ctrl : TerminalModifiers.None)
         | (alt ? TerminalModifiers.Alt : TerminalModifiers.None) | (meta ? TerminalModifiers.Meta : TerminalModifiers.None);
@@ -252,6 +389,9 @@
         session = null;
         source = null;
         pendingPaint = false;
-        pointer = null;
+        dragCandidate = null;
+        dragLabel = null;
+        ClearDropPreview();
+        ClearHover();
     }
 }

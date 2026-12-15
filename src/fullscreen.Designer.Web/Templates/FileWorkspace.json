@@ -17,20 +17,25 @@
     "Children": [
       { "Id": "heading", "Type": "Text", "Text": "FILE WORKSPACE  /  RELEASE STAGING", "Foreground": "#A8C9FF", "Bold": true },
       {
-        "Id": "filePanes", "Type": "HStack", "Spacing": 2,
+        "Id": "filePanes", "Type": "Grid",
+        "Options": { "Rows": ["Auto"], "Columns": [30, 2, "*"] },
         "Children": [
           {
-            "Id": "sourcePane", "Type": "VStack", "Width": 35,
+            "Id": "sourceCell", "Type": "GridCell",
             "Children": [
-              { "Id": "sourceLabel", "Type": "Text", "Text": "SOURCE / project" },
-              { "Id": "sourceFiles", "Type": "FTable", "Bind": "source", "SelectionBind": "sourceSelection", "Columns": ["Name", "Size"], "Height": 7 }
+              { "Id": "sourcePane", "Type": "VStack", "Children": [
+                { "Id": "sourceLabel", "Type": "Text", "Text": "SOURCE / project" },
+                { "Id": "sourceFiles", "Type": "FTable", "Bind": "source", "SelectionBind": "sourceSelection", "Columns": ["Name", "Size"], "Height": 7 }
+              ] }
             ]
           },
           {
-            "Id": "destinationPane", "Type": "VStack", "Width": 35,
+            "Id": "destinationCell", "Type": "GridCell", "Options": { "Column": 2 },
             "Children": [
-              { "Id": "destinationLabel", "Type": "Text", "Text": "DESTINATION / archive" },
-              { "Id": "destinationFiles", "Type": "FTable", "Bind": "destination", "SelectionBind": "destinationSelection", "Columns": ["Name", "Size"], "Height": 7 }
+              { "Id": "destinationPane", "Type": "VStack", "Children": [
+                { "Id": "destinationLabel", "Type": "Text", "Text": "DESTINATION / archive" },
+                { "Id": "destinationFiles", "Type": "FTable", "Bind": "destination", "SelectionBind": "destinationSelection", "Columns": ["Name", "Size"], "Height": 7 }
+              ] }
             ]
           }
         ]

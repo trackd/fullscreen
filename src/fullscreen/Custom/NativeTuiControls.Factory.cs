@@ -322,7 +322,7 @@ internal static partial class NativeTuiControls {
     }
 
     internal static bool IsInput(Visual visual) =>
-        visual is MaskedInput or PromptEditor or NumberBox<double> or Slider<double> or Switch
+        visual is MaskedInput or PromptEditor or CodeEditor or NumberBox<double> or Slider<double> or Switch
         or RadioButton
         or ColorPicker
         or HScrollBar
@@ -379,6 +379,7 @@ internal static partial class NativeTuiControls {
         visual switch {
             MaskedInput input => input.Value,
             PromptEditor prompt => prompt.Text,
+            CodeEditor editor => editor.Text,
             NumberBox<double> number => number.Value,
             Slider<double> slider => slider.Value,
             Switch toggle => toggle.IsOn,

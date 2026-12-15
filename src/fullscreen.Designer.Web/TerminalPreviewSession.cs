@@ -11,12 +11,11 @@ using XenoAtom.Terminal.UI.Collections;
 using XenoAtom.Terminal.UI.Controls;
 using XenoAtom.Terminal.UI.Hosting;
 using XenoAtom.Terminal.UI.Rendering;
+using XenoAtom.Terminal.UI.Styling;
 
 namespace fullscreen.Designer.Web;
 
 internal sealed class TerminalPreviewSession : IDisposable {
-    internal const int CellWidth = 10;
-    internal const int CellHeight = 20;
     internal const int MaxTableColumns = 32;
     internal const int MaxTableRows = 64;
 
@@ -31,6 +30,7 @@ internal sealed class TerminalPreviewSession : IDisposable {
     private static readonly MethodInfo HandleTerminalEvent = FindStep("HandleTerminalEvent");
     private static readonly MethodInfo TryGetDesiredCursor = FindStep("TryGetDesiredCursor");
     private readonly Dictionary<Visual, string> controlIds = [];
+    private readonly Dictionary<string, Visual> visualIds = new(StringComparer.OrdinalIgnoreCase);
     private readonly PreviewOutput output = new();
     private readonly VirtualTerminalBackend backend;
     private readonly TerminalSession terminalSession;
@@ -44,7 +44,6 @@ internal sealed class TerminalPreviewSession : IDisposable {
     internal TerminalPreviewSession(TuiDocument document, int columns, int rows, ThemePalette theme) {
         canvas = new TerminalCanvasFrame(theme.Foreground, theme.Background);
         var styles = new List<(TuiNode Node, Visual Control)>();
-        var visualIds = new Dictionary<string, Visual>(StringComparer.OrdinalIgnoreCase);
         root = new ScrollViewer(new ToastHost(Build(document.Root))) { HorizontalScrollEnabled = false };
         theme.Apply(root);
         foreach (var (_, control) in styles) {
@@ -94,6 +93,11 @@ internal sealed class TerminalPreviewSession : IDisposable {
                     NativeTuiControls.ConfigureVisualOptions(table, node);
                 }
                 control = table;
+                if (node.Type == "FTable" && node.Height is not null) {
+                    // Give the viewport the fixed height and let the table's border follow its rows.
+                    table.VerticalAlignment = Align.Start;
+                    control = new ScrollViewer(table) { HorizontalScrollEnabled = false };
+                }
             }
             else if (node.Type == "FLogView") {
                 control = new LogControl();
@@ -240,6 +244,96 @@ internal sealed class TerminalPreviewSession : IDisposable {
         return true;
     }
 
+    internal (int X, int Y, int Width, int Height)? FindControlBounds(string id) {
+        if (!visualIds.TryGetValue(id, out var visual)) {
+            return null;
+        }
+        var bounds = visual.Bounds;
+        if (bounds.Width <= 0 || bounds.Height <= 0) {
+            return null;
+        }
+        for (var ancestor = visual; ancestor is not null; ancestor = ancestor.Parent) {
+            if (!ancestor.IsVisible) {
+                return null;
+            }
+            if (ReferenceEquals(ancestor, root)) {
+                return (bounds.X, bounds.Y, bounds.Width, bounds.Height);
+            }
+        }
+        return null;
+    }
+
+    internal bool Reveal(TuiNode node, TuiNode selected) {
+        bool changed = false;
+        RevealPath(node, selected, ref changed);
+        return changed;
+    }
+
+    private bool RevealPath(TuiNode node, TuiNode selected, ref bool changed) {
+        if (node == selected) {
+            return true;
+        }
+        for (int index = 0; index < node.Children.Count; index++) {
+            if (!RevealPath(node.Children[index], selected, ref changed)) {
+                continue;
+            }
+            switch (visualIds.GetValueOrDefault(node.Id)) {
+                case TabControl tabs when tabs.SelectedIndex != index:
+                    tabs.SelectedIndex = index;
+                    changed = true;
+                    break;
+                case ContentSwitcher switcher when switcher.SelectedIndex != index:
+                    switcher.SelectedIndex = index;
+                    changed = true;
+                    break;
+                case Collapsible { IsExpanded: false } section:
+                    section.IsExpanded = true;
+                    changed = true;
+                    break;
+            }
+            return true;
+        }
+        return false;
+    }
+
+    internal IEnumerable<(string Id, string Property)> ClippedControls(TuiNode node, int columns, int rows) {
+        var bounds = FindControlBounds(node.Id);
+        if (node.Width > columns || bounds is { } x && (x.X < 0 || x.X + x.Width > columns || node.Width > x.Width)) {
+            yield return (node.Id, "Width");
+        }
+        else if (node.Height > rows || bounds is { } y && (y.Y < 0 || y.Y + y.Height > rows || node.Height > y.Height)) {
+            yield return (node.Id, "Height");
+        }
+        if (node.Type == "ScrollViewer") {
+            yield break;
+        }
+        foreach (var child in node.Children) {
+            foreach (var item in ClippedControls(child, columns, rows)) {
+                yield return item;
+            }
+        }
+    }
+
+    internal bool IsNavigationHeader(int column, int row) {
+        for (var hit = root.HitTest(column, row); hit is not null; hit = hit.Parent) {
+            if (hit is TabControl tabs && tabs.IsEnabled) {
+                foreach (var page in tabs.Tabs) {
+                    var header = page.Header.Bounds;
+                    if (header.Height > 0 && row >= tabs.Bounds.Y && row < header.Y + header.Height) {
+                        return true;
+                    }
+                }
+            }
+            if (hit is Collapsible { IsEnabled: true, Header: { } heading }) {
+                var header = heading.Bounds;
+                if (row >= header.Y && row < header.Y + header.Height) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     internal string? FindControl(int column, int row) {
         for (var hit = root.HitTest(column, row); hit is not null; hit = hit.Parent) {
             if (controlIds.TryGetValue(hit, out var id)) {
@@ -249,15 +343,16 @@ internal sealed class TerminalPreviewSession : IDisposable {
         return null;
     }
 
-    internal (string Id, double Vertical)? FindDropControl(int column, double row) {
-        for (var hit = root.HitTest(column, (int)row); hit is not null; hit = hit.Parent) {
+    internal LayoutDropPoint FindDropControl(double column, double row) {
+        for (var hit = root.HitTest((int)column, (int)row); hit is not null; hit = hit.Parent) {
             if (controlIds.TryGetValue(hit, out var id)) {
                 var bounds = hit.Bounds;
-                return (id, (row - bounds.Y) / Math.Max(1, bounds.Height));
+                return new(id, (column - bounds.X) / Math.Max(1, bounds.Width),
+                    (row - bounds.Y) / Math.Max(1, bounds.Height), FromCanvas: true);
             }
         }
 
-        return null;
+        return new("", .5, .5, FromCanvas: true);
     }
 
     internal void Send(TerminalEvent input) {

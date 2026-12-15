@@ -1,0 +1,37 @@
+{
+  "Version": 1,
+  "Title": "Studio routing",
+  "State": {
+    "dialogue": 72,
+    "music": 35,
+    "effects": 28,
+    "monitor": true,
+    "cueNotes": "Wait for the guest microphone before rolling.\nFade music under dialogue.\nBring effects up at the second cue."
+  },
+  "Root": {
+    "Id": "studio", "Type": "VStack", "Spacing": 1,
+    "Children": [
+      { "Id": "title", "Type": "TextBlock", "Text": "STUDIO ROUTING / SESSION 04", "Bold": true },
+      {
+        "Id": "channels", "Type": "WrapHStack", "Options": { "Spacing": 2 },
+        "Children": [
+          { "Id": "dialogueStrip", "Type": "Group", "Text": "Dialogue", "Width": 20, "Children": [
+            { "Id": "dialogueGain", "Type": "Slider", "Bind": "dialogue", "Options": { "Minimum": 0, "Maximum": 100 } }
+          ] },
+          { "Id": "musicStrip", "Type": "Group", "Text": "Music", "Width": 20, "Children": [
+            { "Id": "musicGain", "Type": "Slider", "Bind": "music", "Options": { "Minimum": 0, "Maximum": 100 } }
+          ] },
+          { "Id": "effectsStrip", "Type": "Group", "Text": "Effects", "Width": 20, "Children": [
+            { "Id": "effectsGain", "Type": "Slider", "Bind": "effects", "Options": { "Minimum": 0, "Maximum": 100 } }
+          ] }
+        ]
+      },
+      { "Id": "monitorBus", "Type": "Switch", "Bind": "monitor", "Children": [
+        { "Id": "monitorLabel", "Type": "TextBlock", "Text": "Headphone monitor" }
+      ] },
+      { "Id": "mute", "Type": "CheckBox", "Text": "Mute preview" },
+      { "Id": "cueTitle", "Type": "TextBlock", "Text": "CUE NOTES", "Bold": true },
+      { "Id": "notes", "Type": "TextArea", "Bind": "cueNotes", "Height": 6 }
+    ]
+  }
+}

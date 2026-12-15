@@ -35,7 +35,7 @@
         ]
       },
       { "Id": "processHeading", "Type": "Text", "Text": "BUSIEST PROCESSES", "Bold": true },
-      { "Id": "processRows", "Type": "FTable", "Bind": "processes", "Columns": ["Process", "CPU", "MemoryMB"], "Height": 6 },
+      { "Id": "processRows", "Type": "FTable", "Bind": "processes", "Columns": ["Process", "CPU", "MemoryMB"], "Height": 7 },
       { "Id": "sample", "Type": "Text", "Text": "Sample telemetry" }
     ]
   }
