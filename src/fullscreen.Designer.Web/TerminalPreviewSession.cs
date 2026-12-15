@@ -21,6 +21,11 @@ internal sealed class TerminalPreviewSession : IDisposable {
     internal const int MaxTableColumns = 32;
     internal const int MaxTableRows = 64;
 
+    private static readonly Comparer<string> ReverseTableColumnOrder = Comparer<string>.Create(static (left, right) => {
+        int comparison = StringComparer.OrdinalIgnoreCase.Compare(right, left);
+        return comparison == 0 ? StringComparer.Ordinal.Compare(right, left) : comparison;
+    });
+
     // The pinned XenoAtom package exposes frame stepping internally, like fullscreen's PTY-free tests.
     private static readonly MethodInfo BeginRun = FindStep("BeginRun");
     private static readonly MethodInfo EndRun = FindStep("EndRun");
@@ -143,7 +148,7 @@ internal sealed class TerminalPreviewSession : IDisposable {
         var records = PreviewItems(data);
         if (columns.Length == 0) {
             columns = records.OfType<IDictionary>().FirstOrDefault() is { } first
-                ? [.. first.Keys.OfType<string>().Take(MaxTableColumns).Order(StringComparer.OrdinalIgnoreCase)]
+                ? InferTableColumns(first)
                 : ["Value"];
         }
         int columnCount = Math.Min(columns.Length, MaxTableColumns);
@@ -160,6 +165,24 @@ internal sealed class TerminalPreviewSession : IDisposable {
             table.RowCells.Add(cells);
         }
         return table;
+    }
+
+    private static string[] InferTableColumns(IDictionary record) {
+        // Keep only the alphabetically first preview columns, even when dictionary order varies.
+        var columns = new PriorityQueue<string, string>(MaxTableColumns, ReverseTableColumnOrder);
+        foreach (string column in record.Keys.OfType<string>()) {
+            if (columns.Count < MaxTableColumns) {
+                columns.Enqueue(column, column);
+            }
+            else {
+                columns.EnqueueDequeue(column, column);
+            }
+        }
+        var ordered = new string[columns.Count];
+        for (int index = ordered.Length - 1; index >= 0; index--) {
+            ordered[index] = columns.Dequeue();
+        }
+        return ordered;
     }
 
     private static object?[] PreviewItems(object? value) => value as object?[] ?? (value is null ? [] : [value]);

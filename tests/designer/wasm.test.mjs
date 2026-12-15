@@ -171,8 +171,7 @@ test('table previews bound inferred and explicit columns without truncating expo
         await dialog.getByRole('button', { name: 'Replace layout' }).click();
         await dialog.waitFor({ state: 'hidden' });
         const frame = page.locator('.terminal-frame');
-        await frame.locator('svg text').filter({ hasText: 'K031' }).first().waitFor();
-        assert.doesNotMatch(await readFrame(frame), /K032/);
+        assert.deepEqual((await readFrame(frame)).match(/K\d{3}/g), columns.slice(0, 32));
         await page.getByRole('button', { name: 'Layout JSON', exact: true }).click();
         const saved = JSON.parse(await page.getByRole('textbox', { name: 'Layout JSON' }).inputValue());
         assert.equal(Object.keys(saved.State.rows[0]).length, 256);
