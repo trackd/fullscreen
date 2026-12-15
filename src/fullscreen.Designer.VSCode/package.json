@@ -2,7 +2,7 @@
   "name": "fullscreen-designer",
   "displayName": "fullscreen Designer",
   "description": "Design terminal interfaces in VS Code with drag-and-drop controls, interactive previews, and export to PowerShell or XenoAtom C#.",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "publisher": "trackd",
   "license": "MIT",
   "icon": "icon.png",
