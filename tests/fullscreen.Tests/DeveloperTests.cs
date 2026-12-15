@@ -501,12 +501,12 @@ public sealed partial class DeveloperTests {
         }
     }
     private sealed class GitFixture : IDisposable {
-        public string Root { get; } = Path.Combine(Path.GetTempPath(), "Fullscreen-Git-" + Guid.NewGuid().ToString("N"));
+        public string Root { get; } = Path.Combine(Path.GetTempPath(), "fullscreen-Git-" + Guid.NewGuid().ToString("N"));
         public GitFixture() =>
             Directory.CreateDirectory(Root);
         public async Task Init() {
             await Git("init", "--initial-branch=main");
-            await Git("config", "user.name", "Fullscreen Test");
+            await Git("config", "user.name", "fullscreen Test");
             await Git("config", "user.email", "test@example.invalid");
             await Git("config", "commit.gpgsign", "false");
             await Git("config", "core.autocrlf", "false");
@@ -517,7 +517,7 @@ public sealed partial class DeveloperTests {
             (await new CommandRunner().RunAsync(new("git", Root, arguments), default)).RequireSuccess();
         public void Dispose() {
             string path = Path.GetFullPath(Root), temp = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.GetTempPath()));
-            if (Path.GetDirectoryName(path) != temp || !Path.GetFileName(path).StartsWith("Fullscreen-Git-", StringComparison.Ordinal)) {
+            if (Path.GetDirectoryName(path) != temp || !Path.GetFileName(path).StartsWith("fullscreen-Git-", StringComparison.Ordinal)) {
                 throw new InvalidOperationException("Unsafe fixture cleanup.");
             }
 

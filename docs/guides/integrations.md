@@ -1,6 +1,6 @@
 # Optional integrations
 
-Fullscreen's built-in apps and Markdown control work without additional PowerShell modules.
+fullscreen's built-in apps and Markdown control work without additional PowerShell modules.
 Optional integrations add syntax highlighting, image decoding, or access to an external
 service.
 
@@ -29,7 +29,7 @@ layout defaults.
 | TextMate version | Rendering path |
 | --- | --- |
 | Earlier than 0.4.0 | Existing Spectre renderable through fullscreen's Spectre bridge |
-| 0.4.0 or newer | `Format-TextMate -OutputFormat Fullscreen`, attached as a native XenoAtom visual |
+| 0.4.0 or newer | `Format-TextMate -OutputFormat fullscreen`, attached as a native XenoAtom visual |
 | Not available | Source stays readable as plain text; default Markdown uses the built-in renderer |
 
 **TextMate 0.4.0 is still in development.** Native output is being refined in [TextMate PR
@@ -55,7 +55,7 @@ New-TuiDefinition -Title 'Source' -Root $source -State @{
 renamed. `Language` accepts a TextMate language ID or an extension, such as `powershell` or
 `.ps1`.
 
-Fullscreen loads an installed TextMate module when highlighting is requested; it never
+fullscreen loads an installed TextMate module when highlighting is requested; it never
 installs one automatically. To use a development build, import that build before starting
 the TUI. Load fullscreen first so native output uses its XenoAtom assembly and load context.
 
@@ -120,7 +120,7 @@ Image and Markdown accept `Protocol = 'Auto'`, `'Kitty'`, `'Sixel'`, or `'Inline
 This is separate from the chart renderer. An explicit choice overrides detection but does
 not convert an incompatible file silently.
 
-Kitty also accepts decoded RGB/RGBA and palette-indexed pixels. Fullscreen's dependency-free
+Kitty also accepts decoded RGB/RGBA and palette-indexed pixels. fullscreen's dependency-free
 file transport sends PNG data directly; it does not decode those pixel formats itself.
 
 Images crossing a popup or scroll-viewport edge remain hidden until fully visible. See

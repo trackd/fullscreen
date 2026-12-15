@@ -360,7 +360,7 @@ if ($DefinitionOnly.IsPresent) {
     return $layout
 }
 
-if (-not $session -and -not ('Fullscreen.Examples.RouteProbe' -as [type])) {
+if (-not $session -and -not ('fullscreen.Examples.RouteProbe' -as [type])) {
     Add-Type -TypeDefinition @'
 using System;
 using System.Collections.Generic;
@@ -372,7 +372,7 @@ using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace Fullscreen.Examples;
+namespace fullscreen.Examples;
 
 public sealed record HopReply(int Hop, string Address, string Status, double Milliseconds, bool Reached);
 public sealed record RouteSweep(string Destination, HopReply[] Hops, string Error);
@@ -684,7 +684,7 @@ try {
         if ($null -eq $trace.Pending) {
             $elapsed = $trace.Clock.ElapsedMilliseconds
             if ($elapsed -ge $trace.NextSweep) {
-                $trace.Pending = [Fullscreen.Examples.RouteProbe]::TraceAsync(
+                $trace.Pending = [fullscreen.Examples.RouteProbe]::TraceAsync(
                     $trace.Target, $trace.MaxHop, $trace.Timeout, $trace.Token
                 )
                 $trace.NextSweep = $elapsed + $trace.Interval

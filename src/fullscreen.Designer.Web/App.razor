@@ -48,7 +48,8 @@
                         <summary>@category.Key</summary>
                         <div class="control-grid">
                             @foreach (var control in category) {
-                                <button class="control" data-control="@control.Name" title="@control.Description" @onclick="() => Add(control.Name)">
+                                <button class="control" data-control="@control.Name" title="@control.Description" draggable="true"
+                                        @ondragstart="() => BeginPaletteDrag(control.Name)" @ondragend="EndLayoutDrag" @onclick="() => Add(control.Name)">
                                     <span class="control-icon" aria-hidden="true">@ControlIcon(control.Name)</span>@ControlLabel(control.Name)
                                 </button>
                             }
@@ -59,7 +60,8 @@
         </section>
         <section class="panel layers">
             <h2>Layers</h2>
-            <LayerTree Node="document.Root" Selected="selected" Select="Select" />
+            <LayerTree Node="document.Root" Selected="selected" Select="Select" CanDrag="false"
+                       BeginDrag="BeginLayoutDrag" EndDrag="EndLayoutDrag" Drop="DropControl" />
         </section>
     </aside>
 
@@ -68,28 +70,35 @@
             <div class="panel-heading">
                 <h2>Layout preview</h2>
                 <div class="preview-size">
+                    <label>Terminal theme
+                        <select @bind="previewTheme" @bind:after="Refresh">
+                            @foreach (string name in fullscreen.Themes.ThemeCatalog.Names) {
+                                <option value="@name">@name</option>
+                            }
+                        </select>
+                    </label>
                     <label title="Click the terminal to focus it. Escape returns to layout selection."><input type="checkbox" @bind="interactWithPreview"> Interact</label>
                     <label>Columns
-                        <select @bind="columns"><option value="40">40</option><option value="60">60</option><option value="80">80</option></select>
+                        <input type="number" min="1" max="@MaxPreviewDimension" step="1"
+                               @bind:get="columns" @bind:set="value => ResizePreview(value, rows)">
                     </label>
                     <label>Rows
-                        <select @bind="rows">
-                            <option value="12">12</option>
-                            <option value="20">20</option>
-                            <option value="24">24</option>
-                            <option value="32">32</option>
-                            <option value="40">40</option>
-                        </select>
+                        <input type="number" min="1" max="@MaxPreviewDimension" step="1"
+                               @bind:get="rows" @bind:set="value => ResizePreview(columns, value)">
                     </label>
                 </div>
             </div>
+            @if (previewSizeError is not null) {
+                <p class="status" role="status">@previewSizeError</p>
+            }
             <div class="stage">
                 <div class="terminal" style="@($"--columns: {columns}; --rows: {rows}; --cell-width: {TerminalPreviewSession.CellWidth}px; --cell-height: {TerminalPreviewSession.CellHeight}px")">
                     <div class="terminal-bar"><span aria-hidden="true">›_</span> @document.Title</div>
                     <div class="terminal-body">
                         @if (valid) {
-                            <TerminalPreview Json="@json" Title="@document.Title" Columns="columns" Rows="rows"
+                            <TerminalPreview Json="@json" Title="@document.Title" Columns="columns" Rows="rows" Theme="@previewTheme"
                                              Interactive="interactWithPreview" Select="SelectPreviewControl"
+                                             BeginDrag="BeginLayoutDrag" EndDrag="EndLayoutDrag" Drop="DropControl"
                                              LeaveInteraction="() => interactWithPreview = false" />
                         }
                     </div>
@@ -127,8 +136,11 @@
             <label>App title<input maxlength="512" value="@document.Title" @onchange="EditTitle"></label>
         }
         <div class="selected-control"><strong>@ControlLabel(selected.Type)</strong><code>@selected.Id</code></div>
-        @if (selected.Type is "FTable" or "Table") {
-            <p class="import-hint">Preview shows up to 64 rows from the layout state. fullscreen table actions run locally.</p>
+        @if (PreviewSamples.For(selected, document.State.ContainsKey(selected.Bind)) is not null) {
+            <p class="import-hint">Preview uses sample data. Add Items or set the bound value in the layout JSON to use your own data.</p>
+        }
+        @if (selected.Type is "FTable" or "Table" or "DataGridControl") {
+            <p class="import-hint">Preview shows up to @TerminalPreviewSession.MaxTableRows rows and @TerminalPreviewSession.MaxTableColumns columns. fullscreen table actions run locally.</p>
         }
         <div class="properties" @key="selected">
             @foreach (var group in TuiControlCatalog.GetProperties(selected.Type).GroupBy(property => property.Group)) {

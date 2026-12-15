@@ -178,7 +178,7 @@ public sealed class ChartFeatureTests {
         var chart = new Chart([1, 4, 2]);
         await using var app = new TerminalApp(chart, session.Instance, new TerminalAppOptions { GraphicsPresenter = presenter });
         Assert.IsTrue(app.IsGraphicsPresentationEnabled);
-        Assert.IsFalse(chart.UseSixel, "A foreign presenter cannot render Fullscreen's chart payloads.");
+        Assert.IsFalse(chart.UseSixel, "A foreign presenter cannot render fullscreen's chart payloads.");
         Assert.IsFalse(ChartPresenters.Supports(app, GraphKind.Line));
     }
     [TestMethod]

@@ -143,7 +143,7 @@ public sealed class MonitorCapabilityTests {
         var frame = new CollectorFrame { GpuCount = 1 };
         frame.Gpus[0] = new("NVML fixture", "NVML", 50, 1024, 2048, 40);
         var original = frame.Gpus[0];
-        string missing = Path.Combine(Path.GetTempPath(), "Fullscreen-DRM-" + Guid.NewGuid().ToString("N"));
+        string missing = Path.Combine(Path.GetTempPath(), "fullscreen-DRM-" + Guid.NewGuid().ToString("N"));
         Assert.AreEqual(CollectorCapabilities.None, GpuSampler.SampleDrm(frame, missing));
         Assert.AreEqual(1, frame.GpuCount);
         Assert.AreEqual(original, frame.Gpus[0]);
@@ -151,7 +151,7 @@ public sealed class MonitorCapabilityTests {
 
     [TestMethod]
     public void DrmCapabilitiesFollowOnlyExposedCounters() {
-        string root = Path.Combine(Path.GetTempPath(), "Fullscreen-DRM-" + Guid.NewGuid().ToString("N"));
+        string root = Path.Combine(Path.GetTempPath(), "fullscreen-DRM-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         try {
             var frame = new CollectorFrame();

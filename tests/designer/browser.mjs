@@ -51,6 +51,10 @@ export async function openBrowser(t, origin) {
 }
 
 export async function readFrame(locator) {
+    const inline = locator.locator('svg');
+    if (await inline.count()) {
+        return inline.evaluate(svg => svg.outerHTML);
+    }
     const source = await locator.getAttribute('src');
     return Buffer.from(source.split(',')[1], 'base64').toString('utf8');
 }

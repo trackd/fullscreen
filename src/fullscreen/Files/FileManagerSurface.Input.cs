@@ -537,7 +537,7 @@ public sealed partial class FileManagerSurface {
     private void Help() {
         Dialog? dialog = null;
         dialog = new Dialog {
-            Title = new TextBlock("Fullscreen Files"),
+            Title = new TextBlock("fullscreen Files"),
             IsModal = true,
             Width = Math.Max(24, Math.Min(76, Bounds.Width - 4)),
             Content = new VStack(

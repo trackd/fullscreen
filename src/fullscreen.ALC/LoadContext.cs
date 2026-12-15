@@ -2,7 +2,7 @@ using System.Reflection;
 using System.Runtime.Loader;
 
 namespace fullscreen.ALC;
-/// <summary>Loads Fullscreen and its managed dependencies privately so other modules' versions cannot conflict.</summary>
+/// <summary>Loads fullscreen and its managed dependencies privately so other modules' versions cannot conflict.</summary>
 public sealed class LoadContext : AssemblyLoadContext {
     private static readonly Lock s_sync = new();
     private static Assembly? s_module;
@@ -26,7 +26,7 @@ public sealed class LoadContext : AssemblyLoadContext {
     public static Assembly Initialize() {
         lock (s_sync) {
             if (s_module is null) {
-                string directory = Path.GetDirectoryName(typeof(LoadContext).Assembly.Location) ?? throw new InvalidOperationException("Unable to determine the Fullscreen module directory.");
+                string directory = Path.GetDirectoryName(typeof(LoadContext).Assembly.Location) ?? throw new InvalidOperationException("Unable to determine the fullscreen module directory.");
                 s_module = new LoadContext(directory).LoadFromAssemblyPath(Path.Join(directory, "fullscreen.dll"));
             }
 

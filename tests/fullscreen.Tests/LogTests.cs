@@ -94,7 +94,7 @@ public sealed class LogTests {
         Assert.IsTrue(Task.Run(reader.Dispose, TestContext.CancellationToken).Wait(TimeSpan.FromSeconds(3), TestContext.CancellationToken), "Cancellation must unblock a full producer channel.");
     }
     private sealed class LogFixture : IDisposable {
-        private readonly string _root = Path.Combine(Path.GetTempPath(), "Fullscreen-Logs-" + Guid.NewGuid().ToString("N"));
+        private readonly string _root = Path.Combine(Path.GetTempPath(), "fullscreen-Logs-" + Guid.NewGuid().ToString("N"));
         public LogFixture() =>
             Directory.CreateDirectory(_root);
         public string Write(string name, string content) {
@@ -104,7 +104,7 @@ public sealed class LogTests {
         }
         public void Dispose() {
             string resolved = Path.GetFullPath(_root);
-            if (!Path.GetDirectoryName(resolved)!.Equals(Path.TrimEndingDirectorySeparator(Path.GetTempPath()), OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal) || !Path.GetFileName(resolved).StartsWith("Fullscreen-Logs-", StringComparison.Ordinal)) {
+            if (!Path.GetDirectoryName(resolved)!.Equals(Path.TrimEndingDirectorySeparator(Path.GetTempPath()), OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal) || !Path.GetFileName(resolved).StartsWith("fullscreen-Logs-", StringComparison.Ordinal)) {
                 throw new InvalidOperationException("Unsafe fixture cleanup");
             }
 

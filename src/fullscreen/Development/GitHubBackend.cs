@@ -531,7 +531,7 @@ public sealed partial class GitHubBackend : IDeveloperBackend {
                         $"actions/runs/{run.Id}/pending_deployments",
                         token,
                         "POST",
-                        new { environment_ids = pending.Environments, state = "approved", comment = "Approved from Fullscreen after reviewing pending environments." }
+                        new { environment_ids = pending.Environments, state = "approved", comment = "Approved from fullscreen after reviewing pending environments." }
                     ).ConfigureAwait(false);
                     return "Environment approval submitted.";
                 }));

@@ -15,7 +15,7 @@ internal sealed class FullscreenChrome : Visual {
     private readonly Themes.ThemePalette _palette;
     private readonly Button _close;
     private readonly TerminalDiagnosticsOverlay _diagnostics = new();
-    private const string DiagnosticsDetailsCommand = "Fullscreen.Diagnostics.Details";
+    private const string DiagnosticsDetailsCommand = "fullscreen.Diagnostics.Details";
     private Command? _diagnosticsCommand;
     private Visual? _layer;
     private Visual? _diagnosticsFocus;

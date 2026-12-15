@@ -8,7 +8,7 @@ using XenoAtom.Terminal.UI.Geometry;
 using System.Collections.Concurrent;
 
 namespace fullscreen.Custom;
-/// <summary>Native widgets use the UI assembly already shipped by Fullscreen.</summary>
+/// <summary>Native widgets use the UI assembly already shipped by fullscreen.</summary>
 internal static partial class NativeTuiControls {
     private static readonly Dictionary<string, Type> Types = CreateTypes();
     private static readonly Dictionary<string, Type> Enums = typeof(Visual).Assembly.GetExportedTypes().Where(type => type.IsEnum).Append(typeof(DayOfWeek)).Append(typeof(ConsoleColor)).GroupBy(type => type.Name, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
@@ -143,15 +143,29 @@ internal static partial class NativeTuiControls {
             }
 
             var property = ConfigurableProperties(visual.GetType()).Single(property => property.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
-            try {
-                property.SetValue(visual, ConvertValue(value, property.PropertyType));
+            ConfigureProperty(visual, node, property, value);
+        }
+    }
+
+    internal static void ConfigureVisualOptions(Visual visual, TuiNode node) {
+        foreach (var (name, value) in node.Options) {
+            var property = ConfigurableProperties(typeof(Visual))
+                .FirstOrDefault(property => property.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+            if (property is not null) {
+                ConfigureProperty(visual, node, property, value);
             }
-            catch (TargetInvocationException error) {
-                throw new ArgumentException(
-                    $"Control '{node.Id}', native property '{name}': {error.InnerException?.Message}",
-                    error.InnerException
-                );
-            }
+        }
+    }
+
+    private static void ConfigureProperty(Visual visual, TuiNode node, PropertyInfo property, JsonElement value) {
+        try {
+            property.SetValue(visual, ConvertValue(value, property.PropertyType));
+        }
+        catch (TargetInvocationException error) {
+            throw new ArgumentException(
+                $"Control '{node.Id}', native property '{property.Name}': {error.InnerException?.Message}",
+                error.InnerException
+            );
         }
     }
 

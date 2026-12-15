@@ -137,12 +137,12 @@ public sealed class ReviewRegressionTests {
     }
 
     private sealed class Fixture : IDisposable {
-        public string Root { get; } = Path.Combine(Path.GetTempPath(), "Fullscreen-Review-" + Guid.NewGuid().ToString("N"));
+        public string Root { get; } = Path.Combine(Path.GetTempPath(), "fullscreen-Review-" + Guid.NewGuid().ToString("N"));
         public Fixture() =>
             Directory.CreateDirectory(Root);
         public void Dispose() {
             string full = Path.GetFullPath(Root);
-            if (Path.GetDirectoryName(full) != Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.GetTempPath())) || !Path.GetFileName(full).StartsWith("Fullscreen-Review-", StringComparison.Ordinal)) {
+            if (Path.GetDirectoryName(full) != Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.GetTempPath())) || !Path.GetFileName(full).StartsWith("fullscreen-Review-", StringComparison.Ordinal)) {
                 throw new InvalidOperationException("Unsafe fixture path.");
             }
 

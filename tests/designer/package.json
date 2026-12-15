@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "test:bridge": "node --test editor-bridge.test.mjs",
-    "test:wasm": "node --test wasm.test.mjs",
+    "test:wasm": "node --test wasm.test.mjs palette.test.mjs",
     "test:web": "node --test web.test.mjs"
   },
   "devDependencies": {

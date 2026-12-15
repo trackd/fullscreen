@@ -126,7 +126,7 @@ unknown. Process totals are per account, not per login.
 FileCommander accepts Path and SecondaryPath for its two panes. ObjectExplorer accepts Bind,
 Columns and SelectionBind for deep inspection of an object collection.
 
-Fullscreen's custom controls are available through the same catalog, constructor, designer
+fullscreen's custom controls are available through the same catalog, constructor, designer
 and definition export commands.
 
 | Control | Reusable behavior |

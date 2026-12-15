@@ -53,7 +53,7 @@ Describe 'ObjectTable' -Tag 'Integration' {
         $jsonView = [Enum]::Parse($viewType, 'Json')
         $global:fullscreenFormatHits = 0
         $global:fullscreenHiddenHits = 0
-        $formatPath = Join-Path -Path ($TestDrive) -ChildPath ('Fullscreen-ObjectView-' + [guid]::NewGuid().ToString('N') + '.format.ps1xml')
+        $formatPath = Join-Path -Path ($TestDrive) -ChildPath ('fullscreen-ObjectView-' + [guid]::NewGuid().ToString('N') + '.format.ps1xml')
         try {
             $formatXml = @'
 <Configuration><ViewDefinitions><View><Name>FullscreenLazyView</Name><ViewSelectedBy><TypeName>fullscreen.Tests.LazyView</TypeName></ViewSelectedBy><TableControl><TableHeaders><TableColumnHeader><Label>Display name</Label><Width>22</Width></TableColumnHeader><TableColumnHeader><Label>Double count</Label><Alignment>Right</Alignment></TableColumnHeader></TableHeaders><TableRowEntries><TableRowEntry><TableColumnItems><TableColumnItem><PropertyName>Name</PropertyName></TableColumnItem><TableColumnItem><ScriptBlock>$global:fullscreenFormatHits++; $_.Count * 2</ScriptBlock><FormatString>N2</FormatString></TableColumnItem></TableColumnItems></TableRowEntry></TableRowEntries></TableControl></View></ViewDefinitions></Configuration>
@@ -148,7 +148,7 @@ Describe 'ObjectTable' -Tag 'Integration' {
                 }
             }
             Update-FormatData
-            if ([System.IO.Path]::GetFileName($formatPath).StartsWith('Fullscreen-ObjectView-') -and [System.IO.Path]::GetDirectoryName($formatPath) -eq [System.IO.Path]::TrimEndingDirectorySeparator($TestDrive)) { Remove-Item -LiteralPath $formatPath -Force -ErrorAction SilentlyContinue }
+            if ([System.IO.Path]::GetFileName($formatPath).StartsWith('fullscreen-ObjectView-') -and [System.IO.Path]::GetDirectoryName($formatPath) -eq [System.IO.Path]::TrimEndingDirectorySeparator($TestDrive)) { Remove-Item -LiteralPath $formatPath -Force -ErrorAction SilentlyContinue }
             Remove-Variable -Name fullscreenFormatHits, fullscreenHiddenHits -Scope Global -ErrorAction SilentlyContinue
         }
     }

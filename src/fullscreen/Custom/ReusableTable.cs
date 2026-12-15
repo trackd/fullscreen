@@ -5,7 +5,7 @@ using XenoAtom.Terminal.UI.Geometry;
 using XenoAtom.Terminal.UI.Layout;
 
 namespace fullscreen.Custom;
-/// <summary>Existing Fullscreen table surface, composed as a custom-TUI widget.</summary>
+/// <summary>Existing fullscreen table surface, composed as a custom-TUI widget.</summary>
 public sealed class ReusableTable : Visual {
     private readonly TuiNode _node;
     private object? _pending;

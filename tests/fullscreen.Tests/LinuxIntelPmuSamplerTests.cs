@@ -158,7 +158,7 @@ public sealed class LinuxIntelPmuSamplerTests {
         public override void Dispose() { }
     }
     private sealed class Fixture : IDisposable {
-        internal string Root { get; } = Path.Combine(Path.GetTempPath(), "Fullscreen-PMU-" + Guid.NewGuid().ToString("N"));
+        internal string Root { get; } = Path.Combine(Path.GetTempPath(), "fullscreen-PMU-" + Guid.NewGuid().ToString("N"));
         internal Fixture() => Directory.CreateDirectory(Root);
         internal string AddXe() {
             string path = Path.Combine(Root, "xe_0000_13_00.0");

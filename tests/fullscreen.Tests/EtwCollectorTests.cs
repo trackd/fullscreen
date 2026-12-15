@@ -213,7 +213,7 @@ public sealed class EtwCollectorTests {
             var endpoint = (IPEndPoint)receiver.Client.LocalEndPoint!;
             byte[] payload = new byte[1024];
             byte[] diskPayload = new byte[1024 * 1024];
-            string file = Path.Combine(Path.GetTempPath(), "Fullscreen-ETW-" + Guid.NewGuid().ToString("N") + ".tmp");
+            string file = Path.Combine(Path.GetTempPath(), "fullscreen-ETW-" + Guid.NewGuid().ToString("N") + ".tmp");
             try {
                 using var output = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.Read, 4096, FileOptions.WriteThrough);
                 bool sawNetwork = false, sawDisk = false;

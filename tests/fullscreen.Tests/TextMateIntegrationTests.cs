@@ -22,7 +22,7 @@ public sealed class TextMateIntegrationTests {
             var state = InitialSessionState.CreateDefault2();
             // This runspace loads only our generated fixture module. Avoid inheriting
             // the runner's script policy without changing process or machine policy.
-            state.AuthorizationManager = new AuthorizationManager("Fullscreen.TextMateFixture");
+            state.AuthorizationManager = new AuthorizationManager("fullscreen.TextMateFixture");
             return RunspaceFactory.CreateRunspace(state);
         }
         internal ModuleFixture(string version) {

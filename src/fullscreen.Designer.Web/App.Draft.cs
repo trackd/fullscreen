@@ -1,7 +1,7 @@
 using fullscreen.Custom;
 using Microsoft.JSInterop;
 
-namespace Fullscreen.Designer.Web;
+namespace fullscreen.Designer.Web;
 
 public partial class App {
     private const string DraftKey = "fullscreen-designer.layout-draft.v1";

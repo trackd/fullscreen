@@ -64,10 +64,11 @@ public static class TuiScriptExporter {
             throw new ArgumentException("LinkedLayout cannot be combined with Script:$false.");
         }
         string name = Path.GetFileName(layout);
-        string marker = "# Fullscreen linked layout: " + TuiDataFile.EscapeSingleQuotedStringContent(name);
+        string marker = LinkedLayoutMarker(name);
         bool exists = File.Exists(script);
         bool scriptTarget = Path.GetExtension(path).Equals(".ps1", StringComparison.OrdinalIgnoreCase);
-        if (scriptTarget && exists && !File.ReadLines(script).Contains(marker, StringComparer.Ordinal)) {
+        string legacyMarker = "# Fullscreen linked layout: " + EscapeCommentText(TuiDataFile.EscapeSingleQuotedStringContent(name));
+        if (scriptTarget && exists && !File.ReadLines(script).Any(line => line == marker || line == legacyMarker)) {
             throw new IOException("The existing script is not linked to this layout. Choose a new .ps1 path to preserve its code.");
         }
 
@@ -88,15 +89,19 @@ public static class TuiScriptExporter {
     /// <param name="layoutFile">The optional layout filename loaded by the generated script. Defaults to
     /// null.</param>
     /// <returns>The generated PowerShell source text.</returns>
-    public static string Generate(TuiDocument document, string? layoutFile = null) {
-        var script = new StringBuilder("""
+    public static string Generate(TuiDocument document, string? layoutFile = null) =>
+        Generate(document, layoutFile, "Default");
+
+    internal static string Generate(TuiDocument document, string? layoutFile, string defaultTheme) {
+        string theme = TuiDataFile.EscapeSingleQuotedStringContent(defaultTheme);
+        var script = new StringBuilder($$"""
 <#
 .SYNOPSIS
-Run a custom TUI created with Fullscreen's designer.
+Run a custom TUI created with fullscreen's designer.
 .DESCRIPTION
 Edit the layout with Show-TuiDesigner; wire behavior in Handler and OnTick below.
 .PARAMETER Theme
-Fullscreen theme name.
+fullscreen theme name.
 .PARAMETER DefinitionOnly
 Return the layout for designer editing without opening a terminal.
 .PARAMETER State
@@ -105,6 +110,8 @@ Runtime state overriding layout defaults. Live objects belong here.
 Hide surrounding application chrome. F4 toggles it while running.
 .PARAMETER TickInterval
 Milliseconds between callbacks and binding updates, from 16 to 60000.
+.PARAMETER ChartRenderer
+Chart presentation mode: Auto, Sixel, Native, or Regis.
 .EXAMPLE
 ./MyTui.ps1
 .EXAMPLE
@@ -114,12 +121,12 @@ Milliseconds between callbacks and binding updates, from 16 to 60000.
 .OUTPUTS
 The definition with DefinitionOnly; otherwise the accepted handler result.
 .NOTES
-Requires Fullscreen. The layout contains data; callbacks stay in this script.
+Requires fullscreen. The layout contains data; callbacks stay in this script.
 #>
 [CmdletBinding()]
 param(
     [Parameter()]
-    [object]$Theme = 'Default',
+    [object]$Theme = '{{theme}}',
 
     [Parameter()]
     [switch]$Minimal,
@@ -132,7 +139,10 @@ param(
 
     [Parameter()]
     [ValidateRange(16, 60000)]
-    [int]$TickInterval = 250
+    [int]$TickInterval = 250,
+
+    [Parameter()]
+    [string]$ChartRenderer
 )
 $ErrorActionPreference = 'Stop'
 if (-not (Get-Module fullscreen)) {
@@ -151,7 +161,7 @@ $definition =
         else {
             string name = TuiDataFile.EscapeSingleQuotedStringContent(layoutFile);
             script.Append("    Import-TuiDefinition -LiteralPath (Join-Path $PSScriptRoot '").Append(name).AppendLine("')");
-            script.Append("# Fullscreen linked layout: ").AppendLine(name);
+            script.AppendLine(LinkedLayoutMarker(layoutFile));
         }
 
         script.AppendLine(layoutFile is null ? "$layout = $definition | New-TuiDefinition" : "$layout = $definition");
@@ -176,7 +186,13 @@ if ($DefinitionOnly.IsPresent) {
             }
 
             if (node.SelectionBind.Length > 0) {
-                script.Append("#   ").Append(StateKey(node.SelectionBind)).Append(" <- ").Append(node.Id).Append(" selection: ").AppendLine(node.Type == "FileBrowser" ? "selected file path string or $null." : node.Type == "FLogView" ? "original selected log entry or $null." : "original selected row object or $null.");
+                script.Append("#   ").Append(StateKey(node.SelectionBind)).Append(" <- ").Append(node.Id).Append(" selection: ").AppendLine(EventDescription(node, "Selection"));
+            }
+            if (node.RangeBind.Length > 0) {
+                script.Append("#   ").Append(StateKey(node.RangeBind)).Append(" <- ").Append(node.Id).AppendLine(" range: MinimumX/MaximumX, or $null when cleared.");
+            }
+            if (node.EdgeBind.Length > 0) {
+                script.Append("#   ").Append(StateKey(node.EdgeBind)).Append(" -> ").Append(node.Id).AppendLine(": relationship edges; Bind supplies the nodes.");
             }
             if (node.SeriesCountBind.Length > 0) {
                 script.Append("#   ").Append(StateKey(node.SeriesCountBind)).Append(" -> ").Append(node.Id).AppendLine(": number of leading YProperty entries to plot; mutable rows are still sampled unless DataVersionBind is set.");
@@ -186,6 +202,14 @@ if ($DefinitionOnly.IsPresent) {
             }
             if (node.DataVersionBind.Length > 0) {
                 script.Append("#   ").Append(StateKey(node.DataVersionBind)).Append(" -> ").Append(node.Id).AppendLine(": revision value; change it after editing bound rows in place.");
+            }
+        }
+        foreach (var command in document.Commands) {
+            if (command.EnabledBind.Length > 0) {
+                script.Append("#   ").Append(StateKey(command.EnabledBind)).Append(" -> ").Append(command.Id).AppendLine(": boolean command enablement.");
+            }
+            if (command.VisibleBind.Length > 0) {
+                script.Append("#   ").Append(StateKey(command.VisibleBind)).Append(" -> ").Append(command.Id).AppendLine(": boolean command visibility.");
             }
         }
 
@@ -241,20 +265,31 @@ $onTick = {
     # Chart collections contain numbers or $null (gaps); scalar bindings collect history.
 }
 # Use try/finally to stop and dispose any workers YOU create when the TUI closes.
-# See examples/BackgroundJob.ps1 in Fullscreen's repository for that pattern.
+# See examples/BackgroundJob.ps1 in the fullscreen repository for that pattern.
 $options = @{
     State = $State
     Handler = $handler
     OnTick = $onTick
     TickInterval = $TickInterval
 }
-if ($PSBoundParameters.ContainsKey('Theme')) {
+if ($PSBoundParameters.ContainsKey('Theme') -or $Theme -ne 'Default') {
     $options.Theme = $Theme
 }
 if ($PSBoundParameters.ContainsKey('Minimal')) {
     $options.Minimal = $Minimal.IsPresent
 }
-$result = $layout | Invoke-Tui @options
+if ($PSBoundParameters.ContainsKey('ChartRenderer')) {
+    $options.ChartRenderer = $ChartRenderer
+}
+""");
+        if (layoutFile is null) {
+            script.AppendLine("$result = $layout | Invoke-Tui @options");
+        }
+        else {
+            string name = TuiDataFile.EscapeSingleQuotedStringContent(layoutFile);
+            script.Append("$result = Invoke-Tui -LiteralPath (Join-Path $PSScriptRoot '").Append(name).AppendLine("') @options");
+        }
+        script.AppendLine("""
 # F12 toggles diagnostics (timings, repaint, focus); F10 exits from any control.
 # Result fields: State = final state snapshot; Value = your handler's return value;
 # Cancelled = $true after Escape/cancellation, $false after a successful close;
@@ -271,6 +306,9 @@ if (-not $result.Cancelled) {
             "TextBox" or "TextArea" => "editable string; user edits update state before Change.",
             "CheckBox" => "boolean ($true / $false); toggles update state before Change.",
             "Select" => "selected string from this control's Items; changes update state before Change.",
+            "Chart" when node.EdgeBind.Length > 0 => "relationship nodes; EdgeBind supplies the edges.",
+            "Chart" when node.GraphKind.Equals("Gantt", StringComparison.OrdinalIgnoreCase) => "task records with start and end values.",
+            "Chart" when node.GraphKind.Equals("Flamegraph", StringComparison.OrdinalIgnoreCase) => "frame records with parent IDs and self weights.",
             "Chart" when node.YProperty.Length > 0 => "object rows projected by XProperty/YProperty into named series; selections retain the original record.",
             "Chart" => "numeric collection with NaN/null gaps; scalar bindings use timestamped history.",
             "Progress" => "number from 0 to 1 (fraction complete).",
@@ -304,14 +342,20 @@ if (-not $result.Cancelled) {
             "Selection" when node.Type == "SelectionList" => "array of checked strings.",
             "Submit" when node.Type == "PromptEditor" => "accepted prompt text.",
             "Edit" => "TuiGridEdit: Original object and Values dictionary after a native grid edit. Apply values explicitly if required.",
-            "Selection" or "Submit" => node.Type == "FileBrowser" ? "selected path string or $null." : node.Type == "FLogView" ? "original selected log entry or $null." : "original selected row object or $null.",
+            "Selection" or "Submit" => node.Type == "FileBrowser" ? "selected file path string or $null." : node.Type == "FLogView" ? "original selected log entry or $null." : "original selected row object or $null.",
             "Close" => node.Type is "FileBrowser" or "FileCommander" ? "selected path string or $null." : "$null (overlay or component closed).",
             _ => "$null."
         };
     private static string StateKey(string key) {
         // Keys may contain line breaks. Keep generated references on one comment line.
-        string literal = TuiDataFile.EscapeSingleQuotedStringContent(key);
-        var safe = new StringBuilder("$state['");
+        return "$state['" + EscapeCommentText(TuiDataFile.EscapeSingleQuotedStringContent(key)) + "']";
+    }
+
+    private static string LinkedLayoutMarker(string name) =>
+        "# fullscreen linked layout: " + EscapeCommentText(TuiDataFile.EscapeSingleQuotedStringContent(name));
+
+    private static string EscapeCommentText(string literal) {
+        var safe = new StringBuilder(literal.Length);
         foreach (char character in literal) {
             if (char.IsControl(character) || character is '\u2028' or '\u2029') {
                 safe.Append("\\u").Append(((int)character).ToString("x4", CultureInfo.InvariantCulture));
@@ -321,7 +365,7 @@ if (-not $result.Cancelled) {
             }
         }
 
-        return safe.Append("']").ToString();
+        return safe.ToString();
     }
 
     private static IEnumerable<TuiNode> Nodes(TuiNode node) {

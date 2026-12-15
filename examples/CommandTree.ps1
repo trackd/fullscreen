@@ -7,7 +7,7 @@ Expand callback. Menu, command bar, palette and shortcuts share named commands.
 Shift-drag either chart to select the same interval in both. Callbacks run on
 the UI thread; use a background job for slow remote child discovery.
 .PARAMETER Theme
-Fullscreen palette name or custom palette.
+fullscreen palette name or custom palette.
 .PARAMETER DefinitionOnly
 Return the layout without opening the terminal or loading tree children.
 .EXAMPLE

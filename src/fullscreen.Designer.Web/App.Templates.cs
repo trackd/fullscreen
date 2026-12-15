@@ -1,7 +1,7 @@
 using fullscreen.Custom;
 using Microsoft.AspNetCore.Components.Web;
 
-namespace Fullscreen.Designer.Web;
+namespace fullscreen.Designer.Web;
 
 public partial class App {
     private sealed record LayoutTemplate(string Id, string Name, string Description, string Category,
@@ -57,8 +57,7 @@ public partial class App {
 
     private void UseTemplate(LayoutTemplate template) {
         SetDocument(ReadTemplate(template));
-        columns = template.Columns;
-        rows = template.Rows;
+        ResizePreview(template.Columns, template.Rows);
         showTemplates = false;
     }
 }

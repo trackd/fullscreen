@@ -134,7 +134,7 @@ public sealed class CommanderTests {
         VisualSnapshotRenderer.Render(SyntaxPreview.Code("var a = 1;\n```\n", "a.cs"), 80, 20);
     }
     private sealed class Fixture : IDisposable {
-        public string Root { get; } = Path.Combine(Path.GetTempPath(), "Fullscreen-Commander-" + Guid.NewGuid().ToString("N"));
+        public string Root { get; } = Path.Combine(Path.GetTempPath(), "fullscreen-Commander-" + Guid.NewGuid().ToString("N"));
         public Fixture() =>
             Directory.CreateDirectory(Root);
         public string Child(string name) {
@@ -144,7 +144,7 @@ public sealed class CommanderTests {
         }
         public void Dispose() {
             string full = Path.GetFullPath(Root);
-            if (Path.GetDirectoryName(full) != Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.GetTempPath())) || !Path.GetFileName(full).StartsWith("Fullscreen-Commander-", StringComparison.Ordinal)) {
+            if (Path.GetDirectoryName(full) != Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.GetTempPath())) || !Path.GetFileName(full).StartsWith("fullscreen-Commander-", StringComparison.Ordinal)) {
                 throw new InvalidOperationException("Unsafe fixture path.");
             }
 

@@ -2,7 +2,7 @@ using System.Text.Json;
 using fullscreen.Custom;
 using Microsoft.AspNetCore.Components;
 
-namespace Fullscreen.Designer.Web;
+namespace fullscreen.Designer.Web;
 
 public partial class App {
     private readonly List<LayoutSnapshot> undo = [];

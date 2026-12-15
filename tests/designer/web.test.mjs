@@ -12,10 +12,30 @@ test('trackd/web navigation opens the embedded WASM designer', { timeout: 60000 
     assert.deepEqual(await nav.getByRole('link').allTextContents(), ['Modules', 'Designer', 'Notes']);
     await nav.getByRole('link', { name: 'Designer' }).click();
     assert.equal(await nav.getByRole('link', { name: 'Designer' }).getAttribute('aria-current'), 'page');
+    await page.getByRole('heading', { name: 'fullscreen Designer', exact: true }).waitFor();
     const workspace = page.frameLocator('iframe[title="fullscreen Designer workspace" i]');
     const frame = workspace.locator('.terminal-frame');
     await frame.waitFor();
+    assert.equal(await workspace.locator('h1.brand').textContent(), '⌘fullscreen Designer');
     assert.match(await readFrame(frame), /Contact details/);
+    const designerPage = await frame.locator('svg').evaluate(svg => ({
+        theme: svg.ownerDocument.documentElement.dataset.siteTheme,
+        font: getComputedStyle(svg.querySelector('text')).fontFamily
+    }));
+    assert.match(designerPage.font, /CaskaydiaCove Nerd Font Mono/);
+    assert.equal(designerPage.theme, await page.locator('html').getAttribute('data-theme'));
+    const fonts = await frame.evaluate(async element => {
+        const loaded = await element.ownerDocument.fonts.load('14px "CaskaydiaCove Nerd Font Mono"');
+        return loaded.map(face => face.status);
+    });
+    assert.ok(fonts.includes('loaded'), 'The terminal preview must load the website Nerd Font.');
+    const initialCells = await readFrame(frame);
+    await page.locator('[data-theme-toggle]').click();
+    const nextTheme = designerPage.theme === 'light' ? 'dark' : 'light';
+    await workspace.locator(`html[data-site-theme="${nextTheme}"]`).waitFor();
+    assert.equal(await readFrame(frame), initialCells, 'The site theme should not change the selected terminal palette.');
+    assert.equal(await workspace.locator('html').evaluate(root => getComputedStyle(root).backgroundColor),
+        await page.locator('body').evaluate(body => getComputedStyle(body).backgroundColor));
     await workspace.getByRole('button', { name: 'Copy PowerShell' }).click();
     assert.match(await page.evaluate(() => navigator.clipboard.readText()), /Invoke-Tui/);
     await workspace.getByRole('button', { name: 'Templates', exact: true }).click();

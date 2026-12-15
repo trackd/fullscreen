@@ -6,7 +6,7 @@ BeforeAll {
 Describe 'ReusableControls' -Tag 'Integration' {
     It 'Preserves catalog metadata, composition, table identity, work budgets and log parsing' {
         foreach ($commandName in @('Get-TuiControl', 'New-TuiControl')) {
-            $commandInfo = Get-Command -Name "Fullscreen\$commandName" -ErrorAction Stop
+            $commandInfo = Get-Command -Name "fullscreen\$commandName" -ErrorAction Stop
             [bool]((Get-Help -Name $commandName -Full).Description.Text) | Should -BeTrue -Because "Missing control help: $commandName"
         }
         $catalog = @(Get-TuiControl)

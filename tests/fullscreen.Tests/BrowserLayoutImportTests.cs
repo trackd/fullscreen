@@ -1,6 +1,6 @@
 using System.Text.Json;
 using fullscreen.Custom;
-using Fullscreen.Designer.Web;
+using fullscreen.Designer.Web;
 
 namespace fullscreen.Tests;
 

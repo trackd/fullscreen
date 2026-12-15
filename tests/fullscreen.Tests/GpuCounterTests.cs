@@ -121,7 +121,7 @@ public sealed class GpuCounterTests {
     }
 
     private sealed class Sensors : IDisposable {
-        internal string Card { get; } = Path.Combine(Path.GetTempPath(), "Fullscreen-GpuSensors-" + Guid.NewGuid().ToString("N"));
+        internal string Card { get; } = Path.Combine(Path.GetTempPath(), "fullscreen-GpuSensors-" + Guid.NewGuid().ToString("N"));
         internal string Device => Path.Combine(Card, "device");
         internal Sensors() => Directory.CreateDirectory(Device);
         internal void Write(string path, string value) {

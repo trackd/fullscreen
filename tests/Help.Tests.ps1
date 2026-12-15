@@ -83,7 +83,7 @@ Describe 'Cmdlet help' {
             }
         }
     }
-    It 'Uses current Fullscreen command parameters in every documented PowerShell example' {
+    It 'Uses current fullscreen command parameters in every documented PowerShell example' {
         $paths = @((Join-Path $PSScriptRoot '../README.md')) + @(Get-ChildItem (Join-Path $PSScriptRoot '../docs/en-US') -Filter '*.md' -File | ForEach-Object FullName)
         foreach ($path in $paths) {
             $text = Get-Content -LiteralPath $path -Raw
@@ -125,7 +125,7 @@ Describe 'Cmdlet help' {
         $model.ExternalHelpFile | Should -Be 'fullscreen.dll-Help.xml'
         @($model.Parameters.Name | Where-Object { $_ -in $commonParameters }).Count |
             Should -Be 0 -Because 'PowerShell built-ins must not have individually authored parameter sections'
-        $command = Get-Command "Fullscreen\$CommandName"
+        $command = Get-Command "fullscreen\$CommandName"
         $actual = @($command.Parameters.Keys | Where-Object { $_ -notin $commonParameters })
         $documented = @($model.Parameters.Name | Where-Object { $_ -notin $commonParameters })
         Compare-Object -ReferenceObject $actual -DifferenceObject $documented | Should -BeNullOrEmpty
@@ -152,8 +152,8 @@ Describe 'Cmdlet help' {
     }
 
     It 'Documents every parameter and three parseable examples for <CommandName>' -ForEach $commands {
-        $command = Get-Command "Fullscreen\$CommandName"
-        $help = Get-Help "Fullscreen\$CommandName" -Full
+        $command = Get-Command "fullscreen\$CommandName"
+        $help = Get-Help "fullscreen\$CommandName" -Full
         $help.Description.Text | Should -Not -BeNullOrEmpty
         $help.Synopsis | Should -Not -Match ('^\s*' + [regex]::Escape($CommandName) + '\s*\[')
         @($help.Examples.Example).Count | Should -BeGreaterOrEqual 3
@@ -169,7 +169,7 @@ Describe 'Cmdlet help' {
             }
         }
         foreach ($parameter in $command.Parameters.Keys | Where-Object { $_ -notin $commonParameters }) {
-            $description = (Get-Help "Fullscreen\$CommandName" -Parameter $parameter).Description.Text -join ' '
+            $description = (Get-Help "fullscreen\$CommandName" -Parameter $parameter).Description.Text -join ' '
             $description | Should -Not -BeNullOrEmpty -Because "$CommandName -$parameter needs help"
             $description | Should -Not -Match '\{\{'
         }

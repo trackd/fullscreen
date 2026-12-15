@@ -5,7 +5,7 @@ BeforeAll {
 
 Describe 'TuiDataFile' -Tag 'Integration' {
     It 'Round-trips native values through PSD1/JSON and rejects executable data files' {
-        $temporaryRoot = Join-Path ($TestDrive) ('Fullscreen-DataFile-' + [Guid]::NewGuid().ToString('N'))
+        $temporaryRoot = Join-Path ($TestDrive) ('fullscreen-DataFile-' + [Guid]::NewGuid().ToString('N'))
         $null = New-Item -ItemType Directory -Path $temporaryRoot
         # Native objects and nested PSCustomObjects both use the same definition path.
         $specialText = 'Unicode ' + [char]0x754C + ' ' + [char]::ConvertFromUtf32(0x1F44B) + ' ' + [char]0xB7 + ' curly ' + [char]0x2018 + 'quotes' + [char]0x2019 + ' and ''quotes'' ' + [char]0xB7 + ' $() ` backtick' + "`r`nsecond line"
@@ -46,7 +46,7 @@ Describe 'TuiDataFile' -Tag 'Integration' {
         $json = Join-Path $temporaryRoot 'layout.json'
         $loaded | Export-TuiDefinition -Path $json
         ((Import-TuiDefinition -Path $json).Root.Children[0].Text) | Should -BeExactly ($specialText) -Because 'JSON compatibility changed.'
-        # Larger layouts keep Fullscreen's bounds rather than PowerShell's small default key limit.
+        # Larger layouts keep fullscreen's bounds rather than PowerShell's small default key limit.
         $many = @{}; foreach ($number in 1..550) { $many['key' + $number] = $number }
         $large = New-TuiDefinition -State $many
         $largePath = Join-Path $temporaryRoot 'large.psd1'

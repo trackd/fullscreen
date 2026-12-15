@@ -7,7 +7,7 @@ cards can stay expanded; each card keeps its own expansion state through Bind.
 Uses fictional data and makes no network calls. This is ordinary control
 composition, not a virtualized list: all card controls are created up front.
 .PARAMETER Theme
-Fullscreen palette name or custom palette.
+fullscreen palette name or custom palette.
 .PARAMETER DefinitionOnly
 Return the layout without opening the terminal.
 .EXAMPLE

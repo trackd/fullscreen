@@ -23,7 +23,7 @@ public sealed class RemoteMonitorSource : IMonitorSource, IMonitorControlSource,
                 }
             }
         }
-        if ($null -eq $registry) { throw 'The Fullscreen collector library is not deployed.' }
+        if ($null -eq $registry) { throw 'The fullscreen collector library is not deployed.' }
         switch ($Operation) {
             Capture { $registry::CaptureBase64($Handle, $Metrics) }
             Invalidate { $registry::InvalidateServices($Handle) }
@@ -91,7 +91,7 @@ public sealed class RemoteMonitorSource : IMonitorSource, IMonitorControlSource,
             byte[] assembly = File.ReadAllBytes(typeof(PerformanceCollector).Assembly.Location);
             Invoke("""
                 param([byte[]]$CollectorBytes, [string]$Handle, [guid]$ModuleId, [bool]$UseSudo)
-                if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { throw 'The endpoint does not permit loading the Fullscreen collector.' }
+                if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { throw 'The endpoint does not permit loading the fullscreen collector.' }
                 $collectorAssembly = $null
                 foreach ($assembly in [AppDomain]::CurrentDomain.GetAssemblies()) {
                     if ($assembly.ManifestModule.ModuleVersionId -eq $ModuleId) {

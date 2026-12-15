@@ -4,12 +4,17 @@
 @inject IJSRuntime Browser
 
 @if (source is not null) {
-    <img class="terminal-frame" src="@source" alt="@Title" tabindex="@(Interactive ? 0 : -1)"
-         width="@(Columns * TerminalPreviewSession.CellWidth)" height="@(Rows * TerminalPreviewSession.CellHeight)"
-         draggable="false" @ref="frame"
+    <div class="terminal-frame" role="img" aria-label="@Title" tabindex="@(Interactive ? 0 : -1)"
+         draggable="@(Interactive ? "false" : "true")"
+         style="@($"width: {Columns * TerminalPreviewSession.CellWidth}px; height: {Rows * TerminalPreviewSession.CellHeight}px")"
+         @ref="frame"
          @onclick="SelectControl" @onmousedown="MouseDown" @onmouseup="MouseUp" @onmousemove="MouseMove"
          @onkeydown="KeyDown" @onkeydown:preventDefault="Interactive"
+         @ondragstart="StartDrag" @ondragend="() => EndDrag.InvokeAsync()"
+         @ondragover:preventDefault="@(!Interactive)" @ondrop="DropOnFrame" @ondrop:preventDefault="@(!Interactive)"
          @onwheel="Wheel" @onwheel:preventDefault="Interactive">
+        @((MarkupString)source)
+    </div>
     @if (Interactive && session?.Cursor() is { } cursor) {
         <span class="terminal-caret" aria-hidden="true"
               style="@($"left: {cursor.X * TerminalPreviewSession.CellWidth}px; top: {cursor.Y * TerminalPreviewSession.CellHeight}px")"></span>
@@ -24,24 +29,29 @@
     [Parameter, EditorRequired] public string Title { get; set; } = "";
     [Parameter] public int Columns { get; set; }
     [Parameter] public int Rows { get; set; }
+    [Parameter, EditorRequired] public string Theme { get; set; } = "Default";
     [Parameter] public bool Interactive { get; set; }
     [Parameter, EditorRequired] public EventCallback<string> Select { get; set; }
+    [Parameter, EditorRequired] public EventCallback<string> BeginDrag { get; set; }
+    [Parameter, EditorRequired] public EventCallback EndDrag { get; set; }
+    [Parameter, EditorRequired] public EventCallback<(string Id, double Vertical)> Drop { get; set; }
     [Parameter] public EventCallback LeaveInteraction { get; set; }
 
     private TerminalPreviewSession? session;
     private ElementReference frame;
     private string? source;
     private string? error;
-    private (string Json, int Columns, int Rows) current;
+    private (string Json, int Columns, int Rows, string Theme) current;
     private (int X, int Y, long Buttons)? pointer;
     private PeriodicTimer? timer;
+    private string? dragCandidate;
 
     protected override void OnParametersSet() {
-        var next = (Json, Columns, Rows);
+        var next = (Json, Columns, Rows, Theme);
         if (next == current) {
             return;
         }
-        bool resized = session is not null && current.Json == Json;
+        bool resized = session is not null && current.Json == Json && current.Theme == Theme;
         current = next;
         try {
             if (resized) {
@@ -49,7 +59,7 @@
             }
             else {
                 ResetSession();
-                session = new TerminalPreviewSession(TuiDocument.FromJson(Json), Columns, Rows);
+                session = new TerminalPreviewSession(TuiDocument.FromJson(Json), Columns, Rows, fullscreen.Themes.ThemeCatalog.Load(Theme));
             }
             source = session!.Capture();
             error = null;
@@ -93,6 +103,21 @@
             await frame.FocusAsync();
             await SendMouse(mouse, TerminalMouseKind.Down);
         }
+        else {
+            dragCandidate = session?.FindControl(Column(mouse), Row(mouse));
+        }
+    }
+
+    private Task StartDrag() => !Interactive && dragCandidate is { } id
+        ? BeginDrag.InvokeAsync(id)
+        : Task.CompletedTask;
+
+    private Task DropOnFrame(DragEventArgs mouse) {
+        if (Interactive) {
+            return Task.CompletedTask;
+        }
+
+        return Drop.InvokeAsync(session?.FindDropControl(Column(mouse), mouse.OffsetY / TerminalPreviewSession.CellHeight) ?? ("", .5));
     }
 
     private Task MouseUp(MouseEventArgs mouse) => Interactive ? SendMouse(mouse, TerminalMouseKind.Up) : Task.CompletedTask;
