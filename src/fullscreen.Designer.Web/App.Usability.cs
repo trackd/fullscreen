@@ -1,5 +1,6 @@
 using fullscreen.Custom;
 using System.Text.Json;
+using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
 
@@ -85,7 +86,13 @@ public partial class App {
 
     private void PreviewLayoutChanged() => checkProblems = showProblems;
 
-    private async Task AfterDesignerRender() {
+    private ElementReference workspace;
+
+    private async Task AfterDesignerRender(bool firstRender) {
+        if (firstRender) {
+            await Browser.InvokeVoidAsync("fullscreenWorkspace", workspace);
+        }
+
         if (revealLayer) {
             revealLayer = false;
             await Browser.InvokeVoidAsync("fullscreenRevealLayer");

@@ -26,6 +26,8 @@ editor inside VS Code.
 2. Select **Templates** to pick an example, or **Blank layout** to start from
    scratch. Save your changes with **File → Save**.
 
+Use **Controls & Layers** and **Properties** to hide either sidebar. **Focus preview** hides both and restores your previous view when toggled again. In a wide editor, drag a divider or focus it and use the arrow keys to resize a sidebar.
+
 ## Run your design
 
 **PowerShell** — Use **Open PowerShell preview** to see the generated code. When

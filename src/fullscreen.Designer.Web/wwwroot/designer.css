@@ -49,14 +49,53 @@ button:disabled { opacity: .48; cursor: default; }
 .actions, .edit-actions { flex-wrap: wrap; }
 .workspace {
     display: grid;
-    grid-template-columns: minmax(205px, 250px) minmax(0, 1fr) minmax(210px, 255px);
+    --controls-track: min(var(--workspace-controls-width, 250px), 29vw);
+    --properties-track: min(var(--workspace-properties-width, 255px), 29vw);
+    grid-template-columns: var(--controls-track) minmax(0, 1fr) var(--properties-track);
+    grid-template-areas: "controls preview properties";
     align-items: start;
     gap: 1rem;
-    max-width: 1740px;
     margin: auto;
     padding: clamp(1rem, 3vw, 2.75rem);
 }
 .left-column, .center-column { display: grid; min-width: 0; gap: 1rem; }
+.left-column { grid-area: controls; position: relative; }
+.center-column { grid-area: preview; }
+.inspector { grid-area: properties; position: relative; }
+.workspace[data-controls-visible="false"] {
+    grid-template-columns: minmax(0, 1fr) var(--properties-track);
+    grid-template-areas: "preview properties";
+}
+.workspace[data-properties-visible="false"] {
+    grid-template-columns: var(--controls-track) minmax(0, 1fr);
+    grid-template-areas: "controls preview";
+}
+.workspace[data-controls-visible="false"][data-properties-visible="false"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "preview";
+}
+.workspace[data-controls-visible="false"] .left-column,
+.workspace[data-properties-visible="false"] .inspector { display: none; }
+.workspace-resize {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 12px;
+    z-index: 1;
+    cursor: col-resize;
+    touch-action: none;
+}
+[data-workspace-resize="controls"] { right: -13px; }
+[data-workspace-resize="properties"] { left: -13px; }
+.workspace-resize::before {
+    content: "";
+    position: absolute;
+    inset: 0 5px;
+    background: var(--line);
+}
+.workspace-resize:is(:hover, :focus-visible, :active)::before { background: var(--accent); }
+.preview .panel-heading { flex-wrap: wrap; }
+.workspace-view button[aria-pressed="true"] { border-color: var(--accent); }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; min-width: 0; }
 .palette, .layers, .inspector, .import { padding: 1rem; }
 h2 { font-size: .99rem; font-weight: 650; margin: 0 0 .85rem; }
@@ -224,6 +263,10 @@ input[type=search], .inspector input:not([type=checkbox]) { width: 100%; }
     font: .9rem/1.4 var(--mono);
 }
 .terminal-bar { padding: .6rem 1rem; border-bottom: 1px solid var(--line); color: var(--muted); }
+.terminal[data-default-theme="true"] .terminal-bar {
+    background: color-mix(in srgb, var(--panel), var(--accent) 15%);
+    border-bottom-color: color-mix(in srgb, var(--line), var(--accent) 38%);
+}
 .terminal-bar span { color: var(--accent); padding-right: .25rem; }
 .terminal-body {
     position: relative;
@@ -354,11 +397,32 @@ input[type=search], .inspector input:not([type=checkbox]) { width: 100%; }
 .recovery p { margin: 0 0 .55rem; }
 .loading { padding: 2rem; color: var(--muted); }
 @media (max-width: 1080px) {
-    .workspace { grid-template-columns: minmax(180px, 220px) minmax(0, 1fr); }
-    .inspector { grid-column: 2; grid-row: 2; }
+    .workspace {
+        grid-template-columns: minmax(180px, 220px) minmax(0, 1fr);
+        grid-template-areas: "controls preview" "controls properties";
+    }
+    .workspace[data-properties-visible="false"] {
+        grid-template-columns: minmax(180px, 220px) minmax(0, 1fr);
+        grid-template-areas: "controls preview";
+    }
+    .workspace[data-controls-visible="false"] {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas: "preview" "properties";
+    }
+    .workspace[data-controls-visible="false"][data-properties-visible="false"] {
+        grid-template-areas: "preview";
+    }
+    .workspace-resize { display: none; }
 }
 @media (max-width: 680px) {
-    .workspace { grid-template-columns: minmax(0, 1fr); }
-    .inspector { grid-column: auto; grid-row: auto; }
+    .workspace,
+    .workspace[data-controls-visible],
+    .workspace[data-properties-visible],
+    .workspace[data-controls-visible][data-properties-visible] {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas: none;
+    }
+    .left-column, .center-column, .inspector { grid-area: auto; }
+    .center-column { order: -1; }
     .control-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }

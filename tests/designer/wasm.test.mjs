@@ -479,3 +479,62 @@ test('WASM CodeEditor persists languages and renders PowerShell and C# highlight
     await page.goto(origin);
     await verifyCodeEditorLanguages(page);
 });
+
+
+test('workspace panels collapse, resize, and restore without changing the layout', { timeout: 60000 }, async t => {
+    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net10.0/publish/wwwroot');
+    const origin = await serve(t, output);
+    const page = await openBrowser(t, origin);
+    await page.goto(origin);
+    const width = selector => page.locator(selector).evaluate(element => element.clientWidth);
+    const focus = page.getByRole('button', { name: 'Focus preview' });
+    const controls = page.getByRole('button', { name: 'Controls & Layers' });
+    const properties = page.getByRole('button', { name: 'Properties', exact: true });
+    const stage = page.locator('.stage');
+    await stage.waitFor();
+    await page.getByRole('button', { name: 'Layout JSON', exact: true }).click();
+    const json = page.getByRole('textbox', { name: 'Layout JSON', exact: true });
+    const original = await json.inputValue();
+    const columns = page.getByLabel('Columns');
+    await columns.fill('160');
+    await columns.press('Tab');
+    const initialStageWidth = await width('.stage');
+    const canvas = stage.locator('canvas');
+    const initialPaintWidth = await canvas.evaluate(element => element.width);
+
+    const resize = page.getByRole('separator', { name: 'Resize Controls and Layers' });
+    const initialSidebarWidth = await width('#workspace-controls');
+    const bounds = await resize.boundingBox();
+    assert.ok(bounds);
+    await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + 24);
+    await page.mouse.down();
+    await page.mouse.move(bounds.x + bounds.width / 2 + 60, bounds.y + 24);
+    await page.mouse.up();
+    assert.equal(await width('#workspace-controls'), initialSidebarWidth + 60);
+    await page.getByRole('separator', { name: 'Resize Properties' }).press('ArrowLeft');
+    assert.equal(await page.getByRole('separator', { name: 'Resize Properties' }).getAttribute('aria-valuenow'), '265');
+
+    await controls.click();
+    await page.locator('#workspace-controls').waitFor({ state: 'hidden' });
+    assert.ok(await width('.stage') > initialStageWidth);
+    await page.waitForFunction(initialWidth => document.querySelector('.stage canvas')?.width > initialWidth, initialPaintWidth);
+    await focus.click();
+    await page.locator('#workspace-properties').waitFor({ state: 'hidden' });
+    assert.equal(await focus.getAttribute('aria-pressed'), 'true');
+    assert.ok(await controls.isDisabled());
+    await focus.click();
+    await page.locator('#workspace-properties').waitFor();
+    assert.equal(await controls.getAttribute('aria-pressed'), 'false');
+    assert.equal(await properties.getAttribute('aria-pressed'), 'true');
+    assert.equal(await json.inputValue(), original);
+
+    await page.reload();
+    await page.waitForFunction(() => document.querySelector('.workspace')?.dataset.controlsVisible === 'false');
+    await controls.click();
+    assert.equal(await width('#workspace-controls'), initialSidebarWidth + 60);
+    await page.setViewportSize({ width: 650, height: 900 });
+    await focus.click();
+    assert.ok(await page.locator('#workspace-properties').isHidden());
+    assert.equal(await page.getByRole('separator', { name: 'Resize Controls and Layers' }).count(), 0);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 650);
+});

@@ -90,8 +90,11 @@
         </div>
     </section>
 }
-<main class="workspace" inert="@WorkspaceBlocked">
-    <aside class="left-column">
+<main class="workspace" inert="@WorkspaceBlocked" @ref="workspace">
+    <aside class="left-column" id="workspace-controls">
+        <div class="workspace-resize" data-workspace-resize="controls" role="separator" tabindex="0"
+             aria-label="Resize Controls and Layers" aria-controls="workspace-controls" aria-orientation="vertical"
+             aria-valuemin="180" aria-valuemax="480" aria-valuenow="250"></div>
         <section class="panel palette">
             <h2>Controls</h2>
             @if (HasWorkspacePowerShell) {
@@ -144,6 +147,11 @@
         <section class="panel preview">
             <div class="panel-heading">
                 <h2>Layout preview</h2>
+                <div class="actions workspace-view" role="group" aria-label="Workspace view">
+                    <button class="secondary" data-workspace-toggle="controls" aria-pressed="true" aria-controls="workspace-controls">Controls &amp; Layers</button>
+                    <button class="secondary" data-workspace-toggle="properties" aria-pressed="true" aria-controls="workspace-properties">Properties</button>
+                    <button class="secondary" data-workspace-toggle="focus" aria-pressed="false">Focus preview</button>
+                </div>
                 <button class="secondary with-icon" aria-expanded="@(showProblems ? "true" : "false")" @onclick="ToggleProblems">
                     <span class="action-icon icon-problems" aria-hidden="true"></span>Problems
                 </button>
@@ -212,7 +220,7 @@
                 <p class="status" role="status">@previewSizeError</p>
             }
             <div class="stage">
-                <div class="terminal" style="@($"--columns: {columns}; --rows: {rows}; --cell-width: {cellWidth}px; --cell-height: {cellHeight}px")">
+                <div class="terminal" data-default-theme="@(previewTheme == "Default" ? "true" : "false")" style="@($"--columns: {columns}; --rows: {rows}; --cell-width: {cellWidth}px; --cell-height: {cellHeight}px")">
                     <div class="terminal-bar"><span aria-hidden="true">›_</span> @document.Title</div>
                     <div class="terminal-body">
                         @if (valid) {
@@ -271,7 +279,10 @@
         </section>
     </div>
 
-    <aside class="panel inspector">
+    <aside class="panel inspector" id="workspace-properties">
+        <div class="workspace-resize" data-workspace-resize="properties" role="separator" tabindex="0"
+             aria-label="Resize Properties" aria-controls="workspace-properties" aria-orientation="vertical"
+             aria-valuemin="180" aria-valuemax="480" aria-valuenow="255"></div>
         <h2>Properties</h2>
         @if (selected == document.Root) {
             <label>App title<input maxlength="512" value="@document.Title" @onchange="EditTitle"></label>

@@ -204,6 +204,7 @@ function activate(context) {
 <div id="app"><p class="loading" role="status">Loading fullscreen Designer…</p></div>
 <script src="${uri('editor.js')}"></script>
 <script src="${uri('designer-drag.js')}"></script>
+<script src="${uri('designer-workspace.js')}"></script>
 <script src="${uri('designer-canvas.js')}"></script>
 <script src="${uri('_framework', 'blazor.webassembly.js')}"></script>
 </body>

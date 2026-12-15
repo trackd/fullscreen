@@ -126,6 +126,7 @@
     window.addEventListener('resize', () => document.querySelectorAll('.terminal-frame canvas').forEach(queuePaint));
 
     window.fullscreenCanvas = {
+        repaint: queuePaint,
         draw(canvas, columns, rows, cellWidth, cellHeight, bytes, graphemes) {
             let renderer = renderers.get(canvas);
             if (!renderer) {

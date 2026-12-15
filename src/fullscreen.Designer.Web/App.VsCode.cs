@@ -67,7 +67,7 @@ public partial class App : IDisposable {
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender) {
-        await AfterDesignerRender();
+        await AfterDesignerRender(firstRender);
         if (InPractice) {
             return;
         }
