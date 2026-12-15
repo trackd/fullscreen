@@ -86,6 +86,9 @@ internal sealed class TerminalPreviewSession : IDisposable {
                 if (node.Type == "Table") {
                     NativeTuiControls.Configure(table, node);
                 }
+                else if (node.Type == "DataGridControl") {
+                    NativeTuiControls.ConfigureVisualOptions(table, node);
+                }
                 control = table;
             }
             else if (node.Type == "FLogView") {
@@ -94,6 +97,7 @@ internal sealed class TerminalPreviewSession : IDisposable {
             }
             else if (node.Type == "ProgressTaskGroup") {
                 control = BuildProgressPreview(data);
+                NativeTuiControls.ConfigureVisualOptions(control, node);
             }
             else if (control is not null && NativeTuiControls.Contains(node.Type)) {
                 NativeTuiControls.Configure(control, node);

@@ -126,6 +126,12 @@ test('new native data controls and layout markers are visible without adding sam
     json.State.table1 = [{ Status: 'Author supplied row <script>' }];
     json.State.tasks = [{ Name: 'Named task', Value: 50 }];
     json.Root.Children.push({ Id: 'tasks', Type: 'ProgressTaskGroup', Bind: 'tasks' });
+    for (const [type, field] of [['DataGridControl', 'Value'], ['ProgressTaskGroup', 'Name']]) {
+        json.State[type] = Array.from({ length: 10 }, (_, index) => ({ [field]: `${type} row ${index}` }));
+        json.Root.Children.push({
+            Id: type, Type: type, Bind: type, Options: { MaxHeight: 4 }
+        });
+    }
     await page.getByRole('button', { name: 'Edit layout JSON' }).click();
     const dialog = page.getByRole('dialog', { name: 'Edit layout JSON' });
     await dialog.getByRole('textbox').fill(JSON.stringify(json));
@@ -133,6 +139,11 @@ test('new native data controls and layout markers are visible without adding sam
     await dialog.waitFor({ state: 'hidden' });
     assert.match(await readFrame(page.locator('.terminal-frame')), /Author supplied row/);
     assert.match(await readFrame(page.locator('.terminal-frame')), /Named task/);
+    for (const type of ['DataGridControl', 'ProgressTaskGroup']) {
+        const preview = await readFrame(page.locator('.terminal-frame'));
+        assert.match(preview, new RegExp(`${type} row 0`));
+        assert.doesNotMatch(preview, new RegExp(`${type} row 9`));
+    }
     assert.equal(await page.locator('.terminal-frame svg script').count(), 0);
 });
 
