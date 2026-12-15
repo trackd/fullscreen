@@ -13,6 +13,15 @@ Describe 'Definition schema contracts' {
         $copy.Root.Bind | Should -BeExactly 'source'
         $copy.State.source | Should -BeExactly 'Get-Process'
     }
+    It 'Round-trips bound text for the native CodeEditor' {
+        $control = New-TuiControl -Type CodeEditor -Id editor -Bind source
+        $definition = New-TuiDefinition -Root $control -State @{ source = 'Get-Process' }
+        $copy = ($definition | ConvertTo-Json -Depth 64) | New-TuiDefinition
+        $copy.Root.Type | Should -BeExactly 'CodeEditor'
+        $copy.Root.Bind | Should -BeExactly 'source'
+        $copy.State.source | Should -BeExactly 'Get-Process'
+    }
+
     It 'Round-trips the versioned starter through JSON' {
         $starter = New-TuiDefinition
         $clone = ($starter | ConvertTo-Json -Depth 64) | New-TuiDefinition
@@ -46,11 +55,8 @@ Describe 'Definition schema contracts' {
         { $definition | New-TuiDefinition -ErrorAction Stop } | Should -Throw -ErrorId 'FullscreenTuiDefinitionFailed*'
     }
 
-    It 'Rejects removed editor features in <Json>' -ForEach @(
-        @{ Json = '{"Root":{"Id":"old","Type":"CodeEditor"}}' }
-        @{ Json = '{"Root":{"Id":"input","Type":"TextArea","Language":"powershell"}}' }
-    ) {
-        { $Json | New-TuiDefinition -ErrorAction Stop } | Should -Throw -ErrorId 'FullscreenTuiDefinitionFailed*'
+    It 'Rejects a language setting on TextArea' {
+        { '{"Root":{"Id":"input","Type":"TextArea","Language":"powershell"}}' | New-TuiDefinition -ErrorAction Stop } | Should -Throw -ErrorId 'FullscreenTuiDefinitionFailed*'
     }
 
     It 'Round-trips Code language, Markdown context and Image path definitions' {

@@ -4,7 +4,7 @@ BeforeAll {
 }
 Describe 'Native widget composition' {
     It 'Separates fullscreen controls from native widgets and exposes their configurable properties' {
-        @(Get-TuiControl).Count | Should -Be 92
+        @(Get-TuiControl).Count | Should -Be 93
         (Get-TuiControl TextMate).Properties | Should -Contain 'Language'
         (Get-TuiControl Code).Description | Should -Match 'alias'
         ((Get-TuiControl FTable).Binding) | Should -Match 'original'
@@ -13,7 +13,7 @@ Describe 'Native widget composition' {
         ((Get-TuiControl Slider).NativeProperties.Name) | Should -Contain 'Minimum'
         ((Get-TuiControl Slider).NativeProperties.Name) | Should -Contain 'Step'
         ((Get-TuiControl EnumSelect).PropertyDetails | Where-Object Name -eq EnumType).Choices | Should -Contain 'Orientation'
-        { Get-TuiControl CodeEditor -ErrorAction Stop } | Should -Throw '*Unknown TUI control*'
+        (Get-TuiControl CodeEditor).ReusedBy | Should -BeExactly 'XenoAtom.Terminal.UI'
     }
     It 'Preserves native options and enum types through the builder and data-file export' {
         $slider = New-TuiControl Slider -Id slider -Bind amount -Property @{ Options = @{ Minimum = 0; Maximum = 100; Step = 5 } }
@@ -39,11 +39,11 @@ Describe 'Native widget composition' {
     }
     It 'Provides all native examples as data-only pages with populated datasets' {
         $layout = & "$PSScriptRoot/../examples/NativeControls.ps1" -All -DefinitionOnly
-        $layout.Root.Children.Count | Should -Be 76
+        $layout.Root.Children.Count | Should -Be 77
         $layout.State.native_records.Count | Should -Be 2
         $layout.State.native_series.Count | Should -Be 8
         $layout.State.native_tree[0].Children.Count | Should -Be 2
         $validated = $layout | New-TuiDefinition
-        $validated.Root.Children.Count | Should -Be 76
+        $validated.Root.Children.Count | Should -Be 77
     }
 }

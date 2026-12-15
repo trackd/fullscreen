@@ -72,7 +72,6 @@ Describe 'Module exports and packaging' {
         Join-Path $PSScriptRoot '../output/lib/compat' | Should -Not -Exist
         Join-Path $PSScriptRoot '../output/lib/AzureCli.ps1' | Should -Not -Exist
         Get-Command fullscreen\Show-CodeEditor -ErrorAction SilentlyContinue | Should -BeNullOrEmpty
-        Get-TuiControl | Where-Object Name -EQ CodeEditor | Should -BeNullOrEmpty
     }
 
     It 'Uses current Azure CLI authentication parameters and rejects a missing CLI before opening a terminal' {
