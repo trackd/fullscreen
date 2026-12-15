@@ -1,0 +1,30 @@
+{
+  "Version": 1,
+  "Title": "Night shift",
+  "State": {
+    "incidents": [
+      { "Service": "Payments", "Status": "Investigating", "Age": "12m" },
+      { "Service": "Search", "Status": "Monitoring", "Age": "28m" },
+      { "Service": "Delivery", "Status": "Resolved", "Age": "51m" }
+    ]
+  },
+  "Root": {
+    "Id": "shift", "Type": "VStack", "Spacing": 1,
+    "Children": [
+      { "Id": "headline", "Type": "Text", "Text": "NIGHT SHIFT  /  SERVICE DESK", "Bold": true, "Foreground": "#7EE6DA" },
+      { "Id": "snapshot", "Type": "Text", "Text": "Sample handover · 03:00 UTC", "Foreground": "#9CB1CC" },
+      {
+        "Id": "summary", "Type": "HStack", "Spacing": 3,
+        "Children": [
+          { "Id": "healthy", "Type": "Text", "Text": "●  14 services healthy", "Foreground": "#9DE7A4" },
+          { "Id": "investigating", "Type": "Text", "Text": "●  1 under investigation", "Foreground": "#FFD796" }
+        ]
+      },
+      { "Id": "incidentsHeading", "Type": "Text", "Text": "RECENT INCIDENTS", "Bold": true },
+      { "Id": "incidentTable", "Type": "FTable", "Bind": "incidents", "Columns": ["Service", "Status", "Age"], "Minimal": true, "Height": 6 },
+      { "Id": "capacityHeading", "Type": "Text", "Text": "WORKER CAPACITY  /  68%", "Bold": true },
+      { "Id": "capacity", "Type": "Progress", "Value": 0.68, "Width": 44 },
+      { "Id": "close", "Type": "Button", "Text": "Close handover", "Close": true }
+    ]
+  }
+}

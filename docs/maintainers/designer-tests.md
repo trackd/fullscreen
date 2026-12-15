@@ -1,0 +1,41 @@
+# Designer integration tests
+
+Run these commands from the Fullscreen repository root with Node.js 24 and PowerShell 7.
+
+```powershell
+npm ci --prefix tests/designer
+npx --prefix tests/designer playwright-core install chromium
+```
+
+You can set `DESIGNER_BROWSER_EXE` to an installed Edge or Chromium executable for the first two suites.
+
+## Standalone WASM
+
+```powershell
+dotnet publish src/fullscreen.Designer.Web -c Release
+npm run test:wasm --prefix tests/designer
+```
+
+Set `DESIGNER_WASM_ROOT` to the published `wwwroot` directory if you choose a custom publish location. The tests cover JSON and PowerShell layout import, native preview input, bundled templates, browser draft recovery, syntax highlighting, and clipboard output.
+
+## trackd/web
+
+Build the Astro site with `FULLSCREEN_DESIGNER_DIST` pointing to the published WASM assets. Set `DESIGNER_SITE_ROOT` to the resulting static directory that contains `fullscreen/designer/index.html`.
+
+```powershell
+npm run test:web --prefix tests/designer
+```
+
+The test checks the header and documentation links, the embedded renderer, copying generated code, and the narrow layout.
+
+## VS Code
+
+Build the [VSIX](../guides/vscode-designer.md) and have a built Fullscreen module available. This test requires Windows and desktop VS Code with `code.cmd` on PATH or a portable installation.
+
+```powershell
+pwsh.exe -NoProfile -File tests/designer/Run-ExtensionTest.ps1 -VsixPath artifacts/vscode-designer/fullscreen-designer-0.1.0.vsix -ModulePath path/to/fullscreen.psd1
+```
+
+Pass `-CodePath` to use a portable VS Code installation. The launcher uses an isolated profile and a copy of the contact layout. It verifies editing, template selection, undo and redo, rejected edit recovery, and saving a layout that reopens in `Show-TuiDesigner`. The test profile and saved fixture are under `artifacts/designer-tests`.
+
+Run `npm run test:bridge --prefix tests/designer` to exercise the editor's concurrent edit handling without launching VS Code.

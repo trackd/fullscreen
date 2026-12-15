@@ -1,0 +1,27 @@
+{
+  "Version": 1,
+  "Title": "Chart sampler",
+  "State": {
+    "week": [12, 19, 16, 23, 28, 25, 32],
+    "regions": [
+      { "Label": "North", "Value": 32 },
+      { "Label": "West", "Value": 25 },
+      { "Label": "East", "Value": 19 }
+    ],
+    "segments": [
+      { "Label": "Organic", "Value": 45 },
+      { "Label": "Referral", "Value": 34 },
+      { "Label": "Direct", "Value": 21 }
+    ]
+  },
+  "Root": {
+    "Id": "chartSampler", "Type": "VStack", "Spacing": 1,
+    "Children": [
+      { "Id": "heading", "Type": "Text", "Text": "CAMPAIGN ANALYTICS", "Bold": true, "Foreground": "#FBC88B" },
+      { "Id": "trendLabel", "Type": "Text", "Text": "WEEKLY REACH (THOUSANDS)" },
+      { "Id": "trend", "Type": "LineChart", "Bind": "week", "Height": 8 },
+      { "Id": "regionChart", "Type": "BarChart", "Text": "REACH BY REGION", "Bind": "regions", "Height": 7 },
+      { "Id": "sourceChart", "Type": "BreakdownChart", "Text": "ACQUISITION CHANNELS", "Bind": "segments", "Height": 4 }
+    ]
+  }
+}

@@ -1,0 +1,110 @@
+{
+  "Version": 1,
+  "Title": "Expandable service cards",
+  "State": {
+    "service5": false,
+    "service1": true,
+    "service6": false,
+    "service2": false,
+    "service4": false,
+    "service3": false
+  },
+  "Root": {
+    "Id": "scroll",
+    "Type": "ScrollViewer",
+    "Options": {
+      "HorizontalScrollEnabled": false
+    },
+    "VerticalAlignment": "Stretch",
+    "Children": [
+      {
+        "Id": "cards",
+        "Type": "Accordion",
+        "Options": {
+          "SingleExpanded": false,
+          "Spacing": 1
+        },
+        "Children": [
+          {
+            "Id": "service1",
+            "Type": "Collapsible",
+            "Text": "Service 1 | Healthy | 13 ms",
+            "Bind": "service1",
+            "Children": [
+              {
+                "Id": "service1details",
+                "Type": "TextBlock",
+                "Text": "Region: Example North | Active jobs: 1\nLast check: sample data | Owner: Platform team\nExpand other cards to compare; collapse this card to reclaim space."
+              }
+            ]
+          },
+          {
+            "Id": "service2",
+            "Type": "Collapsible",
+            "Text": "Service 2 | Healthy | 16 ms",
+            "Bind": "service2",
+            "Children": [
+              {
+                "Id": "service2details",
+                "Type": "TextBlock",
+                "Text": "Region: Example North | Active jobs: 2\nLast check: sample data | Owner: Platform team\nExpand other cards to compare; collapse this card to reclaim space."
+              }
+            ]
+          },
+          {
+            "Id": "service3",
+            "Type": "Collapsible",
+            "Text": "Service 3 | Healthy | 19 ms",
+            "Bind": "service3",
+            "Children": [
+              {
+                "Id": "service3details",
+                "Type": "TextBlock",
+                "Text": "Region: Example North | Active jobs: 3\nLast check: sample data | Owner: Platform team\nExpand other cards to compare; collapse this card to reclaim space."
+              }
+            ]
+          },
+          {
+            "Id": "service4",
+            "Type": "Collapsible",
+            "Text": "Service 4 | Degraded | 240 ms",
+            "Bind": "service4",
+            "Children": [
+              {
+                "Id": "service4details",
+                "Type": "TextBlock",
+                "Text": "Region: Example North | Active jobs: 4\nLast check: sample data | Owner: Platform team\nExpand other cards to compare; collapse this card to reclaim space."
+              }
+            ]
+          },
+          {
+            "Id": "service5",
+            "Type": "Collapsible",
+            "Text": "Service 5 | Healthy | 25 ms",
+            "Bind": "service5",
+            "Children": [
+              {
+                "Id": "service5details",
+                "Type": "TextBlock",
+                "Text": "Region: Example North | Active jobs: 5\nLast check: sample data | Owner: Platform team\nExpand other cards to compare; collapse this card to reclaim space."
+              }
+            ]
+          },
+          {
+            "Id": "service6",
+            "Type": "Collapsible",
+            "Text": "Service 6 | Healthy | 28 ms",
+            "Bind": "service6",
+            "Children": [
+              {
+                "Id": "service6details",
+                "Type": "TextBlock",
+                "Text": "Region: Example North | Active jobs: 6\nLast check: sample data | Owner: Platform team\nExpand other cards to compare; collapse this card to reclaim space."
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

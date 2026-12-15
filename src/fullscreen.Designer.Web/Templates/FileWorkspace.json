@@ -1,0 +1,42 @@
+{
+  "Version": 1,
+  "Title": "File workspace",
+  "State": {
+    "source": [
+      { "Name": "Release notes.md", "Size": "4 KB" },
+      { "Name": "Assets", "Size": "Folder" },
+      { "Name": "Manifest.json", "Size": "12 KB" }
+    ],
+    "destination": [
+      { "Name": "Previous release", "Size": "Folder" },
+      { "Name": "README.md", "Size": "2 KB" }
+    ]
+  },
+  "Root": {
+    "Id": "fileWorkspace", "Type": "VStack", "Spacing": 1,
+    "Children": [
+      { "Id": "heading", "Type": "Text", "Text": "FILE WORKSPACE  /  RELEASE STAGING", "Foreground": "#A8C9FF", "Bold": true },
+      {
+        "Id": "filePanes", "Type": "HStack", "Spacing": 2,
+        "Children": [
+          {
+            "Id": "sourcePane", "Type": "VStack", "Width": 35,
+            "Children": [
+              { "Id": "sourceLabel", "Type": "Text", "Text": "SOURCE / project" },
+              { "Id": "sourceFiles", "Type": "FTable", "Bind": "source", "SelectionBind": "sourceSelection", "Columns": ["Name", "Size"], "Height": 7 }
+            ]
+          },
+          {
+            "Id": "destinationPane", "Type": "VStack", "Width": 35,
+            "Children": [
+              { "Id": "destinationLabel", "Type": "Text", "Text": "DESTINATION / archive" },
+              { "Id": "destinationFiles", "Type": "FTable", "Bind": "destination", "SelectionBind": "destinationSelection", "Columns": ["Name", "Size"], "Height": 7 }
+            ]
+          }
+        ]
+      },
+      { "Id": "caption", "Type": "Text", "Text": "Sample file lists. A local handler can connect your own paths." },
+      { "Id": "stageSelection", "Type": "Button", "Text": "Queue selected files" }
+    ]
+  }
+}

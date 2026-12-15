@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { openBrowser, readFrame, serve } from './browser.mjs';
+
+test('trackd/web navigation opens the embedded WASM designer', { timeout: 60000 }, async t => {
+    const site = process.env.DESIGNER_SITE_ROOT;
+    assert.ok(site, 'Set DESIGNER_SITE_ROOT to the built trackd/web output/site directory.');
+    const origin = await serve(t, site);
+    const page = await openBrowser(t, origin);
+    await page.goto(origin);
+    const nav = page.getByRole('navigation', { name: 'Main navigation' });
+    assert.deepEqual(await nav.getByRole('link').allTextContents(), ['Modules', 'Designer', 'Notes']);
+    await nav.getByRole('link', { name: 'Designer' }).click();
+    assert.equal(await nav.getByRole('link', { name: 'Designer' }).getAttribute('aria-current'), 'page');
+    const workspace = page.frameLocator('iframe[title="Fullscreen Designer workspace"]');
+    const frame = workspace.locator('.terminal-frame');
+    await frame.waitFor();
+    assert.match(await readFrame(frame), /Contact details/);
+    await workspace.getByRole('button', { name: 'Copy PowerShell' }).click();
+    assert.match(await page.evaluate(() => navigator.clipboard.readText()), /Invoke-Tui/);
+    await workspace.getByRole('button', { name: 'Templates', exact: true }).click();
+    const library = workspace.getByRole('dialog', { name: 'Templates' });
+    await library.getByRole('searchbox').fill('Show-Commander');
+    await library.getByRole('button', { name: /File workspace/ }).click();
+    assert.equal(await workspace.getByLabel('App title').inputValue(), 'File workspace');
+    assert.match(await readFrame(frame), /Release notes\.md/);
+
+    await page.setViewportSize({ width: 320, height: 820 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+    for (const route of ['/fullscreen/', '/fullscreen/cmdlets/show-tuidesigner/']) {
+        await page.goto(origin + route);
+        assert.equal(await page.getByRole('link', { name: 'Open browser designer', exact: true }).getAttribute('href'), '/fullscreen/designer/');
+    }
+});

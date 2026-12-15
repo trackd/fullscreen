@@ -1,0 +1,37 @@
+{
+  "Version": 1,
+  "Title": "Log tail",
+  "State": {
+    "content": "{\"timestamp\":\"2026-10-24T09:00:00Z\",\"level\":\"Information\",\"message\":\"Example application started\"}\n{\"timestamp\":\"2026-10-24T09:00:01Z\",\"level\":\"Warning\",\"message\":\"An example retry was requested\"}\n{\"timestamp\":\"2026-10-24T09:00:02Z\",\"level\":\"Information\",\"message\":\"Example request completed\"}",
+    "status": "Inline demo data. Supply Path to follow a log file. No file changes are made."
+  },
+  "Root": {
+    "Id": "root",
+    "Type": "VStack",
+    "Spacing": 1,
+    "Children": [
+      {
+        "Id": "heading",
+        "Type": "Text",
+        "Text": "Recent log entries"
+      },
+      {
+        "Id": "content",
+        "Type": "TextArea",
+        "Bind": "content",
+        "Height": 15
+      },
+      {
+        "Id": "status",
+        "Type": "Text",
+        "Bind": "status"
+      },
+      {
+        "Id": "close",
+        "Type": "Button",
+        "Text": "Close",
+        "Close": true
+      }
+    ]
+  }
+}

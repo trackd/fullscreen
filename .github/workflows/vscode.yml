@@ -1,0 +1,92 @@
+name: Fullscreen Designer for VS Code
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/vscode.yml'
+      - 'docs/guides/vscode-designer.md'
+      - 'src/fullscreen.Designer.VSCode/**'
+      - 'src/fullscreen.Designer.Web/**'
+      - 'src/fullscreen/**'
+      - 'tests/designer/**'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the VSIX to the VS Code Marketplace as a pre-release
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: pwsh -NoLogo -NoProfile -NonInteractive -File "{0}"
+
+jobs:
+  package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+      - name: Build pre-release VSIX
+        run: ./src/fullscreen.Designer.VSCode/Build-Vsix.ps1 -PreRelease
+      - name: Test standalone WASM
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          npm ci --prefix tests/designer --no-audit --no-fund
+          npm run test:bridge --prefix tests/designer
+          npx --prefix tests/designer playwright-core install chromium
+          dotnet publish src/fullscreen.Designer.Web -c Release
+          npm run test:wasm --prefix tests/designer
+      - name: Test the packaged extension in desktop VS Code
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          ./build.ps1 -Configuration Release -SkipHelp -SkipTests
+          $archive = Join-Path $env:RUNNER_TEMP 'vscode.zip'
+          $editor = Join-Path $env:RUNNER_TEMP 'vscode'
+          Invoke-WebRequest 'https://update.code.visualstudio.com/1.149.1/win32-x64-archive/stable' -OutFile $archive
+          $null = New-Item -ItemType Directory -Force -Path $editor
+          tar.exe -xf $archive -C $editor
+          $vsix = Get-ChildItem artifacts/vscode-designer -Filter '*.vsix' -File | Select-Object -ExpandProperty FullName
+          ./tests/designer/Run-ExtensionTest.ps1 -CodePath (Join-Path $editor 'Code.exe') -VsixPath $vsix -ModulePath output/fullscreen.psd1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fullscreen-designer-vsix
+          path: artifacts/vscode-designer/*.vsix
+          if-no-files-found: error
+
+  publish:
+    if: inputs.publish && github.repository == 'trackd/fullscreen' && github.ref == 'refs/heads/main'
+    needs: package
+    runs-on: windows-latest
+    permissions:
+      id-token: write
+    concurrency:
+      group: vscode-marketplace
+    steps:
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: fullscreen-designer-vsix
+          path: vsix
+      - name: Publish with Marketplace OIDC
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $package = @(Get-ChildItem -LiteralPath vsix -Filter '*.vsix' -File)
+          if ($package.Count -ne 1) {
+              throw 'Expected exactly one VSIX from the packaging job.'
+          }
+          npx --yes @vscode/vsce@4.1.1 publish --oidc --pre-release --packagePath $package[0].FullName

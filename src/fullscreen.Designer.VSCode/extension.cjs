@@ -1,0 +1,157 @@
+const vscode = require('vscode');
+const { randomUUID } = require('node:crypto');
+const { posix } = require('node:path');
+
+const viewType = 'fullscreen.designer';
+const maxLayoutLength = 1024 * 1024;
+const previewScheme = 'fullscreen-powershell';
+
+async function showPowerShell(uri, preserveFocus = false) {
+    let document = await vscode.workspace.openTextDocument(uri);
+    if (document.languageId !== 'powershell' && (await vscode.languages.getLanguages()).includes('powershell')) {
+        document = await vscode.languages.setTextDocumentLanguage(document, 'powershell');
+    }
+    await vscode.window.showTextDocument(document, { viewColumn: vscode.ViewColumn.Beside, preserveFocus, preview: false });
+}
+
+async function openCompanion(layout, layoutName, source) {
+    const name = layoutName.replace(/\.tui\.json$/i, '.ps1');
+    if (name === layoutName || layout.scheme === 'untitled') {
+        throw new Error('Save the layout as a .tui.json file before creating its companion script.');
+    }
+    const uri = vscode.Uri.joinPath(layout, '..', name);
+    try {
+        await vscode.workspace.fs.stat(uri);
+    } catch (error) {
+        if (error.code !== 'FileNotFound') {
+            throw error;
+        }
+        const edit = new vscode.WorkspaceEdit();
+        edit.createFile(uri, { contents: Buffer.from(source, 'utf8'), overwrite: false, ignoreIfExists: true });
+        if (!await vscode.workspace.applyEdit(edit)) {
+            throw new Error('VS Code could not create the companion script.');
+        }
+    }
+    await showPowerShell(uri);
+}
+
+function activate(context) {
+    const assets = vscode.Uri.joinPath(context.extensionUri, 'media');
+    const previews = new Map();
+    const previewChanged = new vscode.EventEmitter();
+    context.subscriptions.push(
+        previewChanged,
+        vscode.workspace.registerTextDocumentContentProvider(previewScheme, {
+            onDidChange: previewChanged.event,
+            provideTextDocumentContent: uri => previews.get(uri.toString()) ?? ''
+        }),
+        vscode.window.tabGroups.onDidChangeTabs(({ closed }) => {
+            for (const tab of closed) {
+                if (tab.input instanceof vscode.TabInputText && tab.input.uri.scheme === previewScheme) {
+                    previews.delete(tab.input.uri.toString());
+                }
+            }
+        })
+    );
+    context.subscriptions.push(vscode.window.registerCustomEditorProvider(viewType, {
+        resolveCustomTextEditor(document, panel) {
+            const webview = panel.webview;
+            const layoutName = posix.basename(document.uri.path);
+            const previewName = layoutName.replace(/\.tui\.json$/i, '');
+            const previewUri = vscode.Uri.from({ scheme: previewScheme, path: `/${previewName}.generated.ps1`, query: randomUUID() });
+            const previewKey = previewUri.toString();
+            webview.options = { enableScripts: true, localResourceRoots: [assets] };
+            const sendDocument = (reason, requestId) => webview.postMessage({
+                kind: reason ? 'rejected' : 'document', text: document.getText(), version: document.version, name: layoutName, reason, requestId
+            });
+            let applying;
+            const documentChanges = vscode.workspace.onDidChangeTextDocument(event => {
+                if (event.document === document && event.contentChanges.length && document.getText() !== applying) {
+                    void sendDocument();
+                }
+            });
+            const messages = webview.onDidReceiveMessage(async message => {
+                if (message.kind === 'ready') {
+                    await sendDocument();
+                    return;
+                }
+                if (message.kind === 'copy' && typeof message.text === 'string') {
+                    await vscode.env.clipboard.writeText(message.text);
+                    return;
+                }
+                if (typeof message.text === 'string' && ['previewPowerShell', 'updatePowerShell', 'openCompanion'].includes(message.kind)) {
+                    try {
+                        if (message.kind === 'openCompanion') {
+                            await openCompanion(document.uri, layoutName, message.text);
+                        } else if (message.kind === 'previewPowerShell') {
+                            previews.set(previewKey, message.text);
+                            previewChanged.fire(previewUri);
+                            await showPowerShell(previewUri, true);
+                        } else if (previews.has(previewKey) && previews.get(previewKey) !== message.text) {
+                            previews.set(previewKey, message.text);
+                            previewChanged.fire(previewUri);
+                        }
+                    } catch (error) {
+                        void vscode.window.showErrorMessage(`Fullscreen Designer: ${error.message}`);
+                    }
+                    return;
+                }
+                if (message.kind !== 'edit' || typeof message.text !== 'string' || !Number.isSafeInteger(message.requestId)) {
+                    return;
+                }
+                if (message.text.length > maxLayoutLength) {
+                    await sendDocument('This layout exceeds the VS Code designer limit of 1,048,576 characters.', message.requestId);
+                    return;
+                }
+                if (applying !== undefined || message.version !== document.version) {
+                    await sendDocument('The file changed while the designer was editing it.', message.requestId);
+                    return;
+                }
+                const text = message.text.replace(/\r\n|\r|\n/g, document.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n');
+                if (document.getText() === text) {
+                    await webview.postMessage({ kind: 'accepted', version: document.version, requestId: message.requestId });
+                    return;
+                }
+                const edit = new vscode.WorkspaceEdit();
+                edit.replace(document.uri, new vscode.Range(document.positionAt(0), document.positionAt(document.getText().length)), text);
+                applying = text;
+                let accepted;
+                try {
+                    accepted = await vscode.workspace.applyEdit(edit) && document.getText() === text;
+                } catch {
+                    accepted = false;
+                } finally {
+                    applying = undefined;
+                }
+                if (accepted) {
+                    await webview.postMessage({ kind: 'accepted', version: document.version, requestId: message.requestId });
+                } else {
+                    await sendDocument('VS Code could not apply the designer edit.', message.requestId);
+                }
+            });
+            panel.onDidDispose(() => {
+                documentChanges.dispose();
+                messages.dispose();
+            });
+            const uri = (...path) => webview.asWebviewUri(vscode.Uri.joinPath(assets, ...path)).toString();
+            const source = webview.cspSource;
+            webview.html = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${source} 'wasm-unsafe-eval'; connect-src ${source}; style-src ${source} 'unsafe-inline'; img-src data:;">
+<title>Fullscreen Designer</title>
+<link rel="stylesheet" href="${uri('designer.css')}">
+</head>
+<body>
+<div id="app"><p class="loading" role="status">Loading Fullscreen Designer…</p></div>
+<script src="${uri('editor.js')}"></script>
+<script src="${uri('_framework', 'blazor.webassembly.js')}"></script>
+</body>
+</html>`;
+        }
+    }));
+}
+
+module.exports = { activate };

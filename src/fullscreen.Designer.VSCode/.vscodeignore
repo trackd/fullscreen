@@ -1,0 +1,6 @@
+.gitignore
+.vscodeignore
+*.vsix
+media/**/*.br
+media/**/*.gz
+media/index.html

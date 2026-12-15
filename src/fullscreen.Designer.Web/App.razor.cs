@@ -22,6 +22,14 @@ public partial class App {
     private bool showImport;
     private string importText = "";
     private string importError = "";
+    private string? workspaceConflict { get; set; }
+    private bool WorkspaceBlocked => showTemplates || showImport || recoverableDraft is not null || waitingForWorkspace;
+    private bool waitingForWorkspace { get; set; }
+#if FULLSCREEN_VSCODE_DESIGNER
+    private static bool HasWorkspacePowerShell => true;
+#else
+    private static bool HasWorkspacePowerShell => false;
+#endif
 
     protected override void OnInitialized() => LoadContactForm();
 
@@ -61,28 +69,7 @@ public partial class App {
         Root = new TuiNode { Id = "root", Type = "VStack", Spacing = 1 }
     });
 
-    private void LoadContactForm() => SetDocument(new TuiDocument {
-        Title = "Contact form",
-        Root = new TuiNode {
-            Id = "root", Type = "VStack", Spacing = 1,
-            Children = [
-                new() { Id = "heading", Type = "Text", Text = "Contact details", Bold = true },
-                Field("Name", "name", "TextBox"),
-                Field("Email", "email", "TextBox"),
-                Field("Message", "message", "TextArea"),
-                new() { Id = "submit", Type = "Button", Text = "Submit", Close = true }
-            ]
-        }
-    });
-
-    private static TuiNode Field(string label, string key, string type) => new() {
-        Id = key + "Field",
-        Type = "VStack",
-        Children = [
-            new() { Id = key + "Label", Type = "Text", Text = label },
-            new() { Id = key, Type = type, Bind = key }
-        ]
-    };
+    private void LoadContactForm() => UseTemplate(Templates[0]);
 
     private void SetDocument(TuiDocument layout) {
         if (document is not null) {
@@ -99,8 +86,12 @@ public partial class App {
             json = document.ToJson();
             script = TuiScriptExporter.Generate(document);
             valid = true;
+#if FULLSCREEN_VSCODE_DESIGNER
+            status = "Use VS Code Save to write the layout.";
+#else
             status = showJson ? "Paste this JSON into the designer to reopen the layout." :
                 "Copy into a .ps1 file and run it with Fullscreen installed.";
+#endif
         }
         catch (ArgumentException error) {
             valid = false;
@@ -115,12 +106,39 @@ public partial class App {
 
     private async Task Copy() {
         try {
+#if FULLSCREEN_VSCODE_DESIGNER
+            await Browser.InvokeVoidAsync("fullscreenEditor.copy", showJson ? json : script);
+#else
             await Browser.InvokeVoidAsync("navigator.clipboard.writeText", showJson ? json : script);
+#endif
             status = showJson ? "Layout JSON copied." : "PowerShell copied.";
         }
         catch (JSException) {
             status = "Clipboard unavailable. Select and copy the code from the pane.";
         }
+    }
+
+    private async Task CopyRecoveredLayout() {
+        await Browser.InvokeVoidAsync("fullscreenEditor.copy", json);
+        status = "Layout JSON copied.";
+    }
+
+    private async Task ReloadWorkspaceLayout() => await Browser.InvokeVoidAsync("fullscreenEditor.reload");
+
+    private async Task ApplyRecoveredLayout() => await Browser.InvokeVoidAsync("fullscreenEditor.retry", json);
+
+    private async Task PreviewPowerShell() {
+#if FULLSCREEN_VSCODE_DESIGNER
+        previewOpened = true;
+        previewSource = script;
+#endif
+        await Browser.InvokeVoidAsync("fullscreenEditor.powerShell", "previewPowerShell", script);
+    }
+
+    private async Task OpenCompanionScript() {
+        string layoutName = await Browser.InvokeAsync<string>("fullscreenEditor.layoutName");
+        string source = TuiScriptExporter.Generate(document, layoutName);
+        await Browser.InvokeVoidAsync("fullscreenEditor.powerShell", "openCompanion", source);
     }
 
     private Dictionary<string, string>? importFiles;

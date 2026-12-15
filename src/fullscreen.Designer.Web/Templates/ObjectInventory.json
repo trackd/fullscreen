@@ -1,0 +1,20 @@
+{
+  "Version": 1,
+  "Title": "Object inventory",
+  "State": {
+    "inventory": [
+      { "Asset": "edge-01", "Region": "North", "Role": "Gateway", "Status": "Ready" },
+      { "Asset": "edge-02", "Region": "West", "Role": "Gateway", "Status": "Review" },
+      { "Asset": "build-07", "Region": "North", "Role": "Worker", "Status": "Ready" },
+      { "Asset": "backup-03", "Region": "West", "Role": "Archive", "Status": "Paused" }
+    ]
+  },
+  "Root": {
+    "Id": "inventoryView", "Type": "VStack", "Spacing": 1,
+    "Children": [
+      { "Id": "inventoryTitle", "Type": "Text", "Text": "ASSET INVENTORY", "Foreground": "#7EE6DA", "Bold": true },
+      { "Id": "inventoryRows", "Type": "FTable", "Bind": "inventory", "SelectionBind": "selectedAsset", "Columns": ["Asset", "Region", "Role", "Status"], "Height": 9 },
+      { "Id": "hint", "Type": "Text", "Text": "Sample inventory. Connect the inventory binding to your own records." }
+    ]
+  }
+}

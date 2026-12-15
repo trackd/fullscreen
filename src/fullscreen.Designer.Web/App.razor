@@ -1,18 +1,40 @@
 @inject IJSRuntime Browser
 
-<header class="topbar" inert="@showImport">
+<header class="topbar" inert="@WorkspaceBlocked">
     <h1 class="brand"><span class="brand-icon" aria-hidden="true">⌘</span><span class="brand-name">Fullscreen <span>Designer</span></span></h1>
     <div class="actions">
         <button class="secondary" disabled="@(undo.Count == 0)" @onclick="Undo">Undo</button>
         <button class="secondary" disabled="@(redo.Count == 0)" @onclick="Redo">Redo</button>
         <button class="secondary" @onclick="NewLayout">Blank layout</button>
-        <button class="secondary" @onclick="LoadContactForm">Contact form</button>
+        <button class="secondary" @onclick="OpenTemplates">Templates</button>
         <button class="secondary" @onclick="() => OpenImport(false)">Import layout</button>
         <button class="secondary" @onclick="() => OpenImport(true)">Edit layout JSON</button>
     </div>
 </header>
 
-<main class="workspace" inert="@showImport">
+@if (recoverableDraft is not null) {
+    <section class="panel recovery" aria-label="Browser draft">
+        <p>Restore your browser draft for <strong>@recoverableDraft.Title</strong>?</p>
+        <div class="actions">
+            <button class="primary" @onclick="RestoreDraft">Restore draft</button>
+            <button class="secondary" @onclick="DiscardDraft">Discard draft</button>
+        </div>
+    </section>
+}
+@if (draftNotice is not null) {
+    <p class="status" role="status">@draftNotice</p>
+}
+@if (workspaceConflict is not null) {
+    <section class="panel recovery" aria-label="VS Code layout conflict">
+        <p role="status">@workspaceConflict</p>
+        <div class="actions">
+            <button class="secondary" @onclick="ReloadWorkspaceLayout">Reload file layout</button>
+            <button class="secondary" @onclick="CopyRecoveredLayout">Copy my layout</button>
+            <button class="primary" disabled="@(!valid)" @onclick="ApplyRecoveredLayout">Apply my layout</button>
+        </div>
+    </section>
+}
+<main class="workspace" inert="@WorkspaceBlocked">
     <aside class="left-column">
         <section class="panel palette">
             <h2>Controls</h2>
@@ -78,7 +100,13 @@
                     <button aria-pressed="@(!showJson)" @onclick="() => ShowFormat(false)">PowerShell</button>
                     <button aria-pressed="@showJson" @onclick="() => ShowFormat(true)">Layout JSON</button>
                 </div>
-                <button class="primary" disabled="@(!valid)" @onclick="Copy">Copy @(showJson ? "JSON" : "PowerShell")</button>
+                <div class="actions">
+                    @if (HasWorkspacePowerShell && !showJson) {
+                        <button class="secondary" disabled="@(!valid)" @onclick="PreviewPowerShell">Open PowerShell preview</button>
+                        <button class="secondary" disabled="@(!valid)" @onclick="OpenCompanionScript">Open companion script</button>
+                    }
+                    <button class="primary" disabled="@(!valid)" @onclick="Copy">Copy @(showJson ? "JSON" : "PowerShell")</button>
+                </div>
             </div>
             @if (showJson) {
                 <textarea class="code" readonly aria-label="Layout JSON" spellcheck="false" value="@(valid ? json : "")"></textarea>
@@ -96,6 +124,9 @@
             <label>App title<input maxlength="512" value="@document.Title" @onchange="EditTitle"></label>
         }
         <div class="selected-control"><strong>@ControlLabel(selected.Type)</strong><code>@selected.Id</code></div>
+        @if (selected.Type is "FTable" or "Table") {
+            <p class="import-hint">Preview shows up to 64 rows from the layout state. Fullscreen table actions run locally.</p>
+        }
         <div class="properties" @key="selected">
             @foreach (var group in TuiControlCatalog.GetProperties(selected.Type).GroupBy(property => property.Group)) {
                 <details open="@(group.Key is "Control" or "Layout")">
@@ -139,6 +170,41 @@
         }
     </aside>
 </main>
+
+@if (showTemplates) {
+    <div class="overlay">
+        <section class="panel import template-library" role="dialog" aria-modal="true" aria-labelledby="template-title"
+                 @onkeydown="HandleTemplateKey">
+            <h2 id="template-title">Templates</h2>
+            <p class="import-hint">Choose a layout to edit. Undo restores the previous layout.</p>
+            <input type="search" aria-label="Search templates" placeholder="Search templates"
+                   @bind="templateSearch" @bind:event="oninput" autofocus>
+            @{
+                var categories = Templates.Where(MatchesTemplate).GroupBy(template => template.Category).ToArray();
+            }
+            @if (categories.Length == 0) {
+                <p class="import-hint" role="status">No templates match your search.</p>
+            }
+            @foreach (var category in categories) {
+                <h3 class="template-category">@category.Key</h3>
+                <div class="template-grid">
+                    @foreach (var template in category) {
+                        <button class="secondary template-card" @onclick="() => UseTemplate(template)">
+                            <strong>@template.Name</strong>
+                            <span>@template.Description</span>
+                            @if (template.Source is not null) {
+                                <span class="template-source">@template.Source</span>
+                            }
+                        </button>
+                    }
+                </div>
+            }
+            <div class="actions">
+                <button class="secondary" @onclick="() => showTemplates = false">Cancel</button>
+            </div>
+        </section>
+    </div>
+}
 
 @if (showImport) {
     <div class="overlay">

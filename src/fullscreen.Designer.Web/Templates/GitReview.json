@@ -1,0 +1,28 @@
+{
+  "Version": 1,
+  "Title": "Git review",
+  "State": {
+    "changes": [
+      { "Status": "M", "Path": "src/Release.ps1", "Delta": "+12 −3" },
+      { "Status": "A", "Path": "tests/Release.Tests.ps1", "Delta": "+34" },
+      { "Status": "M", "Path": "README.md", "Delta": "+5 −1" }
+    ],
+    "diff": "@@ Release summary @@\n- Show a single status line\n+ Show the target and artifact version\n+ Keep the previous version visible",
+    "notes": "Check the rollback steps before approving."
+  },
+  "Root": {
+    "Id": "gitReview", "Type": "VStack", "Spacing": 1,
+    "Children": [
+      { "Id": "heading", "Type": "Text", "Text": "CHANGE REVIEW", "Bold": true, "Foreground": "#E8BAFE" },
+      { "Id": "branch", "Type": "Text", "Text": "release/summary → main  ·  sample changes" },
+      {
+        "Id": "reviewTabs", "Type": "Tabs",
+        "Children": [
+          { "Id": "changeList", "Type": "FTable", "TabTitle": "Files", "Bind": "changes", "SelectionBind": "selectedChange", "Columns": ["Status", "Path", "Delta"], "Height": 9 },
+          { "Id": "diffView", "Type": "Code", "TabTitle": "Diff", "Language": "diff", "Bind": "diff", "Height": 9 },
+          { "Id": "reviewNotes", "Type": "TextArea", "TabTitle": "Notes", "Bind": "notes", "Height": 9 }
+        ]
+      }
+    ]
+  }
+}

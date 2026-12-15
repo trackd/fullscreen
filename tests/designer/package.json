@@ -1,0 +1,15 @@
+{
+  "name": "fullscreen-designer-tests",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:bridge": "node --test editor-bridge.test.mjs",
+    "test:wasm": "node --test wasm.test.mjs",
+    "test:web": "node --test web.test.mjs"
+  },
+  "devDependencies": {
+    "node-pty": "1.1.0",
+    "playwright-core": "1.66.0"
+  }
+}
