@@ -22,6 +22,7 @@
     <Compile Include="../fullscreen/Custom/TuiVisualFactory.cs;../fullscreen/Themes/ThemePalette.cs;../fullscreen/Themes/ThemePalette.Colors.cs" LinkBase="fullscreen" />
     <Compile Include="../fullscreen/Themes/ThemeCatalog.cs;../fullscreen/Themes/ThemeCatalog.BuiltIn.cs" LinkBase="fullscreen" />
     <Compile Include="../fullscreen/Custom/TuiEvent.cs;../fullscreen/Custom/NativeTuiControls.Construction.cs;../fullscreen/Custom/NativeTuiControls.Overlays.cs" LinkBase="fullscreen" />
+    <Compile Include="../fullscreen/Custom/CodeSyntax.cs;../fullscreen/Custom/CodeEditorHighlighting.cs" LinkBase="fullscreen" />
     <Compile Include="../fullscreen/Custom/NativeTuiControls.PortableState.cs" LinkBase="fullscreen" />
   </ItemGroup>
   <ItemGroup Condition="'$(DesignerHost)' != 'VSCode'">

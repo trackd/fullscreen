@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { verifyCodeEditorLanguages } from './code-editor.mjs';
 import { appendFile, readFile, writeFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -173,8 +174,7 @@ test('installed VSIX edits and saves a layout that Show-TuiDesigner reopens', { 
     await paletteSearch.fill('TextArea');
     await editor.locator('[data-control="TextArea"]').click();
     await paletteSearch.fill('CheckBox');
-    await editor.locator('[data-control="CheckBox"]').dragTo(editor.locator('.layers .layer').first(),
-        { targetPosition: { x: 25, y: 16 } });
+    await editor.locator('[data-control="CheckBox"]').click();
     const csharpSource = editor.getByRole('textbox', { name: 'C# source' });
     const source = await csharpSource.inputValue();
     assert.match(source, /^#:property TargetFramework=net10.0\r?\n#:package XenoAtom\.Terminal\.UI@/);
@@ -248,6 +248,12 @@ test('installed VSIX edits and saves a layout that Show-TuiDesigner reopens', { 
     await nativeLibrary.getByRole('button', { name: 'Cancel', exact: true }).click();
     await editor.getByRole('button', { name: 'Open C# in Editor' }).click();
     await page.locator('.view-lines:visible').getByText(/XenoAtom\.Terminal\.UI@/).first().waitFor();
+    await page.keyboard.press('Control+w');
+    await tab.waitFor();
+    await verifyCodeEditorLanguages(editor);
+    await page.keyboard.press('Control+s');
+    await waitFor(async () => JSON.parse(await readFile(layout, 'utf8')).Root.Language === 'rust',
+        'Saving the designer document should persist the CodeEditor language.');
 });
 
 async function hasSavedTitle(layout, expected) {

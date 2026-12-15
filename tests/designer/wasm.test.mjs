@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { verifyCodeEditorLanguages } from './code-editor.mjs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
@@ -452,4 +453,12 @@ test('standalone WASM imports PSD1 and a generated script with a sibling layout'
         await dialog.waitFor({ state: 'hidden' });
         assert.equal(await page.getByLabel('App title').inputValue(), 'Portable layout');
     }
+});
+
+test('WASM CodeEditor persists languages and renders PowerShell and C# highlighting', { timeout: 60000 }, async t => {
+    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net10.0/publish/wwwroot');
+    const origin = await serve(t, output);
+    const page = await openBrowser(t, origin);
+    await page.goto(origin);
+    await verifyCodeEditorLanguages(page);
 });

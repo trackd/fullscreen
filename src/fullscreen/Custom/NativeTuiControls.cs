@@ -120,6 +120,10 @@ internal static partial class NativeTuiControls {
     }
 
     internal static void Configure(Visual visual, TuiNode node) {
+        if (visual is CodeEditor editor) {
+            CodeEditorHighlighting.Apply(editor, node.Language);
+        }
+
         foreach (var (name, value) in node.Options) {
             if (visual is Grid grid && name is "Rows" or "Columns") {
                 if (name == "Rows") {

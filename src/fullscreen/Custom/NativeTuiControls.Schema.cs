@@ -57,6 +57,9 @@ internal static partial class NativeTuiControls {
     }
     internal static string[] Properties(string name) {
         var result = new List<string>();
+        if (name == "CodeEditor") {
+            result.Add("Language");
+        }
         if (name == "MenuBar") {
             result.Add("CommandIds");
         }
