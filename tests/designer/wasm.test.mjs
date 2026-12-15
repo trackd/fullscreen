@@ -57,6 +57,41 @@ test('standalone WASM imports a layout, renders native input, and copies highlig
     assert.deepEqual(errors, []);
 });
 
+test('new native data controls and layout markers are visible without adding sample data to exports', { timeout: 60000 }, async t => {
+    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net10.0/publish/wwwroot');
+    const origin = await serve(t, output);
+    const page = await openBrowser(t, origin);
+    await page.goto(origin);
+    await page.getByRole('button', { name: 'Blank layout' }).click();
+    const rows = page.locator('.preview-size').getByLabel('Rows');
+    await rows.fill('64');
+    await rows.press('Tab');
+    const search = page.getByRole('searchbox', { name: 'Search controls' });
+    for (const type of ['ListBox', 'Placeholder', 'Backdrop', 'Table', 'TreeView', 'LogControl']) {
+        await search.fill(type);
+        await page.locator(`[data-control="${type}"]`).click();
+    }
+
+    const svg = await readFrame(page.locator('.terminal-frame'));
+    assert.match(svg, /Sample first item/);
+    assert.match(svg, /reserved space/);
+    assert.match(svg, /background layer/);
+    assert.match(svg, />Value</);
+    assert.match(svg, /Application started/);
+    await page.getByRole('button', { name: 'Layout JSON', exact: true }).click();
+    const json = JSON.parse(await page.getByRole('textbox', { name: 'Layout JSON' }).inputValue());
+    assert.deepEqual(json.State, {});
+    assert.deepEqual(json.Root.Children.map(node => node.Type), ['ListBox', 'Placeholder', 'Backdrop', 'Table', 'TreeView', 'LogControl']);
+
+    json.State.table1 = [{ Status: 'Author supplied row' }];
+    await page.getByRole('button', { name: 'Edit layout JSON' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Edit layout JSON' });
+    await dialog.getByRole('textbox').fill(JSON.stringify(json));
+    await dialog.getByRole('button', { name: 'Replace layout' }).click();
+    await dialog.waitFor({ state: 'hidden' });
+    assert.match(await readFrame(page.locator('.terminal-frame')), /Author supplied row/);
+});
+
 test('standalone WASM searches and opens every template and restores a browser draft', { timeout: 90000 }, async t => {
     const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net10.0/publish/wwwroot');
     const origin = await serve(t, output);

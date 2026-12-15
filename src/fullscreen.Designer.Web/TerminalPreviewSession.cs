@@ -51,9 +51,6 @@ internal sealed class TerminalPreviewSession : IDisposable {
         }
         foreach (var (node, control) in styles) {
             TuiVisualFactory.ApplyColors(control, node, theme.Foreground, theme.Background);
-            if (control is SearchReplacePopup) {
-                NativeTuiControls.Configure(control, node);
-            }
         }
 
         backend = new InMemoryTerminalBackend(new TerminalSize(columns, rows));
@@ -74,22 +71,58 @@ internal sealed class TerminalPreviewSession : IDisposable {
         }
 
         Visual Build(TuiNode node) {
-            object? value = document.State.TryGetValue(node.Bind, out var bound) ? TuiDocument.Plain(bound) : null;
+            bool hasBoundValue = document.State.TryGetValue(node.Bind, out var bound);
+            object? value = hasBoundValue ? TuiDocument.Plain(bound) : null;
+            object? data = hasBoundValue ? value : node.Items.Length > 0 ? node.Items : PreviewSamples.For(node, false);
             string text = value is null ? node.Text : Convert.ToString(value, CultureInfo.InvariantCulture) ?? "";
             var control = TuiVisualFactory.Create(node, value, text, Build, static () => { });
-            if (node.Type is "FTable" or "Table" && node.Columns.Length != 0 && value is object?[] records) {
-                control = BuildSampleTable(node.Columns, records);
+            if (PreviewSamples.IsDesignMarker(node)) {
+                control = CreateDesignMarker(node, text, Build);
             }
-            bool builtIn = control is not null;
-            control ??= NativeTuiControls.Contains(node.Type) && node.Type != "Link"
-                ? NativeTuiControls.BuildVisual(node, Build, static _ => { }, id => visualIds.GetValueOrDefault(id))
-                : CreatePlaceholder(node, text, Build);
-            if (builtIn && NativeTuiControls.Contains(node.Type)) {
+            else if (!ReferenceEquals(node, document.Root) && PreviewSamples.NeedsChildMarker(node)) {
+                control = new Border(new TextBlock($"[{node.Type} · add a child control]"));
+            }
+            else if (node.Type is "FTable" or "Table" or "DataGridControl") {
+                var table = BuildPreviewTable(node.Columns, data);
+                if (node.Type == "Table") {
+                    NativeTuiControls.Configure(table, node);
+                }
+                control = table;
+            }
+            else if (node.Type == "FLogView") {
+                control = new LogControl();
+                NativeTuiControls.TryApplyPortableState(control, node, data);
+            }
+            else if (node.Type == "ProgressTaskGroup") {
+                control = BuildProgressPreview(data);
+            }
+            else if (control is not null && NativeTuiControls.Contains(node.Type)) {
                 NativeTuiControls.Configure(control, node);
             }
-            if (!builtIn) {
-                NativeTuiControls.TryApplyPortableState(control, node, value ?? (node.Items.Length == 0 ? null : node.Items));
+            else if (control is null && NativeTuiControls.Contains(node.Type) && node.Type != "Link") {
+                control = NativeTuiControls.BuildVisual(node, Build, static _ => { }, id => visualIds.GetValueOrDefault(id));
+                if (control is TreeView tree) {
+                    int count = 0;
+                    foreach (var item in PreviewItems(data)) {
+                        tree.Roots.Add(BuildPreviewTree(item, 0, ref count));
+                    }
+                }
+                else if (control is Canvas canvas) {
+                    var lines = text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+                    if (node.Height is null) {
+                        canvas.MinHeight = Math.Max(canvas.MinHeight, Math.Min(lines.Length, 6));
+                    }
+                    canvas.Painter(context => {
+                        for (int line = 0; line < Math.Min(lines.Length, canvas.Bounds.Height); line++) {
+                            context.WriteText(0, line, lines[line]);
+                        }
+                    });
+                }
+                else {
+                    NativeTuiControls.TryApplyPortableState(control, node, data);
+                }
             }
+            control ??= CreatePlaceholder(node, text, Build);
             TuiVisualFactory.ApplyLayout(control, node);
             styles.Add((node, control));
             visualIds.Add(node.Id, control);
@@ -98,19 +131,71 @@ internal sealed class TerminalPreviewSession : IDisposable {
         }
     }
 
-    private static Table BuildSampleTable(string[] columns, object?[] records) {
+    private static Table BuildPreviewTable(string[] columns, object? data) {
+        var records = PreviewItems(data);
+        if (columns.Length == 0) {
+            columns = records.OfType<IDictionary>().FirstOrDefault() is { } first
+                ? [.. first.Keys.OfType<string>().Order(StringComparer.OrdinalIgnoreCase)]
+                : ["Value"];
+        }
         var table = new Table();
         foreach (string column in columns) {
             table.HeaderCells.Add(new TextBlock(column));
         }
-        foreach (var record in records.OfType<IDictionary>().Take(64)) {
+        foreach (var record in records.Take(64)) {
             var cells = new VisualList<Visual>(table, nameof(Table.RowCells));
-            foreach (string column in columns) {
-                cells.Add(new TextBlock(Convert.ToString(record[column], CultureInfo.InvariantCulture) ?? ""));
+            for (int index = 0; index < columns.Length; index++) {
+                object? cell = record is IDictionary fields ? fields[columns[index]] : index == 0 ? record : null;
+                cells.Add(new TextBlock(Convert.ToString(cell, CultureInfo.InvariantCulture) ?? ""));
             }
             table.RowCells.Add(cells);
         }
         return table;
+    }
+
+    private static object?[] PreviewItems(object? value) => value as object?[] ?? (value is null ? [] : [value]);
+
+    private static VStack BuildProgressPreview(object? data) {
+        var tasks = new List<Visual>();
+        foreach (var item in PreviewItems(data).Take(64)) {
+            var fields = item as IDictionary;
+            string label = Convert.ToString(fields?["Label"] ?? item, CultureInfo.InvariantCulture) ?? "";
+            double value = ReadProgressNumber(fields?["Value"], 0);
+            double maximum = ReadProgressNumber(fields?["Maximum"], 100);
+            tasks.Add(new TextBlock(label));
+            tasks.Add(new ProgressBar(maximum > 0 ? Math.Clamp(value / maximum, 0, 1) : 0));
+        }
+        if (tasks.Count == 0) {
+            tasks.Add(new TextBlock("[ProgressTaskGroup · no tasks]"));
+        }
+        return new VStack([.. tasks]);
+    }
+
+    private static double ReadProgressNumber(object? value, double fallback) =>
+        double.TryParse(Convert.ToString(value, CultureInfo.InvariantCulture), NumberStyles.Float,
+            CultureInfo.InvariantCulture, out double result) && double.IsFinite(result) ? result : fallback;
+
+    private static TreeNode BuildPreviewTree(object? item, int depth, ref int count) {
+        if (++count > 10_000 || depth > 24) {
+            throw new ArgumentException("TreeView allows at most 10,000 nodes and 24 levels.");
+        }
+
+        var fields = item as IDictionary;
+        object? label = fields?["Text"] ?? fields?["Name"] ?? item;
+        var node = new TreeNode(new TextBlock(Convert.ToString(label, CultureInfo.InvariantCulture) ?? "")) { Data = item };
+        foreach (var child in PreviewItems(fields?["Children"])) {
+            node.Children.Add(BuildPreviewTree(child, depth + 1, ref count));
+        }
+        return node;
+    }
+
+    private static Border CreateDesignMarker(TuiNode node, string text, Func<TuiNode, Visual> build) {
+        string label = node.Type switch {
+            "Backdrop" => "[Backdrop · background layer]",
+            "Placeholder" => $"[{text} · reserved space]",
+            _ => $"[{node.Type} · opened by the running app]"
+        };
+        return new Border(new VStack([new TextBlock(label), .. node.Children.Select(build)]));
     }
 
     private static Visual CreatePlaceholder(TuiNode node, string text, Func<TuiNode, Visual> build) => node.Type switch {
