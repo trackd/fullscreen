@@ -2,7 +2,6 @@ using System.Collections;
 using System.Globalization;
 using System.Reflection;
 using System.Text;
-using System.Xml;
 using fullscreen.Custom;
 using fullscreen.Themes;
 using XenoAtom.Terminal;
@@ -31,14 +30,6 @@ internal sealed class TerminalPreviewSession : IDisposable {
     private static readonly MethodInfo EndRun = FindStep("EndRun");
     private static readonly MethodInfo HandleTerminalEvent = FindStep("HandleTerminalEvent");
     private static readonly MethodInfo TryGetDesiredCursor = FindStep("TryGetDesiredCursor");
-    private static readonly CellBufferSvgExportOptions ExportOptions = new() {
-        CellWidthPx = CellWidth,
-        CellHeightPx = CellHeight,
-        FontFamilyCss = "'Cascadia Mono', Consolas, monospace",
-        AutoCrop = false,
-        FillBackground = true
-    };
-
     private readonly Dictionary<Visual, string> controlIds = [];
     private readonly PreviewOutput output = new();
     private readonly VirtualTerminalBackend backend;
@@ -46,10 +37,12 @@ internal sealed class TerminalPreviewSession : IDisposable {
     private readonly TerminalApp app;
     private readonly Action<long?> tick;
     private readonly Visual root;
-    private string? lastSource;
+    private readonly TerminalCanvasFrame canvas;
+    private readonly Func<CellBuffer> readBuffer;
     private long capturedVersion = -1;
 
     internal TerminalPreviewSession(TuiDocument document, int columns, int rows, ThemePalette theme) {
+        canvas = new TerminalCanvasFrame(theme.Foreground, theme.Background);
         var styles = new List<(TuiNode Node, Visual Control)>();
         var visualIds = new Dictionary<string, Visual>(StringComparer.OrdinalIgnoreCase);
         root = new ScrollViewer(new ToastHost(Build(document.Root))) { HorizontalScrollEnabled = false };
@@ -70,6 +63,7 @@ internal sealed class TerminalPreviewSession : IDisposable {
             EnableBracketedPaste = false
         });
         tick = FindStep("Tick").CreateDelegate<Action<long?>>(app);
+        readBuffer = TerminalCanvasFrame.ReadBuffer.CreateDelegate<Func<CellBuffer>>(app);
         try {
             BeginRun.Invoke(app, null);
             Frame();
@@ -236,65 +230,14 @@ internal sealed class TerminalPreviewSession : IDisposable {
         _ => new Border(new VStack([new TextBlock($"[{node.Type} · rendered locally]"), .. node.Children.Select(build)]))
     };
 
-    internal string Capture() {
-        if (capturedVersion != output.Version) {
-            lastSource = InlineSvg(app.CaptureSvg(ExportOptions));
-            capturedVersion = output.Version;
+    internal bool TryCapture(out TerminalCanvasFrame frame) {
+        frame = canvas;
+        if (capturedVersion == output.Version) {
+            return false;
         }
-        return lastSource!;
-    }
-
-    private static string InlineSvg(string svg) {
-        const string svgNamespace = "http://www.w3.org/2000/svg";
-        const string xmlNamespace = "http://www.w3.org/XML/1998/namespace";
-        using var reader = XmlReader.Create(new StringReader(svg));
-        if (reader.MoveToContent() != XmlNodeType.Element || reader.LocalName != "svg" || reader.NamespaceURI != svgNamespace) {
-            throw new InvalidDataException("The terminal renderer did not export an SVG root.");
-        }
-
-        var result = new StringBuilder(svg.Length);
-        using (var writer = XmlWriter.Create(result, new XmlWriterSettings { OmitXmlDeclaration = true })) {
-            while (!reader.EOF) {
-                switch (reader.NodeType) {
-                    case XmlNodeType.Element:
-                        if (reader.NamespaceURI != svgNamespace
-                            || reader.LocalName is not ("svg" or "rect" or "text")) {
-                            reader.Skip();
-                            continue;
-                        }
-                        writer.WriteStartElement(reader.LocalName, svgNamespace);
-                        bool empty = reader.IsEmptyElement;
-                        while (reader.MoveToNextAttribute()) {
-                            if (reader.NamespaceURI.Length == 0 && reader.LocalName is
-                                "viewBox" or "width" or "height" or "x" or "y" or "shape-rendering"
-                                or "fill" or "opacity" or "class" or "textLength" or "lengthAdjust"
-                                or "font-weight" or "font-style" or "text-decoration") {
-                                if (reader.LocalName != "fill" || !reader.Value.Contains("url(", StringComparison.OrdinalIgnoreCase)) {
-                                    writer.WriteAttributeString(reader.LocalName, reader.Value);
-                                }
-                            }
-                            else if (reader.NamespaceURI == xmlNamespace && reader.LocalName == "space") {
-                                writer.WriteAttributeString("xml", "space", xmlNamespace, reader.Value);
-                            }
-                        }
-                        reader.MoveToElement();
-                        if (empty) {
-                            writer.WriteEndElement();
-                        }
-                        break;
-                    case XmlNodeType.EndElement:
-                        writer.WriteFullEndElement();
-                        break;
-                    case XmlNodeType.Text:
-                    case XmlNodeType.Whitespace:
-                    case XmlNodeType.SignificantWhitespace:
-                        writer.WriteString(reader.Value);
-                        break;
-                }
-                reader.Read();
-            }
-        }
-        return result.ToString();
+        canvas.Update(readBuffer());
+        capturedVersion = output.Version;
+        return true;
     }
 
     internal string? FindControl(int column, int row) {

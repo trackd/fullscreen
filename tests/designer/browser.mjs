@@ -51,12 +51,15 @@ export async function openBrowser(t, origin) {
 }
 
 export async function readFrame(locator) {
-    const inline = locator.locator('svg');
-    if (await inline.count()) {
-        return inline.evaluate(svg => svg.outerHTML);
-    }
-    const source = await locator.getAttribute('src');
-    return Buffer.from(source.split(',')[1], 'base64').toString('utf8');
+    return locator.locator('.terminal-frame-text').textContent();
+}
+
+export async function readFramePixels(locator) {
+    return locator.locator('canvas').evaluate(canvas => canvas.toDataURL());
+}
+
+export async function readFrameSize(locator) {
+    return locator.evaluate(frame => [frame.clientWidth, frame.clientHeight]);
 }
 
 export function normalizeLines(text) {

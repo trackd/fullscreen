@@ -18,6 +18,23 @@ npm run test:wasm --prefix tests/designer
 
 Set `DESIGNER_WASM_ROOT` to the published `wwwroot` directory if you choose a custom publish location. The tests cover JSON and PowerShell layout import, native preview input, bundled templates, browser draft recovery, syntax highlighting, and clipboard output.
 
+## Renderer parity
+
+Publish the SVG revision (`3be7910`), the full-size canvas revision
+(`72629a8`), and the current viewport canvas into separate directories.
+Point the environment variables at each build's published `wwwroot`.
+
+```powershell
+$env:DESIGNER_SVG_ROOT = 'path/to/svg/wwwroot'
+$env:DESIGNER_FULL_CANVAS_ROOT = 'path/to/full-canvas/wwwroot'
+$env:DESIGNER_WASM_ROOT = 'path/to/viewport-canvas/wwwroot'
+node --test tests/designer/renderer-parity.test.mjs
+```
+
+The SVG comparison checks terminal text and cell placement. The canvas
+comparison checks visible pixels at three scroll positions with a small
+tolerance for rasterization differences.
+
 ## trackd/web
 
 Build the Astro site with `FULLSCREEN_DESIGNER_DIST` pointing to the published WASM assets. Set `DESIGNER_SITE_ROOT` to the resulting static directory that contains `fullscreen/designer/index.html`.

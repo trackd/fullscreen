@@ -150,16 +150,22 @@ input[type=search], .inspector input:not([type=checkbox]) { width: 100%; }
     position: relative;
     min-height: calc(var(--rows) * var(--cell-height));
 }
-.terminal-frame { display: block; max-width: none; user-select: none; }
-.terminal-frame svg { display: block; pointer-events: none; }
-.terminal-frame svg text {
+.terminal-frame { position: relative; display: block; max-width: none; user-select: none; }
+.terminal-frame canvas {
+    display: block;
+    position: absolute;
+    pointer-events: none;
     font-family: var(--terminal-font-family, "CaskaydiaCove Nerd Font Mono", "Cascadia Mono", Consolas, monospace);
     font-size: var(--cell-height);
-    dominant-baseline: text-before-edge;
-    white-space: pre;
-    font-variant-ligatures: none;
-    font-kerning: none;
-    letter-spacing: 0;
+}
+.terminal-frame canvas[hidden] { display: none; }
+.terminal-frame-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    pointer-events: none;
 }
 .terminal-frame:focus-visible { outline-offset: -2px; }
 .terminal-caret { position: absolute; width: var(--cell-width); height: var(--cell-height); border-bottom: 2px solid currentColor; pointer-events: none; }
