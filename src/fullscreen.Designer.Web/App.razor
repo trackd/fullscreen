@@ -133,7 +133,7 @@
                 @if (valid && nativeExportError is not null) {
                     <p class="status" role="status">@nativeExportError</p>
                 }
-                <textarea class="code" readonly aria-label="C# source" spellcheck="false" value="@nativeSource"></textarea>
+                <textarea class="code" readonly aria-label="C# source" spellcheck="false" value="@(valid ? nativeSource : "")"></textarea>
             }
             else {
                 <PowerShellCode Source="@(valid ? script : "")" />
