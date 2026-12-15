@@ -35,11 +35,11 @@ function Invoke-Tui {
             else {
                 '192.0.2.1'
             }
-            $replies = [Fullscreen.Examples.HopReply[]]@(
-                [Fullscreen.Examples.HopReply]::new(1, $address, 'TtlExpired', 15 + $sweep, $false)
-                [Fullscreen.Examples.HopReply]::new(2, '192.0.2.2', 'Success', 20 + $sweep, $true)
+            $replies = [fullscreen.Examples.HopReply[]]@(
+                [fullscreen.Examples.HopReply]::new(1, $address, 'TtlExpired', 15 + $sweep, $false)
+                [fullscreen.Examples.HopReply]::new(2, '192.0.2.2', 'Success', 20 + $sweep, $true)
             )
-            $result = [Fullscreen.Examples.RouteSweep]::new('192.0.2.2', $replies, '')
+            $result = [fullscreen.Examples.RouteSweep]::new('192.0.2.2', $replies, '')
             $State.trace.Pending = [Threading.Tasks.Task]::FromResult($result)
             & $OnTick $null $State
         }

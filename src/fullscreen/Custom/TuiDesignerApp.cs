@@ -159,7 +159,7 @@ public sealed partial class TuiDesignerApp : IFullscreenApp {
         layout.Cells.Add(new(_status) { Row = 0, Column = 0, IsVisible = false });
         Root = layout;
         Root.AddCommand(new Command {
-            Id = "Fullscreen.Designer.Close",
+            Id = "fullscreen.Designer.Close",
             LabelMarkup = "Close designer",
             Gesture = new KeyGesture(TerminalKey.F10),
             Execute = _ => RequestClose()

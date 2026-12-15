@@ -1,7 +1,7 @@
 #Requires -Version 7.6
 <#
 .SYNOPSIS
-Monitor PowerShell Universal from a Fullscreen terminal dashboard.
+Monitor PowerShell Universal from a fullscreen terminal dashboard.
 .DESCRIPTION
 The TUI checks /api/v1/status and tracks the duration and outcomes of its own
 HTTP probes. With a PSU app token, it also reads recent jobs and endpoint

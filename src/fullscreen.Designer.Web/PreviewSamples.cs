@@ -1,7 +1,7 @@
 using System.Collections;
 using fullscreen.Custom;
 
-namespace Fullscreen.Designer.Web;
+namespace fullscreen.Designer.Web;
 
 internal static class PreviewSamples {
     private static readonly string[] Choices = ["Sample first item", "Sample second item", "Sample third item"];

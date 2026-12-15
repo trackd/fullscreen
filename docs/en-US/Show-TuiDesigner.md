@@ -121,7 +121,7 @@ HelpMessage: ''
 ### -PassThru
 
 Return the current valid layout as a plain PowerShell object after the designer closes, including edits not saved to disk.
-No XenoAtom or Fullscreen-specific CLR instance is emitted.
+No XenoAtom or fullscreen-specific CLR instance is emitted.
 
 ```yaml
 Type: System.Management.Automation.SwitchParameter

@@ -1,7 +1,7 @@
 using fullscreen.Custom;
 using Microsoft.JSInterop;
 
-namespace Fullscreen.Designer.Web;
+namespace fullscreen.Designer.Web;
 
 public partial class App : IDisposable {
     private DotNetObjectReference<App>? editorReference;

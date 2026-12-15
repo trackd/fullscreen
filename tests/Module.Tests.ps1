@@ -27,7 +27,7 @@ Describe 'Module exports and packaging' {
     }
 
     It 'Exports <CommandName> through the private assembly context' -ForEach $commandCases {
-        $command = Get-Command "Fullscreen\$CommandName"
+        $command = Get-Command "fullscreen\$CommandName"
         $context = [Runtime.Loader.AssemblyLoadContext]::GetLoadContext($command.ImplementingType.Assembly)
         $context.Name | Should -BeExactly 'fullscreen'
         if ($command.Parameters.ContainsKey('Theme')) {

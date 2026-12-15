@@ -397,7 +397,7 @@ public sealed class PipelineTests {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => Task.FromResult(response(request));
     }
     private sealed class Files : IDisposable {
-        internal string Root { get; } = Path.Combine(Path.GetTempPath(), "Fullscreen-Pipeline-" + Guid.NewGuid().ToString("N"));
+        internal string Root { get; } = Path.Combine(Path.GetTempPath(), "fullscreen-Pipeline-" + Guid.NewGuid().ToString("N"));
         internal Files() => Directory.CreateDirectory(Root);
         public void Dispose() => Directory.Delete(Root, true);
     }

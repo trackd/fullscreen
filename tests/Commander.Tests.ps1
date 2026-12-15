@@ -11,7 +11,7 @@ Describe 'Commander' -Tag 'Integration' {
             [bool]($command.Parameters.ContainsKey($name)) | Should -BeTrue -Because "Missing Commander parameter: $name"
             [bool]((Get-Help -Name Show-Commander -Parameter $name).Description.Text) | Should -BeTrue -Because "Missing Commander parameter help: $name"
         }
-        $missing = Join-Path -Path ($TestDrive) -ChildPath "Fullscreen-Missing-$([Guid]::NewGuid().ToString('N'))"
+        $missing = Join-Path -Path ($TestDrive) -ChildPath "fullscreen-Missing-$([Guid]::NewGuid().ToString('N'))"
         { Show-Commander -LeftPath (Get-Item -LiteralPath $PSScriptRoot) -RightPath $missing -ErrorAction Stop } | Should -Throw '*existing FileSystem directory*' -ErrorId 'FullscreenCommanderFailed*'
         $line = 'Show-Commander -Theme Dark'
         $themeCompletions = [System.Management.Automation.CommandCompletion]::CompleteInput($line, $line.Length, $null).CompletionMatches

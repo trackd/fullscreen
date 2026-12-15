@@ -6,7 +6,7 @@ BeforeAll {
 Describe 'CustomTui' -Tag 'Integration' {
     It 'Preserves native layouts, callbacks, result objects and save/load behavior' {
         foreach ($commandName in @('Show-TuiDesigner', 'Invoke-Tui')) {
-            $command = Get-Command -Name "Fullscreen\$commandName" -ErrorAction Stop
+            $command = Get-Command -Name "fullscreen\$commandName" -ErrorAction Stop
             $null = Get-Help -Name $commandName -Full
             [bool]($command.Parameters.ContainsKey('Theme')) | Should -BeTrue -Because "Missing Theme: $commandName"
         }
@@ -40,7 +40,7 @@ Describe 'CustomTui' -Tag 'Integration' {
         $handler = {
             param($tuiEvent, $state)
             if ([Environment]::CurrentManagedThreadId -ne $callingThread) { throw 'Handler changed threads.' }
-            if ($tuiEvent.GetType().FullName -like 'Fullscreen.*') { throw 'Event exposed a private CLR type.' }
+            if ($tuiEvent.GetType().FullName -like 'fullscreen.*') { throw 'Event exposed a private CLR type.' }
             $state['seen'] = $tuiEvent.Kind
             @{ State = @{ greeting = "Hello $($state.name)" }; Close = $true; Value = $state.name }
         }
@@ -57,7 +57,7 @@ Describe 'CustomTui' -Tag 'Integration' {
         } | Should -Throw '*handlers must emit*'
         { @($layout, $layout) | Invoke-Tui -ErrorAction Stop } | Should -Throw -ErrorId 'FullscreenMultipleTuiDefinitions*'
         [bool]([System.Runtime.Loader.AssemblyLoadContext]::Default.Assemblies | Where-Object { $_.GetName().Name -like 'XenoAtom*' }) | Should -BeFalse -Because 'Custom TUI bridge loaded framework types into the default ALC.'
-        $temporaryRoot = Join-Path -Path ($TestDrive) -ChildPath "Fullscreen-CustomTui-$([Guid]::NewGuid().ToString('N'))"
+        $temporaryRoot = Join-Path -Path ($TestDrive) -ChildPath "fullscreen-CustomTui-$([Guid]::NewGuid().ToString('N'))"
         $null = New-Item -ItemType Directory -Path $temporaryRoot
         $target = Join-Path -Path $temporaryRoot -ChildPath 'form.tui.json'
         $plain | Export-TuiDefinition -Path $target

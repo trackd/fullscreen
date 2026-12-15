@@ -21,7 +21,7 @@ public sealed partial class CustomTuiApp {
         if (_globalExit is null) {
             _commandRoot = Root.App.Root;
             _globalExit = new Command {
-                Id = "Fullscreen.Tui.ExitAll",
+                Id = "fullscreen.Tui.ExitAll",
                 LabelMarkup = "Exit app",
                 Gesture = new KeyGesture(TerminalKey.F10),
                 Execute = _ => _closed = true

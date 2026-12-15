@@ -37,7 +37,7 @@ public sealed partial class FileManagerSurface {
         Confirm(
             "Move " + paths.Length +
             " selected item(s) to .fullscreen-trash?\n" + string.Join('\n', paths.Take(8).Select(path => FileReader.Sanitize(path))) +
-            "\n\nRecover files from the UUID subfolders using the other pane. This is Fullscreen's local trash, not the OS recycle bin.",
+            "\n\nRecover files from the UUID subfolders using the other pane. This is fullscreen's local trash, not the OS recycle bin.",
             () => OperationRequested?.Invoke(new(FileOperationKind.Trash, paths, Model.CurrentPath, ""))
         );
     }

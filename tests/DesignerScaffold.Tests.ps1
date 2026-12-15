@@ -40,10 +40,27 @@ Describe 'DesignerScaffold' -Tag 'Integration' {
         $default = & $path
         $default.ContainsKey('Theme') | Should -BeFalse
         $default.ContainsKey('Minimal') | Should -BeFalse
-        $explicit = & $path -Theme Monokai -Minimal:$false
+        $explicit = & $path -Theme Monokai -Minimal:$false -ChartRenderer Native
         $explicit.Theme | Should -Be 'Monokai'
         $explicit.ContainsKey('Minimal') | Should -BeTrue
         [bool]$explicit.Minimal | Should -BeFalse
+        $explicit.ChartRenderer | Should -Be 'Native'
+    }
+
+    It 'Runs a linked scaffold with the layout path and preserves the script on re-export' {
+        $folder = New-Item -ItemType Directory -Path (Join-Path $TestDrive 'linked')
+        $path = Join-Path $folder.FullName 'operator''s tool.ps1'
+        $layout = New-TuiDefinition -Title 'First title' -Root @{ Id = 'root'; Type = 'Text'; Text = 'Ready' }
+        $layout | Export-TuiDefinition -Path $path -LinkedLayout
+        $original = Get-Content -Raw -LiteralPath $path
+        $layout.Title = 'Updated title'
+        $layout | Export-TuiDefinition -Path $path -LinkedLayout -Force
+        Get-Content -Raw -LiteralPath $path | Should -BeExactly $original
+        (& $path -DefinitionOnly).Title | Should -BeExactly 'Updated title'
+        Mock Invoke-Tui {
+            @{ Cancelled = $false; Value = $Path }
+        }
+        & $path | Should -BeExactly (Join-Path $folder.FullName 'operator''s tool.tui.psd1')
     }
     It 'Exports a runnable scaffold with styling, state and event references' {
         $temporaryPath = Join-Path ($TestDrive) ('FullscreenDesigner-' + [Guid]::NewGuid().ToString('N') + '.ps1')

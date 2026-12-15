@@ -8,7 +8,7 @@ a large left image, a centered thumbnail and a right-aligned portrait. The Markd
 tab contains headings, a web image, a table, a task list and a plain code panel.
 Images download asynchronously and are cached for the lifetime of their controls.
 .PARAMETER Theme
-Fullscreen palette name or custom palette. Defaults to Dark Modern.
+fullscreen palette name or custom palette. Defaults to Dark Modern.
 .PARAMETER Minimal
 Hide the surrounding application chrome.
 .PARAMETER Protocol

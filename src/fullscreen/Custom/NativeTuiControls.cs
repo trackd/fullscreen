@@ -8,7 +8,7 @@ using XenoAtom.Terminal.UI.Geometry;
 using System.Collections.Concurrent;
 
 namespace fullscreen.Custom;
-/// <summary>Native widgets use the UI assembly already shipped by Fullscreen.</summary>
+/// <summary>Native widgets use the UI assembly already shipped by fullscreen.</summary>
 internal static partial class NativeTuiControls {
     private static readonly Dictionary<string, Type> Types = CreateTypes();
     private static readonly Dictionary<string, Type> Enums = typeof(Visual).Assembly.GetExportedTypes().Where(type => type.IsEnum).Append(typeof(DayOfWeek)).Append(typeof(ConsoleColor)).GroupBy(type => type.Name, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);

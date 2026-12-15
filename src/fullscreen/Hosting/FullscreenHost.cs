@@ -46,7 +46,7 @@ public static class FullscreenHost {
         Charts.ChartRenderer chartRenderer = Charts.ChartRenderer.Auto
     ) {
         if (Console.IsInputRedirected || Console.IsOutputRedirected) {
-            throw new InvalidOperationException("Fullscreen requires an interactive terminal with VT input/output.");
+            throw new InvalidOperationException("fullscreen requires an interactive terminal with VT input/output.");
         }
 
         if (Interlocked.CompareExchange(ref s_running, 1, 0) != 0) {

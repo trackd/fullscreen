@@ -106,12 +106,16 @@ input[type=search], .inspector input:not([type=checkbox]) { width: 100%; }
     align-items: center;
     gap: .28rem;
     width: 100%;
+    height: 32px;
     padding: .33rem .35rem;
     text-align: left;
     background: transparent;
     border: 1px solid transparent;
     border-radius: 5px;
 }
+.layer > * { pointer-events: none; }
+.designer-dragging .layer:hover { border-color: var(--accent); }
+.terminal-frame[draggable=true], .layer[draggable=true] { cursor: grab; }
 .layer > span:nth-child(2) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .layer small { color: var(--muted); font-size: .66rem; }
 .layer:hover { background: #242431; }
@@ -147,6 +151,8 @@ input[type=search], .inspector input:not([type=checkbox]) { width: 100%; }
     min-height: calc(var(--rows) * var(--cell-height));
 }
 .terminal-frame { display: block; max-width: none; user-select: none; }
+.terminal-frame svg { display: block; pointer-events: none; }
+.terminal-frame svg text { font-family: var(--terminal-font-family, "CaskaydiaCove Nerd Font Mono", "Cascadia Mono", Consolas, monospace); }
 .terminal-frame:focus-visible { outline-offset: -2px; }
 .terminal-caret { position: absolute; width: var(--cell-width); height: var(--cell-height); border-bottom: 2px solid currentColor; pointer-events: none; }
 .wrap-actions { margin-top: .55rem; }

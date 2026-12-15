@@ -15,13 +15,13 @@ Describe 'Developer' -Tag 'Integration' {
             ($command.Parameters['ReadOnly'].ParameterType) | Should -Be ([switch]) -Because 'ReadOnly must be a switch.'
             ((Get-Help -Name $command.Name -Full).Synopsis) | Should -Match ('fullscreen') -Because 'Developer help missing.'
         }
-        $fixtureRoot = Join-Path -Path ($TestDrive) -ChildPath ('Fullscreen-Developer-' + [guid]::NewGuid().ToString('N'))
+        $fixtureRoot = Join-Path -Path ($TestDrive) -ChildPath ('fullscreen-Developer-' + [guid]::NewGuid().ToString('N'))
         $null = [System.IO.Directory]::CreateDirectory($fixtureRoot)
         & git -C $fixtureRoot init --initial-branch=main
         ($LASTEXITCODE) | Should -Be (0) -Because 'Fixture init failed.'
         & git -C $fixtureRoot config core.excludesFile (Join-Path $fixtureRoot '.git/info/exclude')
         ($LASTEXITCODE) | Should -Be (0) -Because 'Fixture exclusion configuration failed.'
-        [System.IO.File]::WriteAllText((Join-Path $fixtureRoot 'hello.cs'), "// Fullscreen developer fixture`nclass Hello { }`n")
+        [System.IO.File]::WriteAllText((Join-Path $fixtureRoot 'hello.cs'), "// fullscreen developer fixture`nclass Hello { }`n")
         $assembly = $gitCommand.ImplementingType.Assembly
         $runner = [Activator]::CreateInstance($assembly.GetType('fullscreen.Development.CommandRunner'))
         $backend = $assembly.GetType('fullscreen.Development.GitBackend').GetConstructors()[0].Invoke([object[]]@([string]$fixtureRoot, $runner.PSObject.BaseObject, [int]50))

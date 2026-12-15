@@ -7,9 +7,9 @@ namespace fullscreen.Tests;
 public sealed class AzureCliTests {
     [TestMethod]
     public async Task PowerShellBridgePassesLiteralArgumentsAndConfiguresBrowserLoginWithoutChangingParentEnvironment() {
-        string root = Path.Combine(Path.GetTempPath(), "Fullscreen-AzureCli-" + Guid.NewGuid().ToString("N"));
+        string root = Path.Combine(Path.GetTempPath(), "fullscreen-AzureCli-" + Guid.NewGuid().ToString("N"));
         string resolved = Path.GetFullPath(root);
-        if (!resolved.StartsWith(Path.Combine(Path.GetTempPath(), "Fullscreen-AzureCli-"), StringComparison.OrdinalIgnoreCase)) {
+        if (!resolved.StartsWith(Path.Combine(Path.GetTempPath(), "fullscreen-AzureCli-"), StringComparison.OrdinalIgnoreCase)) {
             throw new InvalidOperationException("Unexpected CLI fixture path.");
         }
         Directory.CreateDirectory(root);

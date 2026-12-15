@@ -172,7 +172,7 @@ public static partial class FrameCodec {
         using var reader = new BinaryReader(stream, Encoding.UTF8);
         int version = reader.ReadInt32();
         if (version != Magic && version != 0x46534D3C && version != 0x46534D3B && version != 0x46534D3A && version != 0x46534D39 && version != 0x46534D38) {
-            throw new InvalidDataException("Unsupported Fullscreen collector protocol.");
+            throw new InvalidDataException("Unsupported fullscreen collector protocol.");
         }
 
         frame.MachineName = reader.ReadString();

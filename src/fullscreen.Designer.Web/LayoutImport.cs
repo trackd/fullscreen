@@ -3,7 +3,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using fullscreen.Custom;
 
-namespace Fullscreen.Designer.Web;
+namespace fullscreen.Designer.Web;
 
 internal static partial class LayoutImport {
     internal const int MaximumFileSize = 2 * 1024 * 1024;
@@ -18,7 +18,7 @@ internal static partial class LayoutImport {
         if (fileName?.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase) == true
             || (fileName is null && assignment.Success)) {
             if (!assignment.Success) {
-                throw new ArgumentException("Choose a Fullscreen-generated script or import its layout JSON.");
+                throw new ArgumentException("Choose a fullscreen-generated script or import its layout JSON.");
             }
             var script = new LiteralReader(source, assignment.Index + assignment.Length);
             if (script.Take(LinkedCommand)) {
@@ -33,7 +33,7 @@ internal static partial class LayoutImport {
             }
             var layout = script.ReadTable();
             if (!script.Take("$layout = $definition | New-TuiDefinition")) {
-                throw new ArgumentException("Expected a literal layout in a Fullscreen-generated script.");
+                throw new ArgumentException("Expected a literal layout in a fullscreen-generated script.");
             }
             return FromLiteral(layout);
         }

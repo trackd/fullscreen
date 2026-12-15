@@ -22,7 +22,7 @@ public sealed class ShowTuiDesignerCommand : CustomTuiCommand {
     public PSObject? Definition { get; set; }
 
     /// <summary>Return the current valid layout as a plain PowerShell object after the designer closes,
-    /// including edits not saved to disk. No XenoAtom or Fullscreen-specific CLR instance is
+    /// including edits not saved to disk. No XenoAtom or fullscreen-specific CLR instance is
     /// emitted.</summary>
     [Parameter]
     public SwitchParameter PassThru { get; set; }

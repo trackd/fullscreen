@@ -6,15 +6,20 @@ const viewType = 'fullscreen.designer';
 const maxLayoutBytes = 1024 * 1024;
 const previewScheme = 'fullscreen-powershell';
 
-async function showPowerShell(uri, preserveFocus = false) {
+async function showPowerShell(uri, designerColumn, preserveFocus = false) {
     let document = await vscode.workspace.openTextDocument(uri);
     if (document.languageId !== 'powershell' && (await vscode.languages.getLanguages()).includes('powershell')) {
         document = await vscode.languages.setTextDocumentLanguage(document, 'powershell');
     }
-    await vscode.window.showTextDocument(document, { viewColumn: vscode.ViewColumn.Beside, preserveFocus, preview: false });
+    const openGroup = vscode.window.tabGroups.all.find(group => group.tabs.some(tab =>
+        tab.input instanceof vscode.TabInputText && tab.input.uri.toString() === uri.toString()));
+    const viewColumn = openGroup?.viewColumn ?? (designerColumn && designerColumn < vscode.ViewColumn.Nine
+        ? designerColumn + 1
+        : vscode.ViewColumn.Beside);
+    await vscode.window.showTextDocument(document, { viewColumn, preserveFocus, preview: false });
 }
 
-async function openCompanion(layout, layoutName, source) {
+async function openCompanion(layout, layoutName, source, designerColumn) {
     const name = layoutName.replace(/\.tui\.json$/i, '.ps1');
     if (name === layoutName || layout.scheme === 'untitled') {
         throw new Error('Save the layout as a .tui.json file before creating its companion script.');
@@ -32,7 +37,7 @@ async function openCompanion(layout, layoutName, source) {
             throw new Error('VS Code could not create the companion script.');
         }
     }
-    await showPowerShell(uri);
+    await showPowerShell(uri, designerColumn);
 }
 
 function activate(context) {
@@ -82,11 +87,11 @@ function activate(context) {
                 if (typeof message.text === 'string' && ['previewPowerShell', 'updatePowerShell', 'openCompanion'].includes(message.kind)) {
                     try {
                         if (message.kind === 'openCompanion') {
-                            await openCompanion(document.uri, layoutName, message.text);
+                            await openCompanion(document.uri, layoutName, message.text, panel.viewColumn);
                         } else if (message.kind === 'previewPowerShell') {
                             previews.set(previewKey, message.text);
                             previewChanged.fire(previewUri);
-                            await showPowerShell(previewUri, true);
+                            await showPowerShell(previewUri, panel.viewColumn, true);
                         } else if (previews.has(previewKey) && previews.get(previewKey) !== message.text) {
                             previews.set(previewKey, message.text);
                             previewChanged.fire(previewUri);
@@ -147,6 +152,7 @@ function activate(context) {
 <body>
 <div id="app"><p class="loading" role="status">Loading fullscreen Designer…</p></div>
 <script src="${uri('editor.js')}"></script>
+<script src="${uri('designer-drag.js')}"></script>
 <script src="${uri('_framework', 'blazor.webassembly.js')}"></script>
 </body>
 </html>`;

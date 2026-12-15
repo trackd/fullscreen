@@ -77,7 +77,7 @@ public sealed partial class MonitorSurface : Themes.ThemedSurface {
     /// <summary>Initializes a new MonitorSurface instance.</summary>
     public MonitorSurface() {
         this.AddCommand(new Command {
-            Id = "Fullscreen.Monitor.Users",
+            Id = "fullscreen.Monitor.Users",
             LabelMarkup = "User sessions",
             Gesture = new KeyGesture(TerminalKey.F8),
             Execute = _ => ShowUserSessions()

@@ -130,7 +130,7 @@ public sealed partial class MonitorSurface {
             };
             foreach (char key in details ? new[] { 'q', 'Q', 'd', 'D' } : new[] { 'q', 'Q' }) {
                 dialog.AddCommand(new Command {
-                    Id = "Fullscreen.Monitor.Dismiss." + key,
+                    Id = "fullscreen.Monitor.Dismiss." + key,
                     LabelMarkup = "Close dialog",
                     Gesture = new KeyGesture(key),
                     Execute = _ => dialog.Close()

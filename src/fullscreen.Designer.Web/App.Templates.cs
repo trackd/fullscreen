@@ -1,7 +1,7 @@
 using fullscreen.Custom;
 using Microsoft.AspNetCore.Components.Web;
 
-namespace Fullscreen.Designer.Web;
+namespace fullscreen.Designer.Web;
 
 public partial class App {
     private sealed record LayoutTemplate(string Id, string Name, string Description, string Category,

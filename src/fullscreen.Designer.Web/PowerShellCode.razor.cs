@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Components;
 
-namespace Fullscreen.Designer.Web;
+namespace fullscreen.Designer.Web;
 
 public partial class PowerShellCode {
     [Parameter, EditorRequired] public string Source { get; set; } = "";

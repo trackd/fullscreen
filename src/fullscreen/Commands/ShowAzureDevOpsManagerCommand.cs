@@ -89,7 +89,7 @@ public sealed class ShowAzureDevOpsManagerCommand : ShowDeveloperCommand {
             }
 
             if (Console.IsInputRedirected || Console.IsOutputRedirected) {
-                throw new InvalidOperationException("Fullscreen requires an interactive terminal with VT input/output.");
+                throw new InvalidOperationException("fullscreen requires an interactive terminal with VT input/output.");
             }
 
             string powerShell = System.IO.Path.Combine(

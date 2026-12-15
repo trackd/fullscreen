@@ -140,7 +140,7 @@ public sealed partial class CustomTuiApp : IFullscreenApp {
 
         if (!preview) {
             Root.AddCommand(new Command {
-                Id = "Fullscreen.Tui.Close",
+                Id = "fullscreen.Tui.Close",
                 LabelMarkup = "Exit app",
                 Gesture = new KeyGesture(TerminalKey.F10),
                 Execute = _ => _closed = true

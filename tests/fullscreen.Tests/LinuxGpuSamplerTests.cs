@@ -373,7 +373,7 @@ public sealed class LinuxGpuSamplerTests {
         $"drm-driver: {driver}\ndrm-pdev: 0000:00:02.0\ndrm-client-id: {id}\n{counters}\n";
 
     private sealed class Fixture : IDisposable {
-        private readonly string _root = Path.Combine(Path.GetTempPath(), "Fullscreen-Intel-" + Guid.NewGuid().ToString("N"));
+        private readonly string _root = Path.Combine(Path.GetTempPath(), "fullscreen-Intel-" + Guid.NewGuid().ToString("N"));
         internal string Proc => Path.Combine(_root, "proc");
         internal string Pmu => Path.Combine(_root, "pmu");
         private string Drm => Path.Combine(_root, "drm");

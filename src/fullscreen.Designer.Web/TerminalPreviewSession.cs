@@ -1,7 +1,7 @@
 using System.Collections;
 using System.Globalization;
 using System.Reflection;
-using System.Text;
+using System.Xml.Linq;
 using fullscreen.Custom;
 using fullscreen.Themes;
 using XenoAtom.Terminal;
@@ -12,7 +12,7 @@ using XenoAtom.Terminal.UI.Controls;
 using XenoAtom.Terminal.UI.Hosting;
 using XenoAtom.Terminal.UI.Rendering;
 
-namespace Fullscreen.Designer.Web;
+namespace fullscreen.Designer.Web;
 
 internal sealed class TerminalPreviewSession : IDisposable {
     internal const int CellWidth = 10;
@@ -40,8 +40,7 @@ internal sealed class TerminalPreviewSession : IDisposable {
     private string? lastSvg;
     private string? lastSource;
 
-    internal TerminalPreviewSession(TuiDocument document, int columns, int rows) {
-        var theme = ThemePalette.Default;
+    internal TerminalPreviewSession(TuiDocument document, int columns, int rows, ThemePalette theme) {
         var styles = new List<(TuiNode Node, Visual Control)>();
         var visualIds = new Dictionary<string, Visual>(StringComparer.OrdinalIgnoreCase);
         root = new ScrollViewer(new ToastHost(Build(document.Root))) { HorizontalScrollEnabled = false };
@@ -208,9 +207,28 @@ internal sealed class TerminalPreviewSession : IDisposable {
         string svg = app.CaptureSvg(ExportOptions);
         if (svg != lastSvg) {
             lastSvg = svg;
-            lastSource = "data:image/svg+xml;base64," + Convert.ToBase64String(Encoding.UTF8.GetBytes(svg));
+            lastSource = InlineSvg(svg);
         }
         return lastSource!;
+    }
+
+    private static string InlineSvg(string svg) {
+        var root = XElement.Parse(svg, LoadOptions.PreserveWhitespace);
+        foreach (var element in root.DescendantsAndSelf().ToArray()) {
+            if (element.Name.NamespaceName != "http://www.w3.org/2000/svg"
+                || element.Name.LocalName is not ("svg" or "g" or "rect" or "text" or "tspan" or "line" or "path" or "defs" or "clipPath")) {
+                element.Remove();
+                continue;
+            }
+            foreach (var attribute in element.Attributes().ToArray()) {
+                string name = attribute.Name.LocalName;
+                if (name.StartsWith("on", StringComparison.OrdinalIgnoreCase) || name is "href" or "src"
+                    || attribute.Value.Contains("url(", StringComparison.OrdinalIgnoreCase) && name != "clip-path") {
+                    attribute.Remove();
+                }
+            }
+        }
+        return root.ToString(SaveOptions.DisableFormatting);
     }
 
     internal string? FindControl(int column, int row) {
@@ -219,6 +237,17 @@ internal sealed class TerminalPreviewSession : IDisposable {
                 return id;
             }
         }
+        return null;
+    }
+
+    internal (string Id, double Vertical)? FindDropControl(int column, double row) {
+        for (var hit = root.HitTest(column, (int)row); hit is not null; hit = hit.Parent) {
+            if (controlIds.TryGetValue(hit, out var id)) {
+                var bounds = hit.Bounds;
+                return (id, (row - bounds.Y) / Math.Max(1, bounds.Height));
+            }
+        }
+
         return null;
     }
 

@@ -1,6 +1,6 @@
 # Screenshots
 
-Captured from the current Fullscreen UI with seeded demonstration data. Charts use
+Captured from the current fullscreen UI with seeded demonstration data. Charts use
 Sixel rendering in Contour; these examples do not show live machines or accounts.
 
 ## System monitor

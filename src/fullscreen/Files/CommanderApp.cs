@@ -145,7 +145,7 @@ public sealed class CommanderApp : IFullscreenApp {
 
     private void Help() =>
         ShowViewer(
-            "Fullscreen Commander",
+            "fullscreen Commander",
             new TextBlock("Tab: switch panes · Enter: open directory · arrows/hjkl: navigate\nSpace/Insert: mark · /: filter · g: directory · .: hidden files\nF2: rename · F3: view · F4: minimal · F5: copy to other pane\nF6: move to other pane · F7: mkdir · F8: recoverable local trash\nF9: actions menu · F10/Q: quit · Ctrl+R: refresh\n\nCopies/moves never overwrite destinations. F8 moves items into\n.fullscreen-trash/UUID/original-name beside the source. Recover by\nopening that folder and moving the item back with F6.\nNo shell commands are executed from the UI.")
         );
     private void RunIo(Func<Task<Action>> work) {

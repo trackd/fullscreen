@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
 
-namespace Fullscreen.Designer.Web;
+namespace fullscreen.Designer.Web;
 
 public partial class App {
     private static IReadOnlyList<TuiControlInfo> Controls => TuiControlCatalog.Sorted;
@@ -15,6 +15,7 @@ public partial class App {
     private string search = "";
     private int columns = 60;
     private int rows = 24;
+    private string previewTheme = "Default";
     private string? previewSizeError;
     private bool interactWithPreview;
     private bool showJson;
@@ -100,7 +101,7 @@ public partial class App {
     private void Refresh() {
         try {
             json = document.ToJson();
-            script = TuiScriptExporter.Generate(document);
+            script = TuiScriptExporter.Generate(document, null, previewTheme);
             valid = true;
 #if FULLSCREEN_VSCODE_DESIGNER
             status = "Use VS Code Save to write the layout.";
@@ -153,7 +154,7 @@ public partial class App {
 
     private async Task OpenCompanionScript() {
         string layoutName = await Browser.InvokeAsync<string>("fullscreenEditor.layoutName");
-        string source = TuiScriptExporter.Generate(document, layoutName);
+        string source = TuiScriptExporter.Generate(document, layoutName, previewTheme);
         await Browser.InvokeVoidAsync("fullscreenEditor.powerShell", "openCompanion", source);
     }
 

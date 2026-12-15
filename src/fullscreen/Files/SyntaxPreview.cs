@@ -86,7 +86,7 @@ public static class SyntaxPreview {
 
         object result = output[0].BaseObject;
         if (native && result is not XenoAtom.Terminal.UI.Visual) {
-            throw new InvalidOperationException("TextMate Fullscreen output did not return a compatible XenoAtom visual. Load fullscreen before TextMate and verify the native adapter is included in the TextMate build.");
+            throw new InvalidOperationException("TextMate fullscreen output did not return a compatible XenoAtom visual. Load fullscreen before TextMate and verify the native adapter is included in the TextMate build.");
         }
         return result;
     }

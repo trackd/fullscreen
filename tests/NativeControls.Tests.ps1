@@ -3,7 +3,7 @@ BeforeAll {
     Import-Module "$PSScriptRoot/../output/fullscreen.psd1" -Force
 }
 Describe 'Native widget composition' {
-    It 'Separates Fullscreen controls from native widgets and exposes their configurable properties' {
+    It 'Separates fullscreen controls from native widgets and exposes their configurable properties' {
         @(Get-TuiControl).Count | Should -Be 92
         (Get-TuiControl TextMate).Properties | Should -Contain 'Language'
         (Get-TuiControl Code).Description | Should -Match 'alias'

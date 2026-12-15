@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 namespace fullscreen.Monitoring;
 /// <summary>A real-time system logger with no files, symbol loading or general-purpose event decoding.</summary>
 internal sealed unsafe class WindowsKernelTrace : IDisposable {
-    private const string Prefix = "Fullscreen-IO-";
+    private const string Prefix = "fullscreen-IO-";
     private static int s_sequence;
     private readonly Controller _controller;
     private readonly EtwNative.EventCallback _eventCallback = OnEvent;

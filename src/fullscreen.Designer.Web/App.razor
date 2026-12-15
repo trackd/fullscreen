@@ -48,7 +48,8 @@
                         <summary>@category.Key</summary>
                         <div class="control-grid">
                             @foreach (var control in category) {
-                                <button class="control" data-control="@control.Name" title="@control.Description" @onclick="() => Add(control.Name)">
+                                <button class="control" data-control="@control.Name" title="@control.Description" draggable="true"
+                                        @ondragstart="() => BeginPaletteDrag(control.Name)" @ondragend="EndLayoutDrag" @onclick="() => Add(control.Name)">
                                     <span class="control-icon" aria-hidden="true">@ControlIcon(control.Name)</span>@ControlLabel(control.Name)
                                 </button>
                             }
@@ -59,7 +60,8 @@
         </section>
         <section class="panel layers">
             <h2>Layers</h2>
-            <LayerTree Node="document.Root" Selected="selected" Select="Select" />
+            <LayerTree Node="document.Root" Selected="selected" Select="Select" CanDrag="false"
+                       BeginDrag="BeginLayoutDrag" EndDrag="EndLayoutDrag" Drop="DropControl" />
         </section>
     </aside>
 
@@ -68,6 +70,13 @@
             <div class="panel-heading">
                 <h2>Layout preview</h2>
                 <div class="preview-size">
+                    <label>Terminal theme
+                        <select @bind="previewTheme" @bind:after="Refresh">
+                            @foreach (string name in fullscreen.Themes.ThemeCatalog.Names) {
+                                <option value="@name">@name</option>
+                            }
+                        </select>
+                    </label>
                     <label title="Click the terminal to focus it. Escape returns to layout selection."><input type="checkbox" @bind="interactWithPreview"> Interact</label>
                     <label>Columns
                         <input type="number" min="1" max="@MaxPreviewDimension" step="1"
@@ -87,8 +96,9 @@
                     <div class="terminal-bar"><span aria-hidden="true">›_</span> @document.Title</div>
                     <div class="terminal-body">
                         @if (valid) {
-                            <TerminalPreview Json="@json" Title="@document.Title" Columns="columns" Rows="rows"
+                            <TerminalPreview Json="@json" Title="@document.Title" Columns="columns" Rows="rows" Theme="@previewTheme"
                                              Interactive="interactWithPreview" Select="SelectPreviewControl"
+                                             BeginDrag="BeginLayoutDrag" EndDrag="EndLayoutDrag" Drop="DropControl"
                                              LeaveInteraction="() => interactWithPreview = false" />
                         }
                     </div>

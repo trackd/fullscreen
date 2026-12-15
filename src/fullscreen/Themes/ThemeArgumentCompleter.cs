@@ -19,7 +19,7 @@ public sealed class ThemeArgumentCompleter : IArgumentCompleter {
             "'",
             x,
             CompletionResultType.ParameterValue,
-            "Fullscreen theme: " + x
+            "fullscreen theme: " + x
         ));
     }
 }
