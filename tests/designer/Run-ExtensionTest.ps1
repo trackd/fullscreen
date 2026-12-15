@@ -34,7 +34,9 @@ $userSettings = New-Item -ItemType Directory -Force -Path (Join-Path $profile 'U
 $extensions = Join-Path $testRoot.FullName 'extensions'
 $workspace = New-Item -ItemType Directory -Path (Join-Path $testRoot.FullName 'workspace')
 $env:DESIGNER_VSCODE_LAYOUT = Join-Path $workspace.FullName 'contact.tui.json'
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'contact.tui.json') -Destination $env:DESIGNER_VSCODE_LAYOUT
+$fixture = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'contact.tui.json')
+[IO.File]::WriteAllText($env:DESIGNER_VSCODE_LAYOUT, ($fixture -replace '\r?\n', "`r`n"))
+[IO.File]::WriteAllText((Join-Path $workspace.FullName 'recovery-check.txt'), 'Switching tabs must preserve recovery state.')
 
 & $codeCli --user-data-dir $profile --extensions-dir $extensions --install-extension $vsix
 if ($LASTEXITCODE -ne 0) {

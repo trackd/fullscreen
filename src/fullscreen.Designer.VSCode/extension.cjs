@@ -3,7 +3,7 @@ const { randomUUID } = require('node:crypto');
 const { posix } = require('node:path');
 
 const viewType = 'fullscreen.designer';
-const maxLayoutLength = 1024 * 1024;
+const maxLayoutBytes = 1024 * 1024;
 const previewScheme = 'fullscreen-powershell';
 
 async function showPowerShell(uri, preserveFocus = false) {
@@ -92,22 +92,22 @@ function activate(context) {
                             previewChanged.fire(previewUri);
                         }
                     } catch (error) {
-                        void vscode.window.showErrorMessage(`Fullscreen Designer: ${error.message}`);
+                        void vscode.window.showErrorMessage(`fullscreen Designer: ${error.message}`);
                     }
                     return;
                 }
                 if (message.kind !== 'edit' || typeof message.text !== 'string' || !Number.isSafeInteger(message.requestId)) {
                     return;
                 }
-                if (message.text.length > maxLayoutLength) {
-                    await sendDocument('This layout exceeds the VS Code designer limit of 1,048,576 characters.', message.requestId);
+                const text = message.text.replace(/\r\n|\r|\n/g, document.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n');
+                if (Buffer.byteLength(text, 'utf8') > maxLayoutBytes) {
+                    await sendDocument('This layout exceeds the VS Code designer limit of 1 MiB in UTF-8.', message.requestId);
                     return;
                 }
                 if (applying !== undefined || message.version !== document.version) {
                     await sendDocument('The file changed while the designer was editing it.', message.requestId);
                     return;
                 }
-                const text = message.text.replace(/\r\n|\r|\n/g, document.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n');
                 if (document.getText() === text) {
                     await webview.postMessage({ kind: 'accepted', version: document.version, requestId: message.requestId });
                     return;
@@ -141,17 +141,17 @@ function activate(context) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${source} 'wasm-unsafe-eval'; connect-src ${source}; style-src ${source} 'unsafe-inline'; img-src data:;">
-<title>Fullscreen Designer</title>
+<title>fullscreen Designer</title>
 <link rel="stylesheet" href="${uri('designer.css')}">
 </head>
 <body>
-<div id="app"><p class="loading" role="status">Loading Fullscreen Designer…</p></div>
+<div id="app"><p class="loading" role="status">Loading fullscreen Designer…</p></div>
 <script src="${uri('editor.js')}"></script>
 <script src="${uri('_framework', 'blazor.webassembly.js')}"></script>
 </body>
 </html>`;
         }
-    }));
+    }, { webviewOptions: { retainContextWhenHidden: true } }));
 }
 
 module.exports = { activate };

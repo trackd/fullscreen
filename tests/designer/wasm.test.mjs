@@ -23,8 +23,9 @@ test('standalone WASM imports a layout, renders native input, and copies highlig
     const frame = page.locator('.terminal-frame');
     await frame.waitFor();
     assert.match(await readFrame(frame), /Contact contract/);
+    assert.match(await readFrame(frame), /viewBox="0 0 600 480"/);
     await page.locator('.preview-size').getByLabel('Rows').selectOption('32');
-    assert.match(await readFrame(frame), /viewBox="0 0 540 576"/);
+    assert.match(await readFrame(frame), /viewBox="0 0 600 640"/);
     await page.getByLabel('Interact').check();
     await frame.focus();
     await page.keyboard.type('Preview only');

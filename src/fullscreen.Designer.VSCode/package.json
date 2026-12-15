@@ -1,7 +1,7 @@
 {
   "name": "fullscreen-designer",
-  "displayName": "Fullscreen Designer",
-  "description": "Open Fullscreen TUI layouts in the offline WASM designer.",
+  "displayName": "fullscreen Designer",
+  "description": "Open fullscreen TUI layouts in the offline WASM designer.",
   "version": "0.1.0",
   "publisher": "trackd",
   "license": "MIT",
@@ -15,7 +15,7 @@
   "contributes": {
     "customEditors": [{
       "viewType": "fullscreen.designer",
-      "displayName": "Fullscreen Designer",
+      "displayName": "fullscreen Designer",
       "selector": [{ "filenamePattern": "*.tui.json" }],
       "priority": "option"
     }]

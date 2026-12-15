@@ -1,4 +1,4 @@
-name: Fullscreen Designer for VS Code
+name: fullscreen Designer for VS Code
 
 on:
   pull_request:

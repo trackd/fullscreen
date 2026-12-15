@@ -18,8 +18,8 @@ public partial class App : IDisposable {
 
     [JSInvokable]
     public void LoadWorkspaceDocument(string text) {
-        waitingForWorkspace = false;
         workspaceConflict = null;
+        workspaceLoadError = null;
         try {
             string selection = selected.Id;
             document = TuiDocument.FromJson(text);
@@ -29,11 +29,13 @@ public partial class App : IDisposable {
             Refresh();
             synchronizedJson = json;
             workspaceReady = true;
+            waitingForWorkspace = false;
         }
         catch (ArgumentException error) {
             workspaceReady = false;
+            waitingForWorkspace = true;
             valid = false;
-            status = $"Fix the layout in VS Code's text editor. {error.Message}";
+            workspaceLoadError = $"Fix the layout in VS Code's text editor. {error.Message}";
         }
         StateHasChanged();
     }

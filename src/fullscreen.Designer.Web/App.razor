@@ -1,7 +1,7 @@
 @inject IJSRuntime Browser
 
 <header class="topbar" inert="@WorkspaceBlocked">
-    <h1 class="brand"><span class="brand-icon" aria-hidden="true">⌘</span><span class="brand-name">Fullscreen <span>Designer</span></span></h1>
+    <h1 class="brand"><span class="brand-icon" aria-hidden="true">⌘</span><span class="brand-name">fullscreen <span>Designer</span></span></h1>
     <div class="actions">
         <button class="secondary" disabled="@(undo.Count == 0)" @onclick="Undo">Undo</button>
         <button class="secondary" disabled="@(redo.Count == 0)" @onclick="Redo">Redo</button>
@@ -23,6 +23,9 @@
 }
 @if (draftNotice is not null) {
     <p class="status" role="status">@draftNotice</p>
+}
+@if (workspaceLoadError is not null) {
+    <p class="status" role="alert">@workspaceLoadError</p>
 }
 @if (workspaceConflict is not null) {
     <section class="panel recovery" aria-label="VS Code layout conflict">
@@ -81,7 +84,7 @@
                 </div>
             </div>
             <div class="stage">
-                <div class="terminal" style="@($"--columns: {columns}; --rows: {rows}")">
+                <div class="terminal" style="@($"--columns: {columns}; --rows: {rows}; --cell-width: {TerminalPreviewSession.CellWidth}px; --cell-height: {TerminalPreviewSession.CellHeight}px")">
                     <div class="terminal-bar"><span aria-hidden="true">›_</span> @document.Title</div>
                     <div class="terminal-body">
                         @if (valid) {
@@ -125,7 +128,7 @@
         }
         <div class="selected-control"><strong>@ControlLabel(selected.Type)</strong><code>@selected.Id</code></div>
         @if (selected.Type is "FTable" or "Table") {
-            <p class="import-hint">Preview shows up to 64 rows from the layout state. Fullscreen table actions run locally.</p>
+            <p class="import-hint">Preview shows up to 64 rows from the layout state. fullscreen table actions run locally.</p>
         }
         <div class="properties" @key="selected">
             @foreach (var group in TuiControlCatalog.GetProperties(selected.Type).GroupBy(property => property.Group)) {
@@ -211,7 +214,7 @@
         <section class="panel import" role="dialog" aria-modal="true" aria-labelledby="import-title" @onkeydown="HandleImportKey">
             <h2 id="import-title">@(editingJson ? "Edit layout JSON" : "Import layout")</h2>
             @if (!editingJson) {
-                <label>Open JSON, PSD1, or a Fullscreen-generated PS1
+                <label>Open JSON, PSD1, or a fullscreen-generated PS1
                     <InputFile OnChange="ReadLayoutFiles" accept=".json,.psd1,.ps1" multiple />
                 </label>
                 <p class="import-hint">For a linked script, select its layout file too. Import reads the layout and leaves the original script untouched.</p>
