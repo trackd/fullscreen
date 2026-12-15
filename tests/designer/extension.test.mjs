@@ -79,7 +79,7 @@ test('installed VSIX edits and saves a layout that Show-TuiDesigner reopens', { 
     const editedTitle = 'Saved from VS Code';
     await title.fill(editedTitle);
     await title.press('Tab');
-    await page.locator('.tab.active.dirty').waitFor();
+    await tab.and(page.locator('.dirty')).waitFor();
     assert.deepEqual(JSON.parse(await readFile(layout, 'utf8')), original, 'The disk file should change only on save.');
     await editor.getByRole('button', { name: 'Undo', exact: true }).click();
     await waitForTitle(original.Title);
@@ -287,6 +287,8 @@ test('installed VSIX edits and saves a layout that Show-TuiDesigner reopens', { 
     await page.keyboard.press('Control+w');
     await tab.waitFor();
     await verifyCodeEditorLanguages(editor);
+    await tab.and(page.locator('.dirty')).waitFor();
+    await tab.click();
     await page.keyboard.press('Control+s');
     await waitFor(async () => JSON.parse(await readFile(layout, 'utf8')).Root.Language === 'json',
         'Saving the designer document should persist the CodeEditor language.');
