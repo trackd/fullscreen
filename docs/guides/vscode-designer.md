@@ -1,34 +1,44 @@
 # fullscreen Designer for VS Code
 
-Install the local VSIX and use **Open With → fullscreen Designer** on a
-`.tui.json` file. Visual changes edit the current VS Code document. Use
-**File → Save** to write the layout. To reopen it in the terminal designer:
+Build terminal interfaces for PowerShell tools and XenoAtom C# apps in a visual
+editor inside VS Code.
 
-```powershell
-Show-TuiDesigner -Path ./your-layout.tui.json
-```
+## What you can do
 
-The extension bundles the WASM editor for offline use. It does not execute
-PowerShell or launch the generated script.
+- **Build visually.** Drag controls into place and edit their properties to
+  arrange forms, menus, tables, and dashboards.
+- **Try it as you go.** Use the preview to navigate your layout, test inputs, and
+  see how it looks at different terminal sizes and with different colors.
+- **Start from an example.** Browse editable templates for forms, settings
+  screens, and operations dashboards. Data-focused examples include sample
+  records to explore.
+- **Take it to PowerShell.** Read the generated PowerShell beside the designer,
+  then open a companion script to wire up your actions and run it from your
+  terminal.
+- **Export a XenoAtom C# app.** Turn on **XenoAtom native only** to work with
+  native XenoAtom controls. Use **Open C# in Editor** to open the generated
+  source beside your design, or **Copy C#** to paste it into your own file.
 
-Open **Templates** to browse the editable examples by category or search by
-layout name, source example, or cmdlet. Operations and data layouts include sample
-records so you can explore them before connecting your own data.
+## Get started
 
-Use **Open PowerShell preview** to inspect live generated code in a read-only
-editor beside the designer. **Open companion script** opens the sibling
-`.ps1` or creates a linked scaffold if the file is absent. Save the layout
-before running the companion in your terminal. You can copy new handler stubs
-from the preview into the companion as the layout evolves.
+1. In VS Code, open a `.tui.json` file, or create one containing `{}`. Choose
+   **Open With → fullscreen Designer**.
+2. Select **Templates** to pick an example, or **Blank layout** to start from
+   scratch. Save your changes with **File → Save**.
 
-Install the [Microsoft PowerShell extension](https://marketplace.visualstudio.com/items?itemName=ms-vscode.PowerShell)
-for syntax highlighting and IntelliSense when editing the companion script.
+## Run your design
 
-## Build a local VSIX
+**PowerShell** — Use **Open PowerShell preview** to see the generated code. When
+you’re ready to add behavior, choose **Open companion script**.
 
-From the repository root, use .NET 10, Node.js and PowerShell 7 to build the
-VSIX under `artifacts/vscode-designer`.
+Install the fullscreen PowerShell module to run your design in a terminal.
+For IntelliSense when editing your companion script, install the Microsoft
+PowerShell extension. [fullscreen docs](https://x64.se/fullscreen/) ·
+[Microsoft PowerShell extension](https://marketplace.visualstudio.com/items?itemName=ms-vscode.PowerShell)
 
-```powershell
-pwsh.exe -NoProfile -File src/fullscreen.Designer.VSCode/Build-Vsix.ps1 -PreRelease
-```
+**XenoAtom C#** — Save the generated source as a `.cs` file and run it with
+`dotnet run --file YourApp.cs` using the .NET 10 SDK or later. The export
+includes the XenoAtom package reference. The designer flags controls and settings
+that the C# exporter can’t translate yet.
+
+You can also [try the designer in your browser](https://x64.se/fullscreen/designer/).

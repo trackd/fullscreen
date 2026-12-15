@@ -6,7 +6,7 @@
             @if (Native || Property.Name == "Protocol") {
                 <option value="">Default</option>
             }
-            @foreach (string choice in Property.Choices) {
+            @foreach (string choice in Property.Choices.Where(choice => !NativeTypesOnly || choice == DisplayValue || NativeTuiControls.Contains(choice))) {
                 <option value="@choice">@choice</option>
             }
         </select>
@@ -32,6 +32,7 @@ else {
     [Parameter, EditorRequired] public TuiNode Node { get; set; } = null!;
     [Parameter, EditorRequired] public EventCallback<PropertyChange> Change { get; set; }
     [Parameter] public bool Native { get; set; }
+    [Parameter] public bool NativeTypesOnly { get; set; }
 
     private object? CurrentValue => Native
         ? Node.Options.FirstOrDefault(entry => entry.Key.Equals(Property.Name, StringComparison.OrdinalIgnoreCase)).Value

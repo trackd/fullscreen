@@ -122,6 +122,16 @@ test('installed VSIX edits and saves a layout that Show-TuiDesigner reopens', { 
     await page.getByRole('tab', { name: /^contact\.ps1/, selected: true }).waitFor();
     assert.equal(await readFile(companion, 'utf8'), scaffold + customHandler);
 
+    await editor.getByLabel('XenoAtom native only').check();
+    assert.equal(await editor.locator('[data-control="FTable"]').count(), 0);
+    assert.equal(await editor.locator('[data-control="TextBlock"]').count(), 1);
+    assert.ok(await editor.getByRole('button', { name: 'Open C# in Editor' }).isDisabled(),
+        'A mixed layout cannot export native C#.');
+    await editor.getByRole('button', { name: 'Blank layout' }).click();
+    const source = await editor.getByRole('textbox', { name: 'C# source' }).inputValue();
+    assert.match(source, /^#:property TargetFramework=net10.0\r?\n#:package XenoAtom\.Terminal\.UI@/);
+    await editor.getByRole('button', { name: 'Open C# in Editor' }).click();
+    await page.locator('.statusbar').getByText('C#', { exact: true }).waitFor();
 });
 
 async function hasSavedTitle(layout, expected) {

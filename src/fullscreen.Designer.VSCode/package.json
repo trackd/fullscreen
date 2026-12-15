@@ -1,7 +1,7 @@
 {
   "name": "fullscreen-designer",
   "displayName": "fullscreen Designer",
-  "description": "Open fullscreen TUI layouts in the offline WASM designer.",
+  "description": "Design terminal interfaces in VS Code with drag-and-drop controls, interactive previews, and export to PowerShell or XenoAtom C#.",
   "version": "0.1.1",
   "publisher": "trackd",
   "license": "MIT",
