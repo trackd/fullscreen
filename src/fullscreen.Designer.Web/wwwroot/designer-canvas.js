@@ -131,10 +131,12 @@
             if (!renderer) {
                 const context = canvas.getContext('2d');
                 if (!context) throw new Error('Canvas 2D is unavailable.');
-                const family = getComputedStyle(canvas).fontFamily;
-                const fonts = ['', 'bold ', 'italic ', 'italic bold '].map(style => `${style}${cellHeight}px ${family}`);
-                renderer = { context, fonts, colors: new Map(), frame: canvas.parentElement, stage: canvas.closest('.stage') };
+                renderer = { context, colors: new Map(), frame: canvas.parentElement, stage: canvas.closest('.stage') };
                 renderers.set(canvas, renderer);
+            }
+            if (renderer.cellHeight !== cellHeight) {
+                const family = getComputedStyle(canvas).fontFamily;
+                renderer.fonts = ['', 'bold ', 'italic ', 'italic bold '].map(style => `${style}${cellHeight}px ${family}`);
                 const primaryFont = family.split(',', 1)[0];
                 document.fonts.load(`${cellHeight}px ${primaryFont}`).then(loaded => {
                     if (loaded.length && canvas.isConnected) paint(canvas, renderer);

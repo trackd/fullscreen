@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { verifyCodeEditorLanguages } from './code-editor.mjs';
 import { appendFile, readFile, writeFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -26,6 +27,24 @@ test('installed VSIX edits and saves a layout that Show-TuiDesigner reopens', { 
             if (await frame.locator('.terminal-frame').count()) return frame;
         }
     }, 'The installed VSIX should load the WASM editor.', 20000);
+    const logo = editor.locator('.brand-logo');
+    assert.ok(await logo.evaluate(async element => {
+        const url = getComputedStyle(element).backgroundImage.match(/^url\("(.+)"\)$/)?.[1];
+        if (!url) return false;
+        const image = new Image();
+        image.src = url;
+        await image.decode();
+        return image.naturalWidth > 0;
+    }), 'The designer header should load the packaged logo.');
+    await page.waitForFunction(() => {
+        const editorTab = [...document.querySelectorAll('.tab.active')]
+            .find(element => element.textContent.includes('contact.tui.json'));
+        return editorTab && [editorTab, ...editorTab.querySelectorAll('*')].some(element =>
+            [null, '::before', '::after'].some(pseudo => {
+                const style = getComputedStyle(element, pseudo);
+                return style.backgroundImage.includes('designer-logo.png') || style.content.includes('designer-logo.png');
+            }));
+    });
     const title = editor.getByLabel('App title', { exact: true });
     const waitForTitle = expected => editor.waitForFunction(
         title => [...document.querySelectorAll('label')].some(label => label.textContent.trim() === 'App title' && label.control?.value === title),
@@ -56,6 +75,20 @@ test('installed VSIX edits and saves a layout that Show-TuiDesigner reopens', { 
     await waitForTitle(editedTitle);
     await editor.getByRole('button', { name: 'Templates', exact: true }).click();
     const library = editor.getByRole('dialog', { name: 'Templates' });
+    assert.equal(await library.getByRole('button', { name: /^Project workspace/ }).count(), 0);
+    const description = library.getByText('A compact tour of forms, tables, sliders, and native controls', { exact: true });
+    assert.ok(await description.evaluate(element => {
+        const card = element.closest('.template-card');
+        const previousWidth = card.style.width;
+        card.style.width = '180px';
+        try {
+            const range = document.createRange();
+            range.selectNodeContents(element);
+            return range.getClientRects().length > 1;
+        } finally {
+            card.style.width = previousWidth;
+        }
+    }), 'The VS Code template description should wrap.');
     await library.getByRole('searchbox').fill('Studio mixer');
     await library.getByRole('button', { name: /Studio mixer/ }).click();
     await waitForTitle('Studio mixer');
@@ -73,6 +106,7 @@ test('installed VSIX edits and saves a layout that Show-TuiDesigner reopens', { 
     const conflict = editor.getByRole('region', { name: 'VS Code layout conflict' });
     await conflict.getByText(/exceeds the VS Code designer limit of 1 MiB in UTF-8/).waitFor();
     assert.equal(await title.inputValue(), editedTitle);
+    assert.ok(await editor.getByRole('button', { name: 'Try a practice layout' }).isDisabled());
     await page.keyboard.press('Control+Shift+e');
     await page.getByRole('treeitem', { name: /recovery-check\.txt/ }).click();
     await page.getByRole('tab', { name: /recovery-check\.txt/, selected: true }).waitFor();
@@ -124,6 +158,12 @@ test('installed VSIX edits and saves a layout that Show-TuiDesigner reopens', { 
     await editor.getByRole('button', { name: 'Open companion script' }).click();
     await page.getByRole('tab', { name: /^contact\.ps1/, selected: true }).waitFor();
     assert.equal(await readFile(companion, 'utf8'), scaffold + customHandler);
+    await editor.locator('.layer[data-layer-id="send"]').click();
+    await editor.getByText('PowerShell handler', { exact: true }).click();
+    await editor.getByLabel('Event', { exact: true }).selectOption('Click');
+    await editor.getByRole('button', { name: 'Go to handler' }).click();
+    await page.getByRole('tab', { name: /^contact\.ps1/, selected: true }).waitFor();
+    assert.equal(await readFile(companion, 'utf8'), scaffold + customHandler);
 
     await editor.getByLabel('XenoAtom native only').check();
     assert.equal(await editor.locator('[data-control="FTable"]').count(), 0);
@@ -135,12 +175,11 @@ test('installed VSIX edits and saves a layout that Show-TuiDesigner reopens', { 
     await paletteSearch.fill('TextArea');
     await editor.locator('[data-control="TextArea"]').click();
     await paletteSearch.fill('CheckBox');
-    await editor.locator('[data-control="CheckBox"]').dragTo(editor.locator('.layers .layer').first(),
-        { targetPosition: { x: 25, y: 16 } });
+    await editor.locator('[data-control="CheckBox"]').click();
     const csharpSource = editor.getByRole('textbox', { name: 'C# source' });
     const source = await csharpSource.inputValue();
     assert.match(source, /^#:property TargetFramework=net10.0\r?\n#:package XenoAtom\.Terminal\.UI@/);
-    assert.match(source, /new TextArea\(.+\.MinHeight = 4;.+\.MaxHeight = 4;.+\.AcceptTab = false;/s);
+    assert.match(source, /new TextArea\([^\r\n]*\)\s*\{\s*MinHeight = 4,\s*MaxHeight = 4,\s*AcceptTab = false,/);
     assert.match(source, /new CheckBox\(/);
 
     await editor.getByRole('button', { name: 'Layout JSON', exact: true }).click();
@@ -155,25 +194,90 @@ test('installed VSIX edits and saves a layout that Show-TuiDesigner reopens', { 
         await dialog.waitFor({ state: 'hidden' });
     };
     textArea.Options = { IsEnabled: false };
-    nativeLayout.Root.Children.push({ Id: 'exit', Type: 'Button', Text: 'Exit', Close: true });
+    nativeLayout.Root.Children.push(
+        { Id: 'exit', Type: 'Button', Text: 'Exit', Close: true },
+        { Id: 'projectTree', Type: 'TreeView', Bind: 'project' }
+    );
+    nativeLayout.State.project = [{ Text: 'Project', Children: [{ Text: 'README.md' }] }];
     await replaceNativeLayout();
     await editor.getByRole('button', { name: 'C#', exact: true }).click();
-    await editor.getByText("Clear Close on 'exit' and wire the exit action in C#.").waitFor();
-    nativeLayout.Root.Children.pop();
+    const treeSource = await csharpSource.inputValue();
+    assert.match(treeSource, /new TreeView\s*\{/);
+    assert.match(treeSource, /new TreeNode\(new TextBlock\("README\.md"\)\)/);
+    assert.match(treeSource, /new Button\("Exit \(Ctrl\+Q\)"\)/);
+    assert.match(treeSource, /\.Click\(\(\) => control\d+\.App\?\.Stop\(\)\)/);
     nativeLayout.Root.Children.push({ Id: 'heading', Type: 'TextBlock', Text: 'Layout heading', Options: { Text: 'Native override' } });
     await replaceNativeLayout();
     const updatedSource = await csharpSource.inputValue();
-    assert.match(updatedSource, /control1\.IsEnabled = false;\s+control1\.IsEnabled = true;/);
+    assert.match(updatedSource, /var control1 = new TextArea\([^\r\n]*\)\s*\{[^}]*IsEnabled = true,/);
+    assert.doesNotMatch(updatedSource, /IsEnabled = false/);
     assert.match(updatedSource, /new TextBlock\("Layout heading"\)/);
     assert.doesNotMatch(updatedSource, /Native override/);
+    const terminalTheme = editor.getByLabel('Terminal theme');
+    await terminalTheme.selectOption('Light 2026');
+    assert.match(await csharpSource.inputValue(), /Background = Color\.RgbA\(255, 255, 255, 255\)/);
+    await terminalTheme.selectOption('Default');
     const layoutWidth = editor.getByLabel('Width', { exact: true });
     await layoutWidth.fill('0');
     await layoutWidth.press('Tab');
     assert.equal(await csharpSource.inputValue(), '', 'Invalid layouts must clear selectable C#.');
     await editor.getByRole('button', { name: 'Undo', exact: true }).click();
     assert.equal(await csharpSource.inputValue(), updatedSource);
+
+    Object.assign(nativeLayout.State, { enabled: 1, count: 42, destination: 'https://example.com/docs', choice: 'A' });
+    nativeLayout.Root.Children.push(
+        { Id: 'checked', Type: 'CheckBox', Text: 'Enabled', Bind: 'enabled' },
+        { Id: 'radio', Type: 'RadioButton', Text: 'Radio', Bind: 'enabled' },
+        { Id: 'count', Type: 'TextBlock', Bind: 'count' },
+        { Id: 'docs', Type: 'Link', Text: 'Docs', Bind: 'destination' },
+        { Id: 'defaultChoice', Type: 'Select', Text: 'B', Items: ['A', 'B'] },
+        { Id: 'explicitChoice', Type: 'Select', Bind: 'choice', Items: ['A', 'B'], Options: { SelectedIndex: 1 } }
+    );
+    await replaceNativeLayout();
+    const boundSource = await csharpSource.inputValue();
+    assert.match(boundSource, /new CheckBox\("Enabled", true\)/);
+    assert.match(boundSource, /new RadioButton\("Radio", isChecked: true\)/);
+    assert.match(boundSource, /new TextBlock\("42"\)/);
+    assert.match(boundSource, /new Link\s*\{\s*Text = "Docs",\s*Uri = "https:\/\/example\.com\/docs",/);
+    const selects = [...boundSource.matchAll(/var (control\d+) = new Select<global::System\.String>/g)].map(match => match[1]);
+    assert.equal(selects.length, 2);
+    for (const control of selects) {
+        const itemsAt = boundSource.indexOf(control + '.Items.Add("B");');
+        assert.ok(itemsAt >= 0);
+        assert.ok(boundSource.indexOf(control + '.SelectedIndex = 1;') > itemsAt);
+    }
+
+    const nativeExamples = [
+        ['Project workspace', /new TreeView\s*\{/, 'Program.cs'],
+        ['Release desk', /new DataGridControl\s*\{/, 'Confirm migration backup'],
+        ['Relay dashboard', /new LineChart\s*\{/, 'Relay acquired'],
+        ['Studio routing', /new Slider</, 'Headphone monitor'],
+        ['Incident runbook', /new SearchReplacePopup\(/, 'Response guide'],
+        ['Service cards', /new Accordion\(/, 'Service 1']
+    ];
+    for (const [name, control, previewText] of nativeExamples) {
+        await editor.getByRole('button', { name: 'Templates', exact: true }).click();
+        const library = editor.getByRole('dialog', { name: 'Templates' });
+        assert.equal(await library.locator('.template-card').count(), nativeExamples.length);
+        assert.equal(await library.locator('.template-source').count(), 0);
+        await library.getByRole('searchbox').fill('XenoAtom');
+        await library.getByRole('button', { name: new RegExp('^' + name) }).click();
+        assert.ok(await editor.getByLabel('XenoAtom native only').isChecked());
+        assert.match(await csharpSource.inputValue(), control);
+        await editor.locator('.terminal-frame-text').filter({ hasText: previewText }).waitFor({ state: 'attached' });
+    }
+    await editor.getByRole('button', { name: 'Templates', exact: true }).click();
+    const nativeLibrary = editor.getByRole('dialog', { name: 'Templates' });
+    assert.equal(await nativeLibrary.getByRole('button', { name: /^Contact form/ }).count(), 0);
+    await nativeLibrary.getByRole('button', { name: 'Cancel', exact: true }).click();
     await editor.getByRole('button', { name: 'Open C# in Editor' }).click();
     await page.locator('.view-lines:visible').getByText(/XenoAtom\.Terminal\.UI@/).first().waitFor();
+    await page.keyboard.press('Control+w');
+    await tab.waitFor();
+    await verifyCodeEditorLanguages(editor);
+    await page.keyboard.press('Control+s');
+    await waitFor(async () => JSON.parse(await readFile(layout, 'utf8')).Root.Language === 'json',
+        'Saving the designer document should persist the CodeEditor language.');
 });
 
 async function hasSavedTitle(layout, expected) {

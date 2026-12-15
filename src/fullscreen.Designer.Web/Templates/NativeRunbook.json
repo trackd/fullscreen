@@ -1,0 +1,44 @@
+{
+  "Version": 1,
+  "Title": "Incident runbook",
+  "State": {
+    "steps": [
+      "1. Confirm the scope. Check which regions and operations are affected.",
+      "2. Stabilize the service. Pause any rollout and verify rollback readiness.",
+      "3. Record what you learned. Add timestamps and observations to the incident notes.",
+      "4. Hand off openly. Name the next owner and agree on the next update."
+    ],
+    "events": [
+      "09:13:04  Checkout latency exceeded the alert threshold.",
+      "09:14:21  On-call engineer acknowledged the incident.",
+      "09:15:55  Recent rollout paused in both regions.",
+      "09:18:31  Checkout latency returned to baseline."
+    ]
+  },
+  "Root": {
+    "Id": "incident", "Type": "VStack", "Spacing": 1,
+    "Children": [
+      { "Id": "title", "Type": "TextBlock", "Text": "INCIDENT RUNBOOK / CHECKOUT LATENCY", "Bold": true },
+      {
+        "Id": "sections", "Type": "Grid", "Options": { "Columns": ["*", 2, "*"], "Rows": ["Auto"] },
+        "Children": [
+          { "Id": "guideCell", "Type": "GridCell", "Children": [
+            { "Id": "guidePanel", "Type": "Group", "Text": "Response guide", "Children": [
+              { "Id": "guide", "Type": "ScrollViewer", "Height": 12, "Children": [
+                { "Id": "steps", "Type": "DocumentFlow", "Bind": "steps" }
+              ] }
+            ] }
+          ] },
+          { "Id": "logCell", "Type": "GridCell", "Options": { "Column": 2 }, "Children": [
+            { "Id": "logPanel", "Type": "Group", "Text": "Incident log", "Children": [
+              { "Id": "timeline", "Type": "LogControl", "Bind": "events", "Height": 12 }
+            ] }
+          ] }
+        ]
+      },
+      { "Id": "noteTitle", "Type": "TextBlock", "Text": "WORKING NOTES", "Bold": true },
+      { "Id": "notes", "Type": "TextArea", "Text": "Next owner: \nNext update: ", "Height": 5 },
+      { "Id": "search", "Type": "SearchReplacePopup", "Text": "Find in incident log", "Target": "timeline" }
+    ]
+  }
+}

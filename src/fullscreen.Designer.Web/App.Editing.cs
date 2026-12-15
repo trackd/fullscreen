@@ -127,7 +127,7 @@ public partial class App {
         ChangeLayout(() => {
             var node = CreatePaletteNode(type);
             parent.Children.Add(node);
-            selected = node;
+            Select(node);
         });
     }
 
@@ -180,6 +180,10 @@ public partial class App {
         if (type.Length == 0) {
             return;
         }
+        WrapIn(type);
+    }
+
+    private void WrapIn(string type) {
         ChangeLayout(() => {
             var parent = ParentOf(document.Root, selected)!;
             var wrapper = TuiControlCatalog.CreateNode(type, Nodes(document.Root), document.Commands);
@@ -187,7 +191,7 @@ public partial class App {
             selected.TabTitle = "";
             wrapper.Children.Add(selected);
             parent.Children[parent.Children.IndexOf(selected)] = wrapper;
-            selected = wrapper;
+            Select(wrapper);
         });
     }
 
@@ -215,6 +219,6 @@ public partial class App {
             }
         }
         parent.Children.Insert(parent.Children.IndexOf(selected) + 1, copy);
-        selected = copy;
+        Select(copy);
     });
 }

@@ -1,18 +1,37 @@
-<button class="layer" aria-pressed="@(Node == Selected)" draggable="@(CanDrag ? "true" : "false")"
+@if (!CanDrag || MatchesBranch(Node, Search)) {
+<div class="layer-row">
+    @if (Node.Children.Count > 0) {
+        <button type="button" class="layer-toggle" aria-label="@(IsCollapsed ? $"Expand {Node.Id}" : $"Collapse {Node.Id}")"
+                aria-expanded="@(IsCollapsed ? "false" : "true")" @onclick="() => Toggle.InvokeAsync(Node)">@(IsCollapsed ? "▸" : "▾")</button>
+    }
+<button class="layer" aria-pressed="@(Node == Selected ? "true" : "false")" draggable="@(CanDrag ? "true" : "false")"
+        data-layer-id="@Node.Id"
+        data-drop-position="@(DragActive ? dropPosition : null)"
         @onclick="() => Select.InvokeAsync(Node)" @ondragstart="() => BeginDrag.InvokeAsync(Node.Id)"
-        @ondragend="() => EndDrag.InvokeAsync()" @ondragover:preventDefault
-        @ondrop="args => Drop.InvokeAsync((Node.Id, args.OffsetY / 32))" @ondrop:preventDefault>
-    <span aria-hidden="true">@(Node.Children.Count > 0 ? "▾" : "·")</span>
+        @onkeydown="key => KeyAction.InvokeAsync((Node, key))"
+        @oncontextmenu="() => OpenActions.InvokeAsync(Node)" @oncontextmenu:preventDefault
+        @ondragend="() => EndDrag.InvokeAsync()" @ondragover="PreviewDrop" @ondragover:preventDefault
+        @ondragleave="ClearDropPreview" @ondrop="DropOnLayer" @ondrop:preventDefault>
+    <span aria-hidden="true">@(Node.Children.Count == 0 ? "·" : "")</span>
     <span>@(Node.Text.Length > 0 && Node.Type is not ("TextBox" or "TextArea") ? Node.Text : Node.Id)</span>
     <small>@Node.Type</small>
 </button>
-@if (Node.Children.Count > 0) {
+    <button type="button" class="layer-options" aria-label="@($"Actions for {Node.Id}")"
+            aria-expanded="@(ActionsId == Node.Id ? "true" : "false")" @onclick="() => OpenActions.InvokeAsync(Node)">…</button>
+</div>
+@if (ActionsId == Node.Id) {
+    @Actions
+}
+@if (Node.Children.Count > 0 && !IsCollapsed) {
     <div class="layer-children">
         @foreach (var child in Node.Children) {
             <LayerTree @key="child" Node="child" Selected="Selected" Select="Select"
-                       BeginDrag="BeginDrag" EndDrag="EndDrag" Drop="Drop" />
+                       BeginDrag="BeginDrag" EndDrag="EndDrag" Drop="Drop" DragActive="DragActive"
+                       ResolvePlacement="ResolvePlacement" Search="@Search" Collapsed="Collapsed" Toggle="Toggle"
+                       ActionsId="@ActionsId" OpenActions="OpenActions" KeyAction="KeyAction" Actions="Actions" />
         }
     </div>
+}
 }
 @code {
     [Parameter, EditorRequired] public TuiNode Node { get; set; } = null!;
@@ -21,5 +40,44 @@
     [Parameter] public bool CanDrag { get; set; } = true;
     [Parameter, EditorRequired] public EventCallback<string> BeginDrag { get; set; }
     [Parameter, EditorRequired] public EventCallback EndDrag { get; set; }
-    [Parameter, EditorRequired] public EventCallback<(string Id, double Vertical)> Drop { get; set; }
+    [Parameter, EditorRequired] public EventCallback<LayoutDropPoint> Drop { get; set; }
+    [Parameter, EditorRequired] public Func<LayoutDropPoint, LayoutDropPlacement?> ResolvePlacement { get; set; } = null!;
+    [Parameter] public bool DragActive { get; set; }
+    [Parameter] public string Search { get; set; } = "";
+    [Parameter, EditorRequired] public IReadOnlySet<string> Collapsed { get; set; } = null!;
+    [Parameter] public EventCallback<TuiNode> Toggle { get; set; }
+    [Parameter] public string? ActionsId { get; set; }
+    [Parameter] public EventCallback<TuiNode> OpenActions { get; set; }
+    [Parameter] public EventCallback<(TuiNode Node, KeyboardEventArgs Key)> KeyAction { get; set; }
+    [Parameter] public RenderFragment? Actions { get; set; }
+
+    private bool IsCollapsed => Search.Length == 0 && Collapsed.Contains(Node.Id);
+
+    internal static bool MatchesNode(TuiNode node, string search) =>
+        node.Id.Contains(search, StringComparison.OrdinalIgnoreCase)
+        || node.Type.Contains(search, StringComparison.OrdinalIgnoreCase)
+        || (node.Type is not ("TextBox" or "TextArea") && node.Text.Contains(search, StringComparison.OrdinalIgnoreCase));
+
+    private static bool MatchesBranch(TuiNode node, string search) =>
+        MatchesNode(node, search) || node.Children.Any(child => MatchesBranch(child, search));
+
+    private LayoutDropPosition? dropPosition;
+
+    protected override void OnParametersSet() {
+        if (!DragActive) {
+            ClearDropPreview();
+        }
+    }
+
+    private LayoutDropPoint DropPoint(DragEventArgs mouse) => new(Node.Id, .5, mouse.OffsetY / 32);
+
+    private void PreviewDrop(DragEventArgs mouse) =>
+        dropPosition = DragActive ? ResolvePlacement(DropPoint(mouse))?.Position : null;
+
+    private void ClearDropPreview() => dropPosition = null;
+
+    private Task DropOnLayer(DragEventArgs mouse) {
+        ClearDropPreview();
+        return Drop.InvokeAsync(DropPoint(mouse));
+    }
 }

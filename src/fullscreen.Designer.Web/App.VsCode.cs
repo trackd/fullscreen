@@ -9,6 +9,8 @@ public partial class App : IDisposable {
     private bool workspaceReady;
     private bool previewOpened;
     private string? previewSource;
+    private string? pendingPracticeDocument;
+    private string? pendingPracticeConflict;
 
     protected override async Task OnInitializedAsync() {
         waitingForWorkspace = true;
@@ -18,6 +20,10 @@ public partial class App : IDisposable {
 
     [JSInvokable]
     public void LoadWorkspaceDocument(string text) {
+        if (InPractice) {
+            pendingPracticeDocument = text;
+            return;
+        }
         workspaceConflict = null;
         workspaceLoadError = null;
         try {
@@ -45,17 +51,26 @@ public partial class App : IDisposable {
 
     [JSInvokable]
     public void ShowWorkspaceConflict(string message) {
+        if (InPractice) {
+            pendingPracticeConflict = message;
+            return;
+        }
         workspaceConflict = $"{message} Your designer layout is still available.";
         StateHasChanged();
     }
 
     [JSInvokable]
     public void ClearWorkspaceConflict() {
+        pendingPracticeConflict = null;
         workspaceConflict = null;
         StateHasChanged();
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender) {
+        await AfterDesignerRender();
+        if (InPractice) {
+            return;
+        }
         if (workspaceReady && valid && synchronizedJson != json) {
             synchronizedJson = json;
             await Browser.InvokeVoidAsync("fullscreenEditor.update", json);

@@ -3,12 +3,12 @@
 Explore native XenoAtom widgets without additional modules.
 .DESCRIPTION
 Shows working native controls with populated data. Use Name to narrow the gallery,
-or All for every native widget except CodeEditor. Options holds native properties;
+or All for every native widget. Options holds native properties;
 inspect (Get-TuiControl Name).NativeProperties for names, types and enum choices.
 .PARAMETER Name
 Widget names or wildcard patterns to display.
 .PARAMETER All
-Include every native widget except CodeEditor.
+Include every native widget.
 .PARAMETER Theme
 fullscreen palette name or custom palette.
 .PARAMETER DefinitionOnly

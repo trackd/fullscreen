@@ -240,11 +240,7 @@ $handler = @{
                 if (kind == "Expand" && !node.Lazy) {
                     continue;
                 }
-                script.Append("        '").Append(node.Id).Append(':').Append(kind).AppendLine("' = {");
-                script.AppendLine("            param($tuiEvent, $state)");
-                script.Append("            # $tuiEvent.Value: ").AppendLine(EventDescription(node, kind));
-                script.AppendLine(kind == "Click" ? "            # Handle this button. Example: return @{ Close = $true; Value = $state }" : "            # Inspect $tuiEvent.Value and update bound $state values here.");
-                script.AppendLine("        }");
+                AppendControlHandler(script, node, kind);
             }
         }
 
@@ -332,6 +328,16 @@ if (-not $result.Cancelled) {
             "Image" => "image file path; assign state to show another image.",
             _ => "display value converted to text; assign state to update the display."
         };
+    internal static string ControlHandlerStub(TuiNode node, string kind) =>
+        AppendControlHandler(new StringBuilder(), node, kind).ToString();
+
+    private static StringBuilder AppendControlHandler(StringBuilder script, TuiNode node, string kind) =>
+        script.Append("        '").Append(node.Id).Append(':').Append(kind).AppendLine("' = {")
+            .AppendLine("            param($tuiEvent, $state)")
+            .Append("            # $tuiEvent.Value: ").AppendLine(EventDescription(node, kind))
+            .AppendLine(kind == "Click" ? "            # Handle this button. Example: return @{ Close = $true; Value = $state }" : "            # Inspect $tuiEvent.Value and update bound $state values here.")
+            .AppendLine("        }");
+
     private static string EventDescription(TuiNode node, string kind) =>
         kind switch {
             "Click" => node.Type is "MenuBar" or "CommandBar" or "CommandPalette" ? "activated command label string." : "Close flag ($true or $false). Read other controls' values from $state.",

@@ -38,7 +38,12 @@ PowerShell extension. [fullscreen docs](https://x64.se/fullscreen/) ·
 
 **XenoAtom C#** — Save the generated source as a `.cs` file and run it with
 `dotnet run --file YourApp.cs` using the .NET 10 SDK or later. The export
-includes the XenoAtom package reference. The designer flags controls and settings
-that the C# exporter can’t translate yet.
+includes the XenoAtom package reference, the selected preview palette, and an
+**Exit (Ctrl+Q)** button. Layout data initializes the native controls. Add your
+application actions and live data connections in C#.
+
+Turn on **XenoAtom native only**, then open **Templates**. Choose a starter
+to open its C# output. Examples include a project workspace, release desk,
+relay dashboard, studio routing panel, and incident runbook.
 
 You can also [try the designer in your browser](https://x64.se/fullscreen/designer/).

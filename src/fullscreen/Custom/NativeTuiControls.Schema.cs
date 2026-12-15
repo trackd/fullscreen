@@ -2,7 +2,7 @@ namespace fullscreen.Custom;
 
 internal static partial class NativeTuiControls {
     internal static bool SupportsInput(string name) =>
-        name is "TextBox" or "TextArea" or "Select" or "CheckBox" or "MaskedInput" or "PromptEditor"
+        name is "TextBox" or "TextArea" or "CodeEditor" or "Select" or "CheckBox" or "MaskedInput" or "PromptEditor"
         or "NumberBox"
         or "Slider"
         or "Switch"
@@ -57,6 +57,9 @@ internal static partial class NativeTuiControls {
     }
     internal static string[] Properties(string name) {
         var result = new List<string>();
+        if (name == "CodeEditor") {
+            result.Add("Language");
+        }
         if (name == "MenuBar") {
             result.Add("CommandIds");
         }

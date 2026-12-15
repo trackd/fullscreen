@@ -9,15 +9,23 @@ public partial class App {
     private static IReadOnlyList<TuiControlInfo> Controls => TuiControlCatalog.Sorted;
     private const int MaxPreviewDimension = 512;
     private const int MaxPreviewCells = 65_536;
+    private const int DefaultCellWidth = 10;
+    private const int DefaultCellHeight = 20;
+    private const int MinCellWidth = 4;
+    private const int MinCellHeight = 8;
+    private const int MaxCellSize = 64;
 
     private TuiDocument document = null!;
     private TuiNode selected = null!;
     private string search = "";
     private int columns = 60;
     private int rows = 24;
+    private int cellWidth = DefaultCellWidth;
+    private int cellHeight = DefaultCellHeight;
     private string previewTheme = "Default";
     private string? previewSizeError;
     private bool interactWithPreview;
+    private bool showLayoutGuides;
     private bool showJson;
     private bool valid;
     private string json = "";
@@ -61,7 +69,14 @@ public partial class App {
         ControlLabel(control.Name).Contains(search, StringComparison.OrdinalIgnoreCase)
         || control.Name.Contains(search, StringComparison.OrdinalIgnoreCase)
         || control.Category.Contains(search, StringComparison.OrdinalIgnoreCase);
-    private void Select(TuiNode node) => selected = node;
+
+    private Stack<TuiNode> SelectionAncestors() {
+        var ancestors = new Stack<TuiNode>();
+        for (var node = ParentOf(document.Root, selected); node is not null; node = ParentOf(document.Root, node)) {
+            ancestors.Push(node);
+        }
+        return ancestors;
+    }
 
     private void ResizePreview(int nextColumns, int nextRows) {
         if (nextColumns is < 1 or > MaxPreviewDimension || nextRows is < 1 or > MaxPreviewDimension
@@ -73,6 +88,13 @@ public partial class App {
         columns = nextColumns;
         rows = nextRows;
         previewSizeError = null;
+        checkProblems = showProblems;
+        AdvancePractice();
+    }
+
+    private void ResetCellSize() {
+        cellWidth = DefaultCellWidth;
+        cellHeight = DefaultCellHeight;
     }
 
     private void SelectPreviewControl(string id) {
@@ -99,6 +121,8 @@ public partial class App {
     }
 
     private void Refresh() {
+        checkProblems = showProblems;
+        AdvancePractice();
         try {
             json = document.ToJson();
             script = TuiScriptExporter.Generate(document, null, previewTheme);
@@ -110,6 +134,9 @@ public partial class App {
             status = showJson ? "Paste this JSON into the designer to reopen the layout." :
                 "Copy into a .ps1 file and run it with fullscreen installed.";
 #endif
+            if (InPractice) {
+                status = "Practice edits are temporary.";
+            }
         }
         catch (ArgumentException error) {
             valid = false;
@@ -124,16 +151,20 @@ public partial class App {
 
     private async Task Copy() {
         try {
-#if FULLSCREEN_VSCODE_DESIGNER
-            await Browser.InvokeVoidAsync("fullscreenEditor.copy", showJson ? json : NativeOnly ? nativeSource : script);
-#else
-            await Browser.InvokeVoidAsync("navigator.clipboard.writeText", showJson ? json : script);
-#endif
+            await CopyText(showJson ? json : NativeOnly ? nativeSource ?? "" : script);
             status = showJson ? "Layout JSON copied." : NativeOnly ? "C# copied." : "PowerShell copied.";
         }
         catch (JSException) {
             status = "Clipboard unavailable. Select and copy the code from the pane.";
         }
+    }
+
+    private async Task CopyText(string text) {
+#if FULLSCREEN_VSCODE_DESIGNER
+        await Browser.InvokeVoidAsync("fullscreenEditor.copy", text);
+#else
+        await Browser.InvokeVoidAsync("navigator.clipboard.writeText", text);
+#endif
     }
 
     private async Task CopyRecoveredLayout() {
@@ -143,7 +174,11 @@ public partial class App {
 
     private async Task ReloadWorkspaceLayout() => await Browser.InvokeVoidAsync("fullscreenEditor.reload");
 
-    private async Task ApplyRecoveredLayout() => await Browser.InvokeVoidAsync("fullscreenEditor.retry", json);
+    private async Task ApplyRecoveredLayout() {
+        if (!InPractice && valid && workspaceConflict is not null) {
+            await Browser.InvokeVoidAsync("fullscreenEditor.retry", json);
+        }
+    }
 
     private async Task PreviewPowerShell() {
 #if FULLSCREEN_VSCODE_DESIGNER

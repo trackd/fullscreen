@@ -1,0 +1,46 @@
+{
+  "Version": 1,
+  "Title": "Project workspace",
+  "State": {
+    "projectFiles": [
+      {
+        "Text": "FieldNotes",
+        "Children": [
+          { "Text": "Program.cs" },
+          { "Text": "README.md" },
+          { "Text": "notes", "Children": [{ "Text": "trail-log.txt" }, { "Text": "packing-list.txt" }] }
+        ]
+      }
+    ],
+    "program": "using XenoAtom.Terminal;\n\nTerminal.WriteLine(\"Field notes are ready.\");\n"
+  },
+  "Root": {
+    "Id": "workspace", "Type": "VStack", "Spacing": 1,
+    "Children": [
+      { "Id": "title", "Type": "TextBlock", "Text": "FIELD NOTES / PROJECT WORKSPACE", "Bold": true },
+      {
+        "Id": "panes", "Type": "Grid",
+        "Options": { "Columns": [24, 2, "*"], "Rows": ["Auto"] },
+        "Children": [
+          {
+            "Id": "treeCell", "Type": "GridCell",
+            "Children": [
+              { "Id": "files", "Type": "Group", "Text": "Project files", "Children": [
+                { "Id": "fileTree", "Type": "TreeView", "Bind": "projectFiles", "Height": 15 }
+              ] }
+            ]
+          },
+          {
+            "Id": "editorCell", "Type": "GridCell", "Options": { "Column": 2 },
+            "Children": [
+              { "Id": "editorPanel", "Type": "Group", "Text": "Program.cs", "Children": [
+                { "Id": "source", "Type": "CodeEditor", "Bind": "program", "Height": 15, "Options": { "ShowLineNumbers": true } }
+              ] }
+            ]
+          }
+        ]
+      },
+      { "Id": "status", "Type": "StatusBar", "Text": "Sample project" }
+    ]
+  }
+}

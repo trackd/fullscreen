@@ -21,7 +21,7 @@ Use `Get-Help <command> -Full` for parameters and examples, or read the Markdown
 | Area | Commands |
 | --- | --- |
 | Monitoring | [Show-SystemMonitor](en-US/Show-SystemMonitor.md) |
-| Files | [Show-FileManager](en-US/Show-FileManager.md), [Show-Commander](en-US/Show-Commander.md) |
+| Files | [Show-FileManager](en-US/Show-FileManager.md), [Show-Commander](en-US/Show-Commander.md), [Show-CodeEditor](en-US/Show-CodeEditor.md) |
 | Objects and charts | [Show-ObjectTable](en-US/Show-ObjectTable.md), [Out-Chart](en-US/Out-Chart.md) |
 | Logs | [Show-LogViewer](en-US/Show-LogViewer.md) |
 | Development | [Show-GitManager](en-US/Show-GitManager.md), [Show-GitHubManager](en-US/Show-GitHubManager.md), [Show-AzureDevOpsManager](en-US/Show-AzureDevOpsManager.md) |

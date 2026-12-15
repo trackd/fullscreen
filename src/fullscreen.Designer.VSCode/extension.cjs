@@ -16,7 +16,27 @@ async function showPowerShell(uri, designerColumn, preserveFocus = false) {
     const viewColumn = openGroup?.viewColumn ?? (designerColumn && designerColumn < vscode.ViewColumn.Nine
         ? designerColumn + 1
         : vscode.ViewColumn.Beside);
-    await vscode.window.showTextDocument(document, { viewColumn, preserveFocus, preview: false });
+    return vscode.window.showTextDocument(document, { viewColumn, preserveFocus, preview: false });
+}
+
+function findHandler(document, key) {
+    const quoted = ["'" + key.toLowerCase() + "'", '"' + key.toLowerCase() + '"'];
+    for (let line = 0; line < document.lineCount; line++) {
+        const text = document.lineAt(line).text.trimStart().toLowerCase();
+        if (quoted.some(prefix => text.startsWith(prefix) && /^\s*=\s*\{/.test(text.slice(prefix.length)))) {
+            return line;
+        }
+    }
+    return -1;
+}
+
+function revealHandler(editor, key) {
+    const line = findHandler(editor.document, key);
+    if (line >= 0) {
+        const range = editor.document.lineAt(line).range;
+        editor.selection = new vscode.Selection(range.start, range.end);
+        editor.revealRange(range, vscode.TextEditorRevealType.InCenter);
+    }
 }
 
 async function openCompanion(layout, layoutName, source, designerColumn) {
@@ -65,6 +85,7 @@ function activate(context) {
             const previewName = layoutName.replace(/\.tui\.json$/i, '');
             const previewUri = vscode.Uri.from({ scheme: previewScheme, path: `/${previewName}.generated.ps1`, query: randomUUID() });
             const previewKey = previewUri.toString();
+            panel.iconPath = vscode.Uri.joinPath(assets, 'designer-logo.png');
             webview.options = { enableScripts: true, localResourceRoots: [assets] };
             const sendDocument = (reason, requestId) => webview.postMessage({
                 kind: reason ? 'rejected' : 'document', text: document.getText(), version: document.version, name: layoutName, reason, requestId
@@ -87,6 +108,30 @@ function activate(context) {
                 if (message.kind === 'openCSharp' && typeof message.text === 'string') {
                     const source = await vscode.workspace.openTextDocument({ language: 'csharp', content: message.text });
                     await vscode.window.showTextDocument(source, { viewColumn: vscode.ViewColumn.Beside, preview: false });
+                    return;
+                }
+                if (message.kind === 'openHandler' && typeof message.key === 'string' && typeof message.text === 'string') {
+                    try {
+                        const companionName = layoutName.replace(/\.tui\.json$/i, '.ps1');
+                        if (companionName !== layoutName && document.uri.scheme !== 'untitled') {
+                            const companion = vscode.Uri.joinPath(document.uri, '..', companionName);
+                            try {
+                                await vscode.workspace.fs.stat(companion);
+                                const existing = await vscode.workspace.openTextDocument(companion);
+                                if (findHandler(existing, message.key) >= 0) {
+                                    revealHandler(await showPowerShell(companion, panel.viewColumn), message.key);
+                                    return;
+                                }
+                            } catch (error) {
+                                if (error.code !== 'FileNotFound') throw error;
+                            }
+                        }
+                        previews.set(previewKey, message.text);
+                        previewChanged.fire(previewUri);
+                        revealHandler(await showPowerShell(previewUri, panel.viewColumn), message.key);
+                    } catch (error) {
+                        void vscode.window.showErrorMessage(`fullscreen Designer: ${error.message}`);
+                    }
                     return;
                 }
                 if (typeof message.text === 'string' && ['previewPowerShell', 'updatePowerShell', 'openCompanion'].includes(message.kind)) {
@@ -150,9 +195,10 @@ function activate(context) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${source} 'wasm-unsafe-eval'; connect-src ${source}; style-src ${source} 'unsafe-inline'; img-src data:;">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${source} 'wasm-unsafe-eval'; connect-src ${source}; style-src ${source} 'unsafe-inline'; img-src ${source} data:;">
 <title>fullscreen Designer</title>
 <link rel="stylesheet" href="${uri('designer.css')}">
+<style>:root { --designer-logo: url("${uri('designer-logo.png')}"); }</style>
 </head>
 <body>
 <div id="app"><p class="loading" role="status">Loading fullscreen Designer…</p></div>

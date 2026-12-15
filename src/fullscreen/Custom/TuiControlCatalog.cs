@@ -154,6 +154,7 @@ public static class TuiControlCatalog {
             "Close" => "Close the TUI after this button's callback.",
             "Value" => "Progress from zero to one.",
             "ShowAxes" => "Display supported chart axes and tick labels; defaults to false.",
+            "Language" when type == "CodeEditor" => "PowerShell, C#, JSON, or an optional TextMate language id. Leave blank for plain text.",
             "Language" => "TextMate language id (rust) or extension (.rs); blank is Markdown.",
             "Path" => "File or directory path; relative paths resolve from the definition directory.",
             "BaseDirectory" => "Directory for relative images in inline Markdown Text; blank uses the definition directory. Path instead reads an actual Markdown file.",

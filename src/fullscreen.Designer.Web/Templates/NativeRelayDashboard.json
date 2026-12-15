@@ -1,0 +1,43 @@
+{
+  "Version": 1,
+  "Title": "Relay dashboard",
+  "State": {
+    "signal": [27, 38, 42, 37, 45, 54, 51, 61, 58, 65, 69, 72],
+    "queues": [
+      { "Label": "Images", "Value": 36 },
+      { "Label": "Telemetry", "Value": 19 },
+      { "Label": "Commands", "Value": 4 }
+    ],
+    "sync": 0.72,
+    "events": [
+      "07:40:00  Relay acquired",
+      "07:40:12  Uplink confirmed",
+      "07:41:06  Image batch queued",
+      "07:42:25  Downlink checksum verified"
+    ]
+  },
+  "Root": {
+    "Id": "relay", "Type": "VStack", "Spacing": 1,
+    "Children": [
+      { "Id": "title", "Type": "TextBlock", "Text": "RELAY DASHBOARD / NORTH STATION", "Bold": true },
+      {
+        "Id": "metrics", "Type": "Grid", "Options": { "Columns": ["*", 2, "*"], "Rows": ["Auto"] },
+        "Children": [
+          { "Id": "signalCell", "Type": "GridCell", "Children": [
+            { "Id": "signalPanel", "Type": "VStack", "Children": [
+              { "Id": "signalTitle", "Type": "TextBlock", "Text": "SIGNAL STRENGTH" },
+              { "Id": "signalTrend", "Type": "LineChart", "Bind": "signal", "Height": 8 }
+            ] }
+          ] },
+          { "Id": "queueCell", "Type": "GridCell", "Options": { "Column": 2 }, "Children": [
+            { "Id": "queueChart", "Type": "BarChart", "Text": "QUEUED PACKETS", "Bind": "queues", "Height": 9 }
+          ] }
+        ]
+      },
+      { "Id": "syncTitle", "Type": "TextBlock", "Text": "DOWNLINK SYNC" },
+      { "Id": "syncBar", "Type": "ProgressBar", "Bind": "sync" },
+      { "Id": "eventsTitle", "Type": "TextBlock", "Text": "RECENT EVENTS", "Bold": true },
+      { "Id": "eventLog", "Type": "LogControl", "Bind": "events", "Height": 6 }
+    ]
+  }
+}

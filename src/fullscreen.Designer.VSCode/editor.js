@@ -85,6 +85,9 @@
         layoutName() {
             return layoutName;
         },
+        openHandler(key, text) {
+            vscode.postMessage({ kind: 'openHandler', key, text });
+        },
         openCSharp(text) {
             vscode.postMessage({ kind: "openCSharp", text });
         },

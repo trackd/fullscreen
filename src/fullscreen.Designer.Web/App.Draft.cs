@@ -12,7 +12,8 @@ public partial class App {
     private bool draftStorageUnavailable;
 
     protected override async Task OnAfterRenderAsync(bool firstRender) {
-        if (draftStorageUnavailable) {
+        await AfterDesignerRender();
+        if (draftStorageUnavailable || InPractice) {
             return;
         }
 

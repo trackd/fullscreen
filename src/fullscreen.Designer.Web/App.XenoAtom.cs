@@ -14,9 +14,9 @@ public partial class App {
         nativeSource = null;
         nativeExportError = null;
 #if FULLSCREEN_VSCODE_DESIGNER
-        if (ShowNativeCode) {
+        if (ShowNativeCode || (NativeOnly && showProblems)) {
             try {
-                nativeSource = XenoAtomSource.Generate(document);
+                nativeSource = XenoAtomSource.Generate(document, fullscreen.Themes.ThemeCatalog.Load(previewTheme));
             }
             catch (ArgumentException error) {
                 nativeExportError = error.Message;

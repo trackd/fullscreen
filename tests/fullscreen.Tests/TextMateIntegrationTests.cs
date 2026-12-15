@@ -3,6 +3,7 @@ using System.Management.Automation;
 using System.Management.Automation.Runspaces;
 using fullscreen.Custom;
 using fullscreen.Files;
+using fullscreen.Editing;
 using fullscreen.Media;
 using XenoAtom.Terminal.UI;
 using XenoAtom.Terminal.UI.Controls;
@@ -47,6 +48,9 @@ public sealed class TextMateIntegrationTests {
                         if ($OutputFormat -eq 'Fullscreen') {
                             $global:NativeResult
                         }
+                        elseif ($OutputFormat -eq 'Native') {
+                            $global:EditorDocumentResult
+                        }
                         else {
                             $global:SpectreResult
                         }
@@ -69,6 +73,55 @@ public sealed class TextMateIntegrationTests {
             Runspace.Dispose();
             Directory.Delete(_directory, recursive: true);
         }
+    }
+
+    public sealed class EditorPreviewDocument(string text) {
+        public string Text { get; } = text;
+        public ReadOnlyMemory<int> Ranges { get; } = ReadOnlyMemory<int>.Empty;
+        public int ConversionCount { get; private set; }
+
+        public Visual ToFullscreen() {
+            ConversionCount++;
+            return new TextBlock("Converted preview " + Text);
+        }
+    }
+
+    [TestMethod]
+    public void EditorPreviewReusesTheHighlightedDocumentUntilSourceChanges() {
+        using var module = new ModuleFixture("0.4.1");
+        var first = new EditorPreviewDocument("first");
+        module.Runspace.SessionStateProxy.SetVariable("EditorDocumentResult", first);
+        using var app = new CodeEditorApp([new("first", "example.rs")], Environment.CurrentDirectory);
+        app.Active.UpdateHighlighting(0);
+        app.Active.UpdateHighlighting(300);
+        Assert.AreEqual(1, module.Runspace.SessionStateProxy.GetVariable("FormatCalls"));
+        Assert.AreEqual(0, first.ConversionCount);
+
+        app.TogglePreview();
+        var output = string.Join('\n', VisualSnapshotRenderer.Render(app.Root, 100, 25).ToMarkupLines());
+        Assert.Contains("Converted preview first", output);
+        app.TogglePreview();
+        app.TogglePreview();
+        VisualSnapshotRenderer.Render(app.Root, 85, 25);
+        Assert.AreEqual(1, first.ConversionCount);
+        Assert.AreEqual(1, module.Runspace.SessionStateProxy.GetVariable("FormatCalls"));
+
+        var next = new EditorPreviewDocument("next");
+        module.Runspace.SessionStateProxy.SetVariable("EditorDocumentResult", next);
+        app.Active.Editor.TextDocument.Replace(0, first.Text.Length, "next");
+        app.Active.UpdateHighlighting(400);
+        app.Active.UpdateHighlighting(699);
+        Assert.AreEqual(1, module.Runspace.SessionStateProxy.GetVariable("FormatCalls"));
+        app.Active.UpdateHighlighting(700);
+        Assert.AreEqual(2, module.Runspace.SessionStateProxy.GetVariable("FormatCalls"));
+        Assert.AreEqual("next", PSObject.AsPSObject(module.Runspace.SessionStateProxy.GetVariable("LastInput")).BaseObject);
+        Assert.AreSame(next, app.Active.HighlightedDocument?.BaseObject);
+        app.TogglePreview();
+        app.TogglePreview();
+        output = string.Join('\n', VisualSnapshotRenderer.Render(app.Root, 100, 25).ToMarkupLines());
+        Assert.Contains("Converted preview next", output);
+        Assert.AreEqual(1, next.ConversionCount);
+        Assert.AreEqual(2, module.Runspace.SessionStateProxy.GetVariable("FormatCalls"));
     }
 
     [TestMethod]
