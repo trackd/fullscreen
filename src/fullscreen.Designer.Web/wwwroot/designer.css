@@ -129,7 +129,7 @@ input[type=search], .inspector input:not([type=checkbox]) { width: 100%; }
     border-radius: 0 0 12px 12px;
 }
 .terminal {
-    width: calc(var(--columns) * 9px + 2px);
+    width: calc(var(--columns) * var(--cell-width) + 2px);
     margin-inline: auto;
     background: #13141d;
     border: 1px solid #414052;
@@ -141,11 +141,11 @@ input[type=search], .inspector input:not([type=checkbox]) { width: 100%; }
 .terminal-bar span { color: var(--accent); padding-right: .25rem; }
 .terminal-body {
     position: relative;
-    min-height: calc(var(--rows) * 18px);
+    min-height: calc(var(--rows) * var(--cell-height));
 }
 .terminal-frame { display: block; max-width: none; user-select: none; }
 .terminal-frame:focus-visible { outline-offset: -2px; }
-.terminal-caret { position: absolute; width: 9px; height: 18px; border-bottom: 2px solid currentColor; pointer-events: none; }
+.terminal-caret { position: absolute; width: var(--cell-width); height: var(--cell-height); border-bottom: 2px solid currentColor; pointer-events: none; }
 .wrap-actions { margin-top: .55rem; }
 .preview-item[aria-pressed=true] { outline: 1px solid var(--accent); }
 .inspector label { display: grid; gap: .3rem; padding-bottom: .8rem; color: var(--muted); font-size: .85rem; }

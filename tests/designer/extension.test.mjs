@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { appendFile, readFile } from 'node:fs/promises';
+import { appendFile, readFile, writeFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
@@ -52,27 +52,37 @@ test('installed VSIX edits and saves a layout that Show-TuiDesigner reopens', { 
     await waitForTitle(editedTitle);
 
     await page.keyboard.press('Control+s');
-    await waitFor(async () => {
-        const text = await readFile(layout, 'utf8');
-        try {
-            return JSON.parse(text).Title === editedTitle;
-        } catch (error) {
-            if (!(error instanceof SyntaxError)) throw error;
-            return false;
-        }
-    }, 'Ctrl+S should save the designer change.');
+    await waitFor(() => hasSavedTitle(layout, editedTitle), 'Ctrl+S should save the designer change.');
     await page.locator('.tab.active.dirty').waitFor({ state: 'hidden' });
 
     const saved = JSON.parse(await readFile(layout, 'utf8'));
     assert.deepEqual(saved.Root.Children.map(child => child.Id), original.Root.Children.map(child => child.Id));
 
-    await editor.evaluate(() => fullscreenEditor.update('x'.repeat(1048577)));
+    await editor.evaluate(() => fullscreenEditor.update('é'.repeat(524287) + '\nx'));
     const conflict = editor.getByRole('region', { name: 'VS Code layout conflict' });
-    await conflict.getByText(/exceeds the VS Code designer limit/).waitFor();
+    await conflict.getByText(/exceeds the VS Code designer limit of 1 MiB in UTF-8/).waitFor();
     assert.equal(await title.inputValue(), editedTitle);
+    await page.keyboard.press('Control+Shift+e');
+    await page.getByRole('treeitem', { name: /recovery-check\.txt/ }).click();
+    await page.getByRole('tab', { name: /recovery-check\.txt/, selected: true }).waitFor();
+    await page.getByRole('tab', { name: /contact\.tui\.json/ }).click();
+    await conflict.waitFor();
     await conflict.getByRole('button', { name: 'Reload file layout' }).click();
     await conflict.waitFor({ state: 'hidden' });
     assert.equal(await title.inputValue(), editedTitle);
+    for (const name of ['Templates', 'Import layout']) {
+        await editor.getByRole('button', { name, exact: true }).click();
+        const dialog = editor.getByRole('dialog', { name });
+        await dialog.waitFor();
+        await writeFile(layout, '{');
+        const invalid = editor.getByRole('alert').filter({ hasText: /Fix the layout in VS Code/ });
+        await invalid.waitFor();
+        assert.notEqual(await editor.locator('header').getAttribute('inert'), null);
+        await dialog.waitFor({ state: 'hidden' });
+        await writeFile(layout, JSON.stringify(saved));
+        await invalid.waitFor({ state: 'hidden' });
+        await waitForTitle(editedTitle);
+    }
     await reopenInTerminal(layout, modulePath, editedTitle);
 
     await editor.getByRole('button', { name: 'Open PowerShell preview' }).click();
@@ -103,7 +113,18 @@ test('installed VSIX edits and saves a layout that Show-TuiDesigner reopens', { 
     await editor.getByRole('button', { name: 'Open companion script' }).click();
     await page.getByRole('tab', { name: /^contact\.ps1/, selected: true }).waitFor();
     assert.equal(await readFile(companion, 'utf8'), scaffold + customHandler);
+
 });
+
+async function hasSavedTitle(layout, expected) {
+    const text = await readFile(layout, 'utf8');
+    try {
+        return JSON.parse(text).Title === expected;
+    } catch (error) {
+        if (!(error instanceof SyntaxError)) throw error;
+        return false;
+    }
+}
 
 async function waitFor(probe, message, milliseconds = 10000) {
     const deadline = Date.now() + milliseconds;

@@ -25,6 +25,7 @@ public partial class App {
     private string? workspaceConflict { get; set; }
     private bool WorkspaceBlocked => showTemplates || showImport || recoverableDraft is not null || waitingForWorkspace;
     private bool waitingForWorkspace { get; set; }
+    private string? workspaceLoadError { get; set; }
 #if FULLSCREEN_VSCODE_DESIGNER
     private static bool HasWorkspacePowerShell => true;
 #else
@@ -90,7 +91,7 @@ public partial class App {
             status = "Use VS Code Save to write the layout.";
 #else
             status = showJson ? "Paste this JSON into the designer to reopen the layout." :
-                "Copy into a .ps1 file and run it with Fullscreen installed.";
+                "Copy into a .ps1 file and run it with fullscreen installed.";
 #endif
         }
         catch (ArgumentException error) {
@@ -171,7 +172,7 @@ public partial class App {
             var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var file in selection.GetMultipleFiles(2)) {
                 if (Path.GetExtension(file.Name).ToLowerInvariant() is not (".json" or ".psd1" or ".ps1")) {
-                    throw new ArgumentException("Select a JSON, PSD1, or Fullscreen-generated PS1 file.");
+                    throw new ArgumentException("Select a JSON, PSD1, or fullscreen-generated PS1 file.");
                 }
                 await using var stream = file.OpenReadStream(LayoutImport.MaximumFileSize);
                 using var reader = new StreamReader(stream);

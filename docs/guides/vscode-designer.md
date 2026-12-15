@@ -1,6 +1,6 @@
-# Fullscreen Designer for VS Code
+# fullscreen Designer for VS Code
 
-Install the local VSIX and use **Open With → Fullscreen Designer** on a
+Install the local VSIX and use **Open With → fullscreen Designer** on a
 `.tui.json` file. Visual changes edit the current VS Code document. Use
 **File → Save** to write the layout. To reopen it in the terminal designer:
 

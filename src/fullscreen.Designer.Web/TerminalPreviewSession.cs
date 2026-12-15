@@ -15,10 +15,10 @@ using XenoAtom.Terminal.UI.Rendering;
 namespace Fullscreen.Designer.Web;
 
 internal sealed class TerminalPreviewSession : IDisposable {
-    internal const int CellWidth = 9;
-    internal const int CellHeight = 18;
+    internal const int CellWidth = 10;
+    internal const int CellHeight = 20;
 
-    // The pinned XenoAtom package exposes frame stepping internally, like Fullscreen's PTY-free tests.
+    // The pinned XenoAtom package exposes frame stepping internally, like fullscreen's PTY-free tests.
     private static readonly MethodInfo BeginRun = FindStep("BeginRun");
     private static readonly MethodInfo Tick = FindStep("Tick");
     private static readonly MethodInfo EndRun = FindStep("EndRun");
@@ -77,10 +77,10 @@ internal sealed class TerminalPreviewSession : IDisposable {
             object? value = document.State.TryGetValue(node.Bind, out var bound) ? TuiDocument.Plain(bound) : null;
             string text = value is null ? node.Text : Convert.ToString(value, CultureInfo.InvariantCulture) ?? "";
             var control = TuiVisualFactory.Create(node, value, text, Build, static () => { });
-            bool builtIn = control is not null;
             if (node.Type is "FTable" or "Table" && node.Columns.Length != 0 && value is object?[] records) {
                 control = BuildSampleTable(node.Columns, records);
             }
+            bool builtIn = control is not null;
             control ??= NativeTuiControls.Contains(node.Type) && node.Type != "Link"
                 ? NativeTuiControls.BuildVisual(node, Build, static _ => { }, id => visualIds.GetValueOrDefault(id))
                 : CreatePlaceholder(node, text, Build);
