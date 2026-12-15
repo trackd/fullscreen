@@ -23,13 +23,12 @@ test('trackd/web navigation opens the embedded WASM designer', { timeout: 60000 
         theme: canvas.ownerDocument.documentElement.dataset.siteTheme,
         font: getComputedStyle(canvas).fontFamily
     }));
-    assert.match(designerPage.font, /CaskaydiaCove Nerd Font Mono/);
+    assert.match(designerPage.font, /monospace/);
+    assert.doesNotMatch(designerPage.font, /Caskaydia|Nerd Font/);
     assert.equal(designerPage.theme, await page.locator('html').getAttribute('data-theme'));
-    const fonts = await frame.evaluate(async element => {
-        const loaded = await element.ownerDocument.fonts.load('14px "CaskaydiaCove Nerd Font Mono"');
-        return loaded.map(face => face.status);
-    });
-    assert.ok(fonts.includes('loaded'), 'The terminal preview must load the website Nerd Font.');
+    const fonts = await frame.evaluate(element => element.ownerDocument.defaultView.performance.getEntriesByType('resource')
+        .filter(entry => /\.(?:woff2?|ttf)(?:[?#]|$)/.test(entry.name)).map(entry => entry.name));
+    assert.deepEqual(fonts, [], 'The Designer should not download playback fonts.');
     const initialCells = await readFramePixels(frame);
     await page.locator('[data-theme-toggle]').click();
     const nextTheme = designerPage.theme === 'light' ? 'dark' : 'light';

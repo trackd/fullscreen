@@ -137,10 +137,6 @@
             if (renderer.cellHeight !== cellHeight) {
                 const family = getComputedStyle(canvas).fontFamily;
                 renderer.fonts = ['', 'bold ', 'italic ', 'italic bold '].map(style => `${style}${cellHeight}px ${family}`);
-                const primaryFont = family.split(',', 1)[0];
-                document.fonts.load(`${cellHeight}px ${primaryFont}`).then(loaded => {
-                    if (loaded.length && canvas.isConnected) paint(canvas, renderer);
-                }).catch(() => {});
             }
             Object.assign(renderer, { columns, rows, cellWidth, cellHeight, graphemes,
                 cells: new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength) });
