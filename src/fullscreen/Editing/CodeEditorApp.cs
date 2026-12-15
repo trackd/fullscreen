@@ -21,13 +21,21 @@ public sealed class CodeEditorApp : IFullscreenApp {
         internal string? Language { get; set; } = language;
         internal string? EffectiveLanguage { get; private set; } = CodeEditorFactory.ResolveLanguage(document.Path, language);
         private bool _usesTextMate = CodeEditorHighlighting.UsesTextMate(CodeEditorFactory.ResolveLanguage(document.Path, language));
+        private PSObject? _highlightedDocument;
+        internal PSObject? HighlightedDocument => _highlightedVersion == Editor.TextDocument.CurrentSnapshot.Version ? _highlightedDocument : null;
         private long _pendingVersion = -1;
         private long _highlightedVersion = -1;
         private long _changedAt;
         private const int TextMateIdleMilliseconds = 300;
 
         internal void RefreshHighlighting() {
-            EffectiveLanguage = CodeEditorFactory.ResolveLanguage(Document.Path, Language);
+            var language = CodeEditorFactory.ResolveLanguage(Document.Path, Language);
+            if (string.Equals(language, EffectiveLanguage, StringComparison.OrdinalIgnoreCase)) {
+                return;
+            }
+
+            EffectiveLanguage = language;
+            _highlightedDocument = null;
             _usesTextMate = CodeEditorHighlighting.UsesTextMate(EffectiveLanguage);
             _pendingVersion = _highlightedVersion = -1;
             CodeEditorHighlighting.Apply(Editor, EffectiveLanguage, allowTextMate: false);
@@ -40,12 +48,13 @@ public sealed class CodeEditorApp : IFullscreenApp {
 
             var snapshot = Editor.TextDocument.CurrentSnapshot;
             if (snapshot.Version != _pendingVersion) {
+                _highlightedDocument = null;
                 _pendingVersion = snapshot.Version;
                 _changedAt = now;
             }
             else if (_highlightedVersion != _pendingVersion && now - _changedAt >= TextMateIdleMilliseconds) {
                 _highlightedVersion = _pendingVersion;
-                CodeEditorHighlighting.ApplyTextMateSnapshot(Editor, snapshot, EffectiveLanguage!);
+                _highlightedDocument = CodeEditorHighlighting.ApplyTextMateSnapshot(Editor, snapshot, EffectiveLanguage!);
             }
         }
 
@@ -58,10 +67,13 @@ public sealed class CodeEditorApp : IFullscreenApp {
     public int ActiveIndex { get; private set; }
     public Buffer Active => _buffers[ActiveIndex];
     private readonly Border _host = new() { HorizontalAlignment = Align.Stretch, VerticalAlignment = Align.Stretch };
+    private readonly Grid _editorLayout = new() { HorizontalAlignment = Align.Stretch, VerticalAlignment = Align.Stretch };
+    private readonly Border _previewPane;
+    private (Buffer? Buffer, long Version, string? Language, PSObject? Document) _previewKey;
     private readonly TextBlock _status = new("");
     private readonly TextBlock _title = new("");
     private readonly VStack _toolbar;
-    private readonly TextBlock _help = new("Ctrl+N/O new/open · Ctrl+S save · Ctrl+Shift+S save as · Ctrl+F/H find/replace · Ctrl+G line · F6 language · Alt+Z wrap · F7 format · Ctrl+PgUp/PgDown buffers · Ctrl+Q close");
+    private readonly TextBlock _help = new("Ctrl+N/O new/open · Ctrl+S save · Ctrl+Shift+S save as · Ctrl+F/H find/replace · Ctrl+G line · F6 language · Alt+Z wrap · F7 format · F8 preview · Ctrl+PgUp/PgDown buffers · Ctrl+Q close");
     private readonly string _directory;
     private readonly string? _language;
     private readonly int _indentationSize;
@@ -89,13 +101,24 @@ public sealed class CodeEditorApp : IFullscreenApp {
             new Button("Language").Click(SelectLanguage),
             new Button("Wrap").Click(ToggleWrap),
             new Button("Format").Click(FormatPowerShell),
+            new Button("Preview").Click(TogglePreview),
             new Button("Quit").Click(RequestClose)
         ) { Spacing = 1 };
         if (passThru) {
             editorActions.Add(new Button("Done / return").Click(Accept));
         }
         _toolbar = new VStack(files, editorActions);
-        Root = new VStack(_title, _toolbar, _host, _status, _help) { HorizontalAlignment = Align.Stretch, VerticalAlignment = Align.Stretch };
+        _previewPane = new Border {
+            IsVisible = false,
+            HorizontalAlignment = Align.Stretch,
+            VerticalAlignment = Align.Stretch
+        };
+        _editorLayout.ColumnDefinitions.Add(new() { Width = GridLength.Star(1) });
+        _editorLayout.ColumnDefinitions.Add(new() { Width = GridLength.Fixed(0) });
+        _editorLayout.RowDefinitions.Add(new() { Height = GridLength.Star(1) });
+        _editorLayout.Cells.Add(new(_host) { Column = 0 });
+        _editorLayout.Cells.Add(new(_previewPane) { Column = 1 });
+        Root = new VStack(_title, _toolbar, _editorLayout, _status, _help) { HorizontalAlignment = Align.Stretch, VerticalAlignment = Align.Stretch };
         foreach (var document in documents) Add(document);
         if (_buffers.Count == 0) Add(new(""));
         Activate(0);
@@ -117,6 +140,11 @@ public sealed class CodeEditorApp : IFullscreenApp {
             }
             if (e.Key == TerminalKey.F7 && !e.Handled) {
                 FormatPowerShell();
+                e.Handled = true;
+                return;
+            }
+            if (e.Key == TerminalKey.F8 && !e.Handled) {
+                TogglePreview();
                 e.Handled = true;
                 return;
             }
@@ -232,6 +260,37 @@ public sealed class CodeEditorApp : IFullscreenApp {
         }
     }
 
+    internal void TogglePreview() {
+        bool visible = !_previewPane.IsVisible;
+        _previewPane.IsVisible = visible;
+        _editorLayout.ColumnGap = visible ? 1 : 0;
+        _editorLayout.ColumnDefinitions[1].Width = visible ? GridLength.Star(1) : GridLength.Fixed(0);
+        if (visible) {
+            UpdatePreview();
+        }
+        Root.App?.Focus(Active.Editor);
+    }
+
+    private void UpdatePreview() {
+        if (!_previewPane.IsVisible) {
+            return;
+        }
+
+        var buffer = Active;
+        var key = (buffer, buffer.Editor.TextDocument.CurrentSnapshot.Version, buffer.EffectiveLanguage, buffer.HighlightedDocument);
+        if (key == _previewKey) {
+            return;
+        }
+
+        _previewKey = key;
+        var visual = CodeEditorHighlighting.CreatePreview(
+            buffer.Editor.Text ?? "", buffer.EffectiveLanguage, buffer.HighlightedDocument);
+        _previewPane.Content = new VStack(
+            new TextBlock("Read-only preview"),
+            new ScrollViewer(visual) { HorizontalScrollEnabled = false, VerticalAlignment = Align.Stretch }
+        );
+    }
+
     private void ToggleWrap() {
         var editor = Active.Editor;
         editor.WordWrap = !editor.WordWrap;
@@ -333,6 +392,7 @@ public sealed class CodeEditorApp : IFullscreenApp {
         }
 
         Active.UpdateHighlighting(Environment.TickCount64);
+        UpdatePreview();
         UpdateStatus();
         return !_exit;
     }

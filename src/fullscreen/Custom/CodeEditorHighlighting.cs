@@ -59,12 +59,17 @@ internal static partial class CodeEditorHighlighting {
         !string.IsNullOrWhiteSpace(language) && !language.Equals("plaintext", StringComparison.OrdinalIgnoreCase)
         && CodeSyntax.ForLanguage(language) is null;
 
-    internal static void ApplyTextMateSnapshot(CodeEditor editor, ITextSnapshot snapshot, string language) {
-        var ranges = snapshot.Length <= HighlightLimit
-            ? TextMateRuns(ReadSnapshot(snapshot), language)
-            : [];
-        var cache = new SnapshotRuns(null) { Snapshot = snapshot, Ranges = ranges };
+    internal static System.Management.Automation.PSObject? ApplyTextMateSnapshot(CodeEditor editor, ITextSnapshot snapshot, string language) {
+        if (snapshot.Length > HighlightLimit) {
+            editor.Highlighter = default;
+            return null;
+        }
+
+        string source = ReadSnapshot(snapshot);
+        var document = LoadTextMateDocument(source, language);
+        var cache = new SnapshotRuns(null) { Snapshot = snapshot, Ranges = TextMateRuns(document, source) };
         editor.Highlighter(cache.HighlightLine);
+        return document;
     }
 #endif
 

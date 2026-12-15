@@ -6,6 +6,20 @@ namespace fullscreen.Tests;
 [TestClass]
 public sealed class CodeEditorTests {
     [TestMethod]
+    public void EditorPreviewFallsBackToSourceWithoutTextMateAndLeavesTheEditorIntact() {
+        using var app = new CodeEditorApp([new("fallback text", "example.txt")], Environment.CurrentDirectory, column: 3);
+        app.TogglePreview();
+        var visible = string.Join('\n', VisualSnapshotRenderer.Render(app.Root, 90, 25).ToMarkupLines());
+        Assert.Contains("Read-only preview", visible);
+        Assert.AreEqual(2, visible.Split("fallback text").Length - 1);
+        app.TogglePreview();
+        var hidden = string.Join('\n', VisualSnapshotRenderer.Render(app.Root, 90, 25).ToMarkupLines());
+        Assert.DoesNotContain("Read-only preview", hidden);
+        Assert.AreEqual(3, app.Active.Editor.Column);
+        Assert.IsFalse(app.Active.Modified);
+    }
+
+    [TestMethod]
     [DataRow("profile.ps1", null, "powershell")]
     [DataRow("module.psm1", null, "powershell")]
     [DataRow("manifest.psd1", null, "powershell")]
