@@ -24,35 +24,35 @@ internal static partial class CodeEditorHighlighting {
 
     private static StyledRun[] Tokenize(string source, Regex lexer) {
         var ranges = new List<StyledRun>();
-        bool json = ReferenceEquals(lexer, CodeSyntax.JsonTokens());
-        foreach (Match token in lexer.Matches(source)) {
-            if (token.Groups["identifier"].Success) {
-                continue;
+        try {
+#if !FULLSCREEN_BROWSER_DESIGNER
+            var tokens = ReferenceEquals(lexer, CodeSyntax.ForLanguage("powershell"))
+                ? PowerShellEditorSyntax.Tokenize(source)
+                : CodeSyntax.Tokenize(source, lexer);
+#else
+            var tokens = CodeSyntax.Tokenize(source, lexer);
+#endif
+            foreach (var token in tokens) {
+                var color = token.Kind switch {
+                    "escape" => Color.Rgb(205, 166, 242),
+                    "punctuation" => Color.Rgb(168, 178, 191),
+                    "comment" => Color.Rgb(124, 149, 115),
+                    "string" => Color.Rgb(224, 153, 123),
+                    "variable" => Color.Rgb(112, 190, 231),
+                    "number" => Color.Rgb(154, 200, 145),
+                    "type" => Color.Rgb(81, 194, 179),
+                    "command" => Color.Rgb(220, 207, 123),
+                    "parameter" => Color.Rgb(190, 155, 214),
+                    _ => Color.Rgb(123, 168, 245)
+                };
+                ranges.Add(new(token.Start, token.Length, Style.None.WithForeground(color)));
             }
-
-            string kind = json ? JsonKind(source, token) : CodeSyntax.Kind(token);
-            var color = kind switch {
-                "punctuation" => Color.Rgb(168, 178, 191),
-                "comment" => Color.Rgb(124, 149, 115),
-                "string" => Color.Rgb(224, 153, 123),
-                "variable" => Color.Rgb(112, 190, 231),
-                "number" => Color.Rgb(154, 200, 145),
-                "type" => Color.Rgb(81, 194, 179),
-                "command" => Color.Rgb(220, 207, 123),
-                "parameter" => Color.Rgb(190, 155, 214),
-                _ => Color.Rgb(123, 168, 245)
-            };
-            ranges.Add(new(token.Index, token.Length, Style.None.WithForeground(color)));
+        }
+        catch (RegexMatchTimeoutException) {
+            // Preserve the completed runs and render the rest as ordinary text.
         }
         return [.. ranges];
     }
-
-    private static string JsonKind(string source, Match token) => source[token.Index] switch {
-        '"' => source.AsSpan(token.Index + token.Length).TrimStart().StartsWith(":") ? "variable" : "string",
-        't' or 'f' or 'n' => "keyword",
-        '{' or '}' or '[' or ']' or ':' or ',' => "punctuation",
-        _ => "number"
-    };
 
 #if !FULLSCREEN_BROWSER_DESIGNER
     internal static bool UsesTextMate(string? language) =>

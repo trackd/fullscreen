@@ -9,7 +9,7 @@ export async function verifyCodeEditorLanguages(editor) {
         Title: 'Code editor languages',
         Root: {
             Id: 'source', Type: 'CodeEditor', Language: 'powershell',
-            Text: '#:package Example@1.0.0\nvar text = """sample""";\n$service = Get-Process\n{"enabled":true}'
+            Text: '#:package Example@1.0.0\nvar text = """sample""";\n$service = Get-Process\nForEach-Object { "Finished item $_ $(Get-Thing $value)" }\n{"enabled":true}'
         }
     }));
     await dialog.getByRole('button', { name: 'Replace layout' }).click();

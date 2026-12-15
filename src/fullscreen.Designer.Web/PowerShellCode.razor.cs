@@ -12,12 +12,17 @@ public partial class PowerShellCode {
     protected override void OnParametersSet() {
         parts.Clear();
         int previous = 0;
-        foreach (Match token in CodeSyntax.ForLanguage("powershell")!.Matches(Source)) {
-            if (token.Index > previous) {
-                parts.Add((Source[previous..token.Index], null));
+        try {
+            foreach (var token in CodeSyntax.Tokenize(Source, CodeSyntax.ForLanguage("powershell")!)) {
+                if (token.Start > previous) {
+                    parts.Add((Source[previous..token.Start], null));
+                }
+                parts.Add((Source.Substring(token.Start, token.Length), "ps-" + token.Kind));
+                previous = token.Start + token.Length;
             }
-            parts.Add((token.Value, "ps-" + CodeSyntax.Kind(token)));
-            previous = token.Index + token.Length;
+        }
+        catch (RegexMatchTimeoutException) {
+            // Keep the remaining source visible without coloring.
         }
         if (previous < Source.Length) {
             parts.Add((Source[previous..], null));

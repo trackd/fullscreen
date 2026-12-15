@@ -322,6 +322,7 @@ input[type=search], .inspector input:not([type=checkbox]) { width: 100%; }
 .code-highlight pre, .code-highlight code { margin: 0; font: inherit; }
 .ps-comment { color: #a4a5b8; }
 .ps-string { color: #abdbaa; }
+.ps-escape { color: #dac2ff; }
 .ps-variable { color: #ffcb86; }
 .ps-keyword { color: #d3b3ff; font-weight: 650; }
 .ps-type, .ps-command { color: #a2d9ff; }

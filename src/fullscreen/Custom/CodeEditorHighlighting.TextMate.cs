@@ -54,7 +54,7 @@ internal static partial class CodeEditorHighlighting {
         return [.. runs];
     }
 
-    internal static Visual CreatePreview(string source, string? language, PSObject? document) {
+    internal static Visual CreatePreview(string source, string? language, PSObject? document, string? path) {
         try {
             // The visual owns width-dependent layout. TextMate's document already contains the tokens.
             if (document?.BaseObject is { } native
@@ -64,6 +64,10 @@ internal static partial class CodeEditorHighlighting {
         }
         catch (TargetInvocationException) {
             // Older or incompatible optional adapters can still use the local preview.
+        }
+
+        if (language?.TrimStart('.').ToLowerInvariant() is "md" or "markdown") {
+            return new fullscreen.Media.MarkdownView(source, baseDirectory: Path.GetDirectoryName(path) ?? "");
         }
 
         string safeSource = FileReader.Sanitize(source, preserveLines: true);

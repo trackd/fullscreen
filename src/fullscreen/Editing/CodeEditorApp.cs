@@ -66,14 +66,14 @@ public sealed class CodeEditorApp : IFullscreenApp {
     public IReadOnlyList<Buffer> Buffers => _buffers;
     public int ActiveIndex { get; private set; }
     public Buffer Active => _buffers[ActiveIndex];
-    private readonly Border _host = new() { HorizontalAlignment = Align.Stretch, VerticalAlignment = Align.Stretch };
+    private readonly GridCell _host = new() { Row = 0, Column = 0, HorizontalAlignment = Align.Stretch, VerticalAlignment = Align.Stretch };
     private readonly Grid _editorLayout = new() { HorizontalAlignment = Align.Stretch, VerticalAlignment = Align.Stretch };
     private readonly Border _previewPane;
     private (Buffer? Buffer, long Version, string? Language, PSObject? Document) _previewKey;
     private readonly TextBlock _status = new("");
     private readonly TextBlock _title = new("");
-    private readonly VStack _toolbar;
-    private readonly TextBlock _help = new("Ctrl+N/O new/open · Ctrl+S save · Ctrl+Shift+S save as · Ctrl+F/H find/replace · Ctrl+G line · F6 language · Alt+Z wrap · F7 format · F8 preview · Ctrl+PgUp/PgDown buffers · Ctrl+Q close");
+    private readonly Grid _top;
+    private readonly Grid _layout;
     private readonly string _directory;
     private readonly string? _language;
     private readonly int _indentationSize;
@@ -88,26 +88,14 @@ public sealed class CodeEditorApp : IFullscreenApp {
     public Visual Root { get; }
     public CodeEditorApp(IEnumerable<EditorDocument> documents, string directory, string? language = null, int indentationSize = 4, bool useTab = false, bool noLineNumber = false, bool passThru = false, int line = 1, int column = 1) {
         _directory = directory; _language = language; _indentationSize = indentationSize; _useTab = useTab; _noLineNumber = noLineNumber; _passThru = passThru;
-        var files = new HStack(
-            new Button("New").Click(NewBuffer),
-            new Button("Open…").Click(Open),
-            new Button("Save").Click(() => Save()),
-            new Button("Save as…").Click(() => Save(true)),
-            new Button("Previous").Click(() => Switch(-1)),
-            new Button("Next").Click(() => Switch(1)),
-            new Button("Close buffer").Click(CloseBuffer)
-        ) { Spacing = 1 };
-        var editorActions = new HStack(
-            new Button("Language").Click(SelectLanguage),
-            new Button("Wrap").Click(ToggleWrap),
-            new Button("Format").Click(FormatPowerShell),
-            new Button("Preview").Click(TogglePreview),
-            new Button("Quit").Click(RequestClose)
-        ) { Spacing = 1 };
-        if (passThru) {
-            editorActions.Add(new Button("Done / return").Click(Accept));
-        }
-        _toolbar = new VStack(files, editorActions);
+        var menu = CreateMenus();
+        _top = new Grid { ColumnGap = 2, HorizontalAlignment = Align.Stretch };
+        _top.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        _top.ColumnDefinitions.Add(new() { Width = GridLength.Star(1) });
+        _top.ColumnDefinitions.Add(new() { Width = GridLength.Fixed(3) });
+        _top.RowDefinitions.Add(new() { Height = GridLength.Fixed(1) });
+        _top.Cells.Add(new(menu) { Row = 0, Column = 0 });
+        _top.Cells.Add(new(_title) { Row = 0, Column = 1 });
         _previewPane = new Border {
             IsVisible = false,
             HorizontalAlignment = Align.Stretch,
@@ -116,9 +104,17 @@ public sealed class CodeEditorApp : IFullscreenApp {
         _editorLayout.ColumnDefinitions.Add(new() { Width = GridLength.Star(1) });
         _editorLayout.ColumnDefinitions.Add(new() { Width = GridLength.Fixed(0) });
         _editorLayout.RowDefinitions.Add(new() { Height = GridLength.Star(1) });
-        _editorLayout.Cells.Add(new(_host) { Column = 0 });
-        _editorLayout.Cells.Add(new(_previewPane) { Column = 1 });
-        Root = new VStack(_title, _toolbar, _editorLayout, _status, _help) { HorizontalAlignment = Align.Stretch, VerticalAlignment = Align.Stretch };
+        _editorLayout.Cells.Add(_host);
+        _editorLayout.Cells.Add(new(_previewPane) { Row = 0, Column = 1 });
+        _layout = new Grid { HorizontalAlignment = Align.Stretch, VerticalAlignment = Align.Stretch };
+        _layout.ColumnDefinitions.Add(new() { Width = GridLength.Star(1) });
+        _layout.RowDefinitions.Add(new() { Height = GridLength.Fixed(1) });
+        _layout.RowDefinitions.Add(new() { Height = GridLength.Star(1) });
+        _layout.RowDefinitions.Add(new() { Height = GridLength.Fixed(1) });
+        _layout.Cells.Add(new(_top) { Row = 0, Column = 0 });
+        _layout.Cells.Add(new(_editorLayout) { Row = 1, Column = 0 });
+        _layout.Cells.Add(new(_status) { Row = 2, Column = 0 });
+        Root = _layout;
         foreach (var document in documents) Add(document);
         if (_buffers.Count == 0) Add(new(""));
         Activate(0);
@@ -143,6 +139,21 @@ public sealed class CodeEditorApp : IFullscreenApp {
                 e.Handled = true;
                 return;
             }
+            if (!e.Handled && e.Key == TerminalKey.F10 && (e.Modifiers & TerminalModifiers.Shift) != 0) {
+                var editor = Active.Editor;
+                if (!editor.TryGetCursorCell(out int x, out int y)) {
+                    x = editor.Bounds.X;
+                    y = editor.Bounds.Y;
+                }
+                ShowEditorMenu(x, y);
+                e.Handled = true;
+                return;
+            }
+            if (!e.Handled && e.Key == TerminalKey.F10 && _top.IsVisible) {
+                menu.OpenMenu();
+                e.Handled = true;
+                return;
+            }
             if (e.Key == TerminalKey.F8 && !e.Handled) {
                 TogglePreview();
                 e.Handled = true;
@@ -157,6 +168,61 @@ public sealed class CodeEditorApp : IFullscreenApp {
             else if (e.Key == TerminalKey.Enter && _passThru) { Accept(); e.Handled = true; }
         });
     }
+    private MenuBar CreateMenus() {
+        var file = Menu("File",
+            new("New                  Ctrl+N", NewBuffer),
+            new("Open…                Ctrl+O", Open),
+            new("Save                 Ctrl+S", () => Save()),
+            new("Save as…       Ctrl+Shift+S", () => Save(true)),
+            new("Close buffer         Ctrl+W", CloseBuffer));
+        if (_passThru) {
+            file.Items.Add(new MenuItem("Return buffers   Ctrl+Enter", Accept));
+        }
+        file.Items.Add(MenuItem.Separator());
+        file.Items.Add(new MenuItem("Quit                 Ctrl+Q", RequestClose));
+
+        var bar = new MenuBar { MinHeight = 1, MaxHeight = 1 };
+        bar.Items.Add(file);
+        bar.Items.Add(Menu("Edit",
+            new("Undo                 Ctrl+Z", () => Active.Editor.Undo()),
+            new("Redo                 Ctrl+Y", () => Active.Editor.Redo()),
+            new("Find                 Ctrl+F", () => Active.Editor.OpenFind()),
+            new("Replace              Ctrl+H", () => Active.Editor.OpenReplace()),
+            new("Format PowerShell        F7", FormatPowerShell)));
+        bar.Items.Add(Menu("View",
+            new("Language…                F6", SelectLanguage),
+            new("Toggle word wrap      Alt+Z", ToggleWrap),
+            new("Toggle preview           F8", TogglePreview)));
+        bar.Items.Add(Menu("Buffers",
+            new("Previous          Ctrl+PgUp", () => Switch(-1)),
+            new("Next              Ctrl+PgDn", () => Switch(1))));
+        return bar;
+    }
+
+    private static MenuItem Menu(string label, params MenuItem[] entries) {
+        var menu = new MenuItem(label);
+        foreach (var item in entries) {
+            menu.Items.Add(item);
+        }
+        return menu;
+    }
+
+    private void ShowEditorMenu(int x, int y) {
+        var editor = Active.Editor;
+        ContextMenuService.Show(editor, [
+            new MenuItem("Undo", () => editor.Undo()) { IsEnabled = editor.CanUndo },
+            new MenuItem("Redo", () => editor.Redo()) { IsEnabled = editor.CanRedo },
+            MenuItem.Separator(),
+            new MenuItem("Find", () => editor.OpenFind()),
+            new MenuItem("Replace", () => editor.OpenReplace()),
+            new MenuItem("Format PowerShell", FormatPowerShell),
+            MenuItem.Separator(),
+            new MenuItem("Language…", SelectLanguage),
+            new MenuItem(editor.WordWrap ? "Turn word wrap off" : "Turn word wrap on", ToggleWrap),
+            new MenuItem(_previewPane.IsVisible ? "Hide preview" : "Show preview", TogglePreview)
+        ], x, y);
+    }
+
     private void Add(EditorDocument document) {
         if (_buffers.Count >= 16) throw new InvalidOperationException("Open at most 16 editor buffers.");
         var editor = CodeEditorFactory.Create(document.Text, document.Path, _language, _indentationSize, _useTab, _noLineNumber);
@@ -168,6 +234,12 @@ public sealed class CodeEditorApp : IFullscreenApp {
         editor.AddCommand(new Command { Id = "fullscreen.editor.quit", LabelMarkup = "Quit editor", Gesture = new KeyGesture(TerminalChar.CtrlQ, TerminalModifiers.Ctrl), Execute = _ => RequestClose() });
         editor.AddCommand(new Command { Id = "fullscreen.editor.new", LabelMarkup = "New buffer", Gesture = new KeyGesture(TerminalChar.CtrlN, TerminalModifiers.Ctrl), Execute = _ => NewBuffer() });
         editor.AddCommand(new Command { Id = "fullscreen.editor.open", LabelMarkup = "Open file", Gesture = new KeyGesture(TerminalChar.CtrlO, TerminalModifiers.Ctrl), Execute = _ => Open() });
+        editor.PointerPressed((_, e) => {
+            if (!e.Handled && e.RoutingPhase == RoutingPhase.Preview && e.RawEvent?.Button == TerminalMouseButton.Right) {
+                ShowEditorMenu(e.UiX, e.UiY);
+                e.Handled = true;
+            }
+        });
         _buffers.Add(new(document, editor, _language));
     }
     private void Activate(int index) { ActiveIndex = index; _message = null; _host.Content = Active.Editor; Root.App?.Focus(Active.Editor); UpdateStatus(); }
@@ -284,7 +356,7 @@ public sealed class CodeEditorApp : IFullscreenApp {
 
         _previewKey = key;
         var visual = CodeEditorHighlighting.CreatePreview(
-            buffer.Editor.Text ?? "", buffer.EffectiveLanguage, buffer.HighlightedDocument);
+            buffer.Editor.Text ?? "", buffer.EffectiveLanguage, buffer.HighlightedDocument, buffer.Document.Path);
         _previewPane.Content = new VStack(
             new TextBlock("Read-only preview"),
             new ScrollViewer(visual) { HorizontalScrollEnabled = false, VerticalAlignment = Align.Stretch }
@@ -378,8 +450,8 @@ public sealed class CodeEditorApp : IFullscreenApp {
         var editor = Active.Editor;
         var state = (ActiveIndex, editor.Text ?? "", Active.Document.Path, editor.Line, editor.Column, Busy, Active.Modified, _buffers.Count, Active.EffectiveLanguage);
         if (_last == state) return; _last = state;
-        _title.Text = $"CODE EDITOR · {ActiveIndex + 1}/{_buffers.Count} · {FileReader.Sanitize(Active.Document.Path ?? "Untitled")} {(Active.Modified ? "● modified" : "")}";
-        if (!Busy) _status.Text = _message ?? $"Ln {editor.Line}, Col {editor.Column} · {_indentationSize} {(_useTab ? "tab width" : "spaces")} · {(Active.EffectiveLanguage ?? "plaintext")} · {(_passThru ? "Ctrl+Enter returns buffers" : "Ctrl+Q closes")}";
+        _title.Text = $"{FileReader.Sanitize(Path.GetFileName(Active.Document.Path) ?? "Untitled")} [{ActiveIndex + 1}/{_buffers.Count}]{(Active.Modified ? " ●" : "")}";
+        if (!Busy) _status.Text = _message ?? $"Ln {editor.Line}, Col {editor.Column} · {_indentationSize} {(_useTab ? "tab width" : "spaces")} · {(Active.EffectiveLanguage ?? "plaintext")} · {(_passThru ? "Ctrl+Enter returns buffers" : "F10 menus · Ctrl+Q closes")}";
     }
     public bool Tick() {
         if (!_hasFocused && Root.App is { } app) {
@@ -396,6 +468,10 @@ public sealed class CodeEditorApp : IFullscreenApp {
         UpdateStatus();
         return !_exit;
     }
-    public void SetMinimal(bool minimal) { _title.IsVisible = _toolbar.IsVisible = _status.IsVisible = _help.IsVisible = !minimal; }
+    public void SetMinimal(bool minimal) {
+        _top.IsVisible = _status.IsVisible = !minimal;
+        _layout.RowDefinitions[0].Height = GridLength.Fixed(minimal ? 0 : 1);
+        _layout.RowDefinitions[2].Height = GridLength.Fixed(minimal ? 0 : 1);
+    }
     public void Dispose() { if (_disposed) return; _disposed = true; _stop.Cancel(); try { _worker.GetAwaiter().GetResult(); } finally { _stop.Dispose(); } }
 }

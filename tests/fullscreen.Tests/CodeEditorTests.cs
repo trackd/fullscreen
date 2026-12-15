@@ -6,6 +6,34 @@ namespace fullscreen.Tests;
 [TestClass]
 public sealed class CodeEditorTests {
     [TestMethod]
+    [DataRow(80, 24)]
+    [DataRow(120, 40)]
+    public void EditorUsesAllRowsBetweenTheMenuAndStatusBar(int columns, int rows) {
+        using var app = new CodeEditorApp([new("first line", "script.ps1")], Environment.CurrentDirectory);
+        var chrome = new fullscreen.Hosting.FullscreenChrome(app, fullscreen.Themes.ThemePalette.Default);
+        string rendered = string.Join('\n', VisualSnapshotRenderer.Render(chrome, columns, rows).ToMarkupLines());
+        Assert.AreEqual(0, app.Active.Editor.Bounds.X, $"normal bounds {app.Active.Editor.Bounds}");
+        Assert.AreEqual(1, app.Active.Editor.Bounds.Y);
+        Assert.AreEqual(columns, app.Active.Editor.Bounds.Width);
+        Assert.AreEqual(rows - 2, app.Active.Editor.Bounds.Height);
+        Assert.DoesNotContain("Read-only preview", rendered);
+
+        app.TogglePreview();
+        rendered = string.Join('\n', VisualSnapshotRenderer.Render(chrome, columns, rows).ToMarkupLines());
+        Assert.AreEqual(1, app.Active.Editor.Bounds.Y);
+        Assert.AreEqual(rows - 2, app.Active.Editor.Bounds.Height);
+        Assert.IsLessThan(columns, app.Active.Editor.Bounds.Width);
+        Assert.Contains("Read-only preview", rendered);
+
+        using var minimal = new CodeEditorApp([new("first line", "script.ps1")], Environment.CurrentDirectory);
+        minimal.SetMinimal(true);
+        var minimalChrome = new fullscreen.Hosting.FullscreenChrome(minimal, fullscreen.Themes.ThemePalette.Default);
+        VisualSnapshotRenderer.Render(minimalChrome, columns, rows);
+        Assert.AreEqual(0, minimal.Active.Editor.Bounds.Y);
+        Assert.AreEqual(rows, minimal.Active.Editor.Bounds.Height);
+    }
+
+    [TestMethod]
     public void EditorPreviewFallsBackToSourceWithoutTextMateAndLeavesTheEditorIntact() {
         using var app = new CodeEditorApp([new("fallback text", "example.txt")], Environment.CurrentDirectory, column: 3);
         app.TogglePreview();
