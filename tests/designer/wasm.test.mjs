@@ -24,8 +24,21 @@ test('standalone WASM imports a layout, renders native input, and copies highlig
     await frame.waitFor();
     assert.match(await readFrame(frame), /Contact contract/);
     assert.match(await readFrame(frame), /viewBox="0 0 600 480"/);
-    await page.locator('.preview-size').getByLabel('Rows').selectOption('32');
-    assert.match(await readFrame(frame), /viewBox="0 0 600 640"/);
+    const size = page.locator('.preview-size');
+    await size.getByLabel('Columns').fill('160');
+    await size.getByLabel('Columns').press('Tab');
+    await size.getByLabel('Rows').fill('72');
+    await size.getByLabel('Rows').press('Tab');
+    await frame.locator('xpath=self::img[@width="1600" and @height="1440"]').waitFor();
+    assert.match(await readFrame(frame), /viewBox="0 0 1600 1440"/);
+    assert.ok(await page.locator('.stage').evaluate(stage =>
+        stage.scrollWidth > stage.clientWidth && stage.scrollHeight > stage.clientHeight));
+    await frame.click({ position: { x: 15, y: 10 } });
+    await page.locator('.selected-control code').filter({ hasText: 'heading' }).waitFor();
+    await size.getByLabel('Rows').fill('512');
+    await size.getByLabel('Rows').press('Tab');
+    await page.getByText('Use 1–512 columns and rows, up to 65,536 cells in total.').waitFor();
+    assert.match(await readFrame(frame), /viewBox="0 0 1600 1440"/);
     await page.getByLabel('Interact').check();
     await frame.focus();
     await page.keyboard.type('Preview only');

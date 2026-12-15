@@ -57,8 +57,7 @@ public partial class App {
 
     private void UseTemplate(LayoutTemplate template) {
         SetDocument(ReadTemplate(template));
-        columns = template.Columns;
-        rows = template.Rows;
+        ResizePreview(template.Columns, template.Rows);
         showTemplates = false;
     }
 }

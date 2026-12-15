@@ -70,19 +70,18 @@
                 <div class="preview-size">
                     <label title="Click the terminal to focus it. Escape returns to layout selection."><input type="checkbox" @bind="interactWithPreview"> Interact</label>
                     <label>Columns
-                        <select @bind="columns"><option value="40">40</option><option value="60">60</option><option value="80">80</option></select>
+                        <input type="number" min="1" max="@MaxPreviewDimension" step="1"
+                               @bind:get="columns" @bind:set="value => ResizePreview(value, rows)">
                     </label>
                     <label>Rows
-                        <select @bind="rows">
-                            <option value="12">12</option>
-                            <option value="20">20</option>
-                            <option value="24">24</option>
-                            <option value="32">32</option>
-                            <option value="40">40</option>
-                        </select>
+                        <input type="number" min="1" max="@MaxPreviewDimension" step="1"
+                               @bind:get="rows" @bind:set="value => ResizePreview(columns, value)">
                     </label>
                 </div>
             </div>
+            @if (previewSizeError is not null) {
+                <p class="status" role="status">@previewSizeError</p>
+            }
             <div class="stage">
                 <div class="terminal" style="@($"--columns: {columns}; --rows: {rows}; --cell-width: {TerminalPreviewSession.CellWidth}px; --cell-height: {TerminalPreviewSession.CellHeight}px")">
                     <div class="terminal-bar"><span aria-hidden="true">›_</span> @document.Title</div>

@@ -7,12 +7,15 @@ namespace Fullscreen.Designer.Web;
 
 public partial class App {
     private static IReadOnlyList<TuiControlInfo> Controls => TuiControlCatalog.Sorted;
+    private const int MaxPreviewDimension = 512;
+    private const int MaxPreviewCells = 65_536;
 
     private TuiDocument document = null!;
     private TuiNode selected = null!;
     private string search = "";
     private int columns = 60;
     private int rows = 24;
+    private string? previewSizeError;
     private bool interactWithPreview;
     private bool showJson;
     private bool valid;
@@ -58,6 +61,18 @@ public partial class App {
         || control.Name.Contains(search, StringComparison.OrdinalIgnoreCase)
         || control.Category.Contains(search, StringComparison.OrdinalIgnoreCase);
     private void Select(TuiNode node) => selected = node;
+
+    private void ResizePreview(int nextColumns, int nextRows) {
+        if (nextColumns is < 1 or > MaxPreviewDimension || nextRows is < 1 or > MaxPreviewDimension
+            || nextColumns * nextRows > MaxPreviewCells) {
+            previewSizeError = "Use 1–512 columns and rows, up to 65,536 cells in total.";
+            return;
+        }
+
+        columns = nextColumns;
+        rows = nextRows;
+        previewSizeError = null;
+    }
 
     private void SelectPreviewControl(string id) {
         if (Nodes(document.Root).FirstOrDefault(node => node.Id == id) is { } node) {
