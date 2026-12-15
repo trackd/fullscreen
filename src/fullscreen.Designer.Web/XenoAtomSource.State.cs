@@ -33,6 +33,7 @@ internal sealed partial class XenoAtomSource {
             "EnumSelect" or "HScrollBar" or "VScrollBar" or "Slider" or "NumberBox" or "ColorPicker" => "Value",
             "ContentSwitcher" or "TabControl" => "SelectedIndex",
             "Switch" => "IsOn",
+            "Link" => "Uri",
             "Collapsible" => "IsExpanded",
             _ => null
         };
@@ -59,7 +60,11 @@ internal sealed partial class XenoAtomSource {
                     Line($"{name}.Items.Add({StringLiteral(Text(item))});");
                 }
                 if (node.Type == "Select" && node.Items.Length > 0) {
-                    Line($"{name}.SelectedIndex = {Math.Max(0, Array.IndexOf(node.Items, Text(state)))};");
+                    var option = node.Options.FirstOrDefault(pair => pair.Key.Equals("SelectedIndex", StringComparison.OrdinalIgnoreCase)).Value;
+                    int index = option.ValueKind == System.Text.Json.JsonValueKind.Undefined
+                        ? Math.Max(0, Array.IndexOf(node.Items, Text(state ?? node.Text)))
+                        : (int)NativeTuiControls.ConvertValue(option, typeof(int))!;
+                    Line($"{name}.SelectedIndex = {index};");
                 }
                 break;
             case "SelectionList":

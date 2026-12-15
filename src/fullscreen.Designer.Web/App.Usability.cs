@@ -157,7 +157,7 @@ public partial class App {
     }
 
     private void StartPractice() {
-        if (InPractice || WorkspaceBlocked) {
+        if (InPractice || WorkspaceBlocked || workspaceConflict is not null) {
             return;
         }
         practice = new(document, selected, undo.ToArray(), redo.ToArray(), columns, rows, cellWidth, cellHeight, NativeOnly,

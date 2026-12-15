@@ -106,6 +106,7 @@ test('installed VSIX edits and saves a layout that Show-TuiDesigner reopens', { 
     const conflict = editor.getByRole('region', { name: 'VS Code layout conflict' });
     await conflict.getByText(/exceeds the VS Code designer limit of 1 MiB in UTF-8/).waitFor();
     assert.equal(await title.inputValue(), editedTitle);
+    assert.ok(await editor.getByRole('button', { name: 'Try a practice layout' }).isDisabled());
     await page.keyboard.press('Control+Shift+e');
     await page.getByRole('treeitem', { name: /recovery-check\.txt/ }).click();
     await page.getByRole('tab', { name: /recovery-check\.txt/, selected: true }).waitFor();
@@ -222,6 +223,29 @@ test('installed VSIX edits and saves a layout that Show-TuiDesigner reopens', { 
     assert.equal(await csharpSource.inputValue(), '', 'Invalid layouts must clear selectable C#.');
     await editor.getByRole('button', { name: 'Undo', exact: true }).click();
     assert.equal(await csharpSource.inputValue(), updatedSource);
+
+    Object.assign(nativeLayout.State, { enabled: 1, count: 42, destination: 'https://example.com/docs', choice: 'A' });
+    nativeLayout.Root.Children.push(
+        { Id: 'checked', Type: 'CheckBox', Text: 'Enabled', Bind: 'enabled' },
+        { Id: 'radio', Type: 'RadioButton', Text: 'Radio', Bind: 'enabled' },
+        { Id: 'count', Type: 'TextBlock', Bind: 'count' },
+        { Id: 'docs', Type: 'Link', Text: 'Docs', Bind: 'destination' },
+        { Id: 'defaultChoice', Type: 'Select', Text: 'B', Items: ['A', 'B'] },
+        { Id: 'explicitChoice', Type: 'Select', Bind: 'choice', Items: ['A', 'B'], Options: { SelectedIndex: 1 } }
+    );
+    await replaceNativeLayout();
+    const boundSource = await csharpSource.inputValue();
+    assert.match(boundSource, /new CheckBox\("Enabled", true\)/);
+    assert.match(boundSource, /new RadioButton\("Radio", isChecked: true\)/);
+    assert.match(boundSource, /new TextBlock\("42"\)/);
+    assert.match(boundSource, /new Link\s*\{\s*Text = "Docs",\s*Uri = "https:\/\/example\.com\/docs",/);
+    const selects = [...boundSource.matchAll(/var (control\d+) = new Select<global::System\.String>/g)].map(match => match[1]);
+    assert.equal(selects.length, 2);
+    for (const control of selects) {
+        const itemsAt = boundSource.indexOf(control + '.Items.Add("B");');
+        assert.ok(itemsAt >= 0);
+        assert.ok(boundSource.indexOf(control + '.SelectedIndex = 1;') > itemsAt);
+    }
 
     const nativeExamples = [
         ['Project workspace', /new TreeView\s*\{/, 'Program.cs'],

@@ -296,19 +296,21 @@ internal sealed class TerminalPreviewSession : IDisposable {
         return false;
     }
 
-    internal IEnumerable<(string Id, string Property)> ClippedControls(TuiNode node, int columns, int rows) {
+    internal IEnumerable<(string Id, string Property)> ClippedControls(TuiNode node, int columns, int rows,
+        bool horizontalScroll = false, bool verticalScroll = false) {
         var bounds = FindControlBounds(node.Id);
-        if (node.Width > columns || bounds is { } x && (x.X < 0 || x.X + x.Width > columns || node.Width > x.Width)) {
+        if (!horizontalScroll && (node.Width > columns || bounds is { } x && (x.X < 0 || x.X + x.Width > columns || node.Width > x.Width))) {
             yield return (node.Id, "Width");
         }
-        else if (node.Height > rows || bounds is { } y && (y.Y < 0 || y.Y + y.Height > rows || node.Height > y.Height)) {
+        else if (!verticalScroll && (node.Height > rows || bounds is { } y && (y.Y < 0 || y.Y + y.Height > rows || node.Height > y.Height))) {
             yield return (node.Id, "Height");
         }
-        if (node.Type == "ScrollViewer") {
-            yield break;
+        if (visualIds.GetValueOrDefault(node.Id) is ScrollViewer scroll) {
+            horizontalScroll |= scroll.HorizontalScrollEnabled;
+            verticalScroll |= scroll.VerticalScrollEnabled;
         }
         foreach (var child in node.Children) {
-            foreach (var item in ClippedControls(child, columns, rows)) {
+            foreach (var item in ClippedControls(child, columns, rows, horizontalScroll, verticalScroll)) {
                 yield return item;
             }
         }

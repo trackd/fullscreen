@@ -231,6 +231,23 @@ test('designer practice preserves the draft and layout problems reveal the affec
     await page.getByLabel('Actions for wide', { exact: true }).click();
     await page.getByRole('button', { name: 'Wrap in vertical stack' }).click();
     await page.locator('.selected-control').filter({ hasText: 'Vertical stack' }).waitFor();
+    await page.getByRole('button', { name: 'Edit layout JSON' }).click();
+    await dialog.getByRole('textbox').fill(JSON.stringify({
+        Version: 1, Title: 'Scroll axis clipping',
+        Root: { Id: 'root', Type: 'VStack', Children: [
+            { Id: 'blockedScroll', Type: 'ScrollViewer', Options: { HorizontalScrollEnabled: false }, Children: [
+                { Id: 'blockedWidth', Type: 'TextBlock', Text: 'Clipped', Width: 100 }
+            ] },
+            { Id: 'allowedScroll', Type: 'ScrollViewer', Options: { HorizontalScrollEnabled: true }, Children: [
+                { Id: 'reachableWidth', Type: 'TextBlock', Text: 'Scrollable', Width: 100 }
+            ] }
+        ] }
+    }));
+    await dialog.getByRole('button', { name: 'Replace layout' }).click();
+    await page.getByRole('button', { name: 'Check all presets', exact: true }).click();
+    await page.getByRole('button', { name: /blockedWidth may be clipped at 60 × 20/ }).waitFor();
+    assert.equal(await page.getByRole('button', { name: /reachableWidth may be clipped/ }).count(), 0);
+
 });
 
 test('new native data controls and layout markers are visible without adding sample data to exports', { timeout: 60000 }, async t => {

@@ -174,7 +174,11 @@ public partial class App {
 
     private async Task ReloadWorkspaceLayout() => await Browser.InvokeVoidAsync("fullscreenEditor.reload");
 
-    private async Task ApplyRecoveredLayout() => await Browser.InvokeVoidAsync("fullscreenEditor.retry", json);
+    private async Task ApplyRecoveredLayout() {
+        if (!InPractice && valid && workspaceConflict is not null) {
+            await Browser.InvokeVoidAsync("fullscreenEditor.retry", json);
+        }
+    }
 
     private async Task PreviewPowerShell() {
 #if FULLSCREEN_VSCODE_DESIGNER

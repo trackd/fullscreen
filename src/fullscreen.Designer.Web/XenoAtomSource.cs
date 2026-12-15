@@ -144,7 +144,11 @@ internal sealed partial class XenoAtomSource(TuiDocument document, ThemePalette 
         var children = node.Children.Select(WriteNode).ToArray();
         object? state = node.Bind.Length > 0 && document.State.TryGetValue(node.Bind, out var bound)
             ? TuiDocument.Plain(bound) : null;
-        string text = StringLiteral(state is string value ? value : node.Text);
+        string text = StringLiteral(node.Type switch {
+            "TextBlock" or "TextBox" or "TextArea" or "CodeEditor" or "Markup" or "Paragraph" or "TextFiglet"
+                or "PromptEditor" or "ComputedVisual" => Text(state ?? node.Text),
+            _ => node.Text
+        });
         string body = children.Length switch {
             0 => $"new TextBlock({text})",
             1 => children[0],
@@ -164,8 +168,8 @@ internal sealed partial class XenoAtomSource(TuiDocument document, ThemePalette 
                 $"new TabPage({StringLiteral(NodeTabTitle(node.Children[index]))}, {child})"))}]",
             "TextBlock" or "TextBox" or "TextArea" or "CodeEditor" or "Markup" or "Paragraph" or "TextFiglet"
                 or "Placeholder" or "PromptEditor" => text,
-            "CheckBox" => $"{StringLiteral(node.Text)}, {Literal(state ?? node.Checked)}",
-            "RadioButton" => $"{StringLiteral(node.Text)}, isChecked: {Literal(state ?? node.Checked)}",
+            "CheckBox" => $"{StringLiteral(node.Text)}, {Literal(Convert.ToBoolean(state ?? node.Checked, CultureInfo.InvariantCulture))}",
+            "RadioButton" => $"{StringLiteral(node.Text)}, isChecked: {Literal(Convert.ToBoolean(state ?? node.Checked, CultureInfo.InvariantCulture))}",
             "SearchReplacePopup" => $"new LogSearchTarget(() => searchLogs[{StringLiteral(node.Target)}])",
             _ => ""
         };
@@ -300,7 +304,8 @@ internal sealed partial class XenoAtomSource(TuiDocument document, ThemePalette 
 
     private static void AddOptions(TuiNode node, Type type, ControlInitializer initializer) {
         foreach (var (option, value) in node.Options) {
-            if (node.Type == "Grid" && option is "Rows" or "Columns") {
+            if ((node.Type == "Grid" && option is "Rows" or "Columns")
+                || (node.Type == "Select" && option.Equals("SelectedIndex", StringComparison.OrdinalIgnoreCase))) {
                 continue;
             }
             if (node.Type is "TextBlock" or "Markup" or "Paragraph" or "TextFiglet" or "Link" or "PromptEditor" or "CodeEditor"
