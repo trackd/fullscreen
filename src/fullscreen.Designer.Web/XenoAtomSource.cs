@@ -39,6 +39,9 @@ internal static class XenoAtomSource {
             if (node.Bind.Length != 0 || node.SelectionBind.Length != 0 || node.RangeBind.Length != 0 || node.CommandIds.Length != 0) {
                 throw new ArgumentException($"Clear the fullscreen bindings or commands on '{node.Id}' and wire them in C#.");
             }
+            if (node.Close) {
+                throw new ArgumentException($"Clear Close on '{node.Id}' and wire the exit action in C#.");
+            }
             if (node.Foreground.Length != 0 || node.Background.Length != 0 || node.Bold) {
                 throw new ArgumentException($"Clear the fullscreen colors or bold style on '{node.Id}' and apply a XenoAtom style in C#.");
             }
@@ -58,6 +61,11 @@ internal static class XenoAtomSource {
             source.AppendLine(CultureInfo.InvariantCulture, $"    var {name} = new {node.Type}({arguments});");
             if (node.Type is "VStack" or "HStack") {
                 source.AppendLine(CultureInfo.InvariantCulture, $"    {name}.Spacing = {node.Spacing};");
+            }
+            else if (node.Type == "TextArea") {
+                source.AppendLine(CultureInfo.InvariantCulture, $"    {name}.MinHeight = 4;")
+                    .AppendLine(CultureInfo.InvariantCulture, $"    {name}.MaxHeight = 4;")
+                    .AppendLine(CultureInfo.InvariantCulture, $"    {name}.AcceptTab = false;");
             }
             foreach (var (option, value) in node.Options) {
                 var property = NativeTuiControls.ConfigurableProperties(node.Type)
@@ -81,9 +89,7 @@ internal static class XenoAtomSource {
                 source.AppendLine(CultureInfo.InvariantCulture, $"    {name}.MinHeight = {height};")
                     .AppendLine(CultureInfo.InvariantCulture, $"    {name}.MaxHeight = {height};");
             }
-            if (!node.Enabled) {
-                source.AppendLine(CultureInfo.InvariantCulture, $"    {name}.IsEnabled = false;");
-            }
+            source.AppendLine(CultureInfo.InvariantCulture, $"    {name}.IsEnabled = {(node.Enabled ? "true" : "false")};");
             source.AppendLine(CultureInfo.InvariantCulture, $"    {name}.HorizontalAlignment = Align.{Alignment(node.HorizontalAlignment)};");
             source.AppendLine(CultureInfo.InvariantCulture, $"    {name}.VerticalAlignment = Align.{Alignment(node.VerticalAlignment)};");
             source.AppendLine();
