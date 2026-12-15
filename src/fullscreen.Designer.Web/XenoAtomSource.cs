@@ -68,6 +68,10 @@ internal static class XenoAtomSource {
                     .AppendLine(CultureInfo.InvariantCulture, $"    {name}.AcceptTab = false;");
             }
             foreach (var (option, value) in node.Options) {
+                if (node.Type == "TextBlock" && option.Equals(nameof(TuiNode.Text), StringComparison.OrdinalIgnoreCase)) {
+                    // The preview reapplies the layout text after configuring native options.
+                    continue;
+                }
                 var property = NativeTuiControls.ConfigurableProperties(node.Type)
                     .FirstOrDefault(candidate => candidate.Name.Equals(option, StringComparison.OrdinalIgnoreCase));
                 string? literal = property?.PropertyType switch {
