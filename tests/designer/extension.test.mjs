@@ -44,8 +44,10 @@ test('installed VSIX edits and saves a layout that Show-TuiDesigner reopens', { 
     await editor.getByRole('button', { name: 'Redo', exact: true }).click();
     await waitForTitle(editedTitle);
     await editor.getByRole('button', { name: 'Templates', exact: true }).click();
-    await editor.getByRole('dialog', { name: 'Templates' }).getByRole('button', { name: /Launch checklist/ }).click();
-    await waitForTitle('Launch checklist');
+    const library = editor.getByRole('dialog', { name: 'Templates' });
+    await library.getByRole('searchbox').fill('Studio mixer');
+    await library.getByRole('button', { name: /Studio mixer/ }).click();
+    await waitForTitle('Studio mixer');
     await editor.getByRole('button', { name: 'Undo', exact: true }).click();
     await waitForTitle(editedTitle);
 

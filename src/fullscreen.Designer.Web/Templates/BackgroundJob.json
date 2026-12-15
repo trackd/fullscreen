@@ -1,0 +1,48 @@
+{
+  "Version": 1,
+  "Title": "Background work",
+  "State": {
+    "progress": 0.65,
+    "output": "Queued 20 tasks.\nCompiled application.\nPackaging release artifacts.",
+    "status": "Sample run: 13 of 20 tasks completed"
+  },
+  "Root": {
+    "Id": "root",
+    "Type": "VStack",
+    "Spacing": 1,
+    "Children": [
+      {
+        "Id": "heading",
+        "Type": "Code",
+        "Text": "# Native PowerShell background job"
+      },
+      {
+        "Id": "start",
+        "Type": "Button",
+        "Text": "Start"
+      },
+      {
+        "Id": "progress",
+        "Type": "Progress",
+        "Bind": "progress"
+      },
+      {
+        "Id": "status",
+        "Type": "Text",
+        "Bind": "status"
+      },
+      {
+        "Id": "output",
+        "Type": "TextArea",
+        "Bind": "output",
+        "Height": 8
+      },
+      {
+        "Id": "close",
+        "Type": "Button",
+        "Text": "Close",
+        "Close": true
+      }
+    ]
+  }
+}

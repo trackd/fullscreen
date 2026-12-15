@@ -11,6 +11,10 @@ Show-TuiDesigner -Path ./your-layout.tui.json
 The extension bundles the WASM editor for offline use. It does not execute
 PowerShell or launch the generated script.
 
+Open **Templates** to browse the editable examples by category or search by
+layout name, source example, or cmdlet. Operations and data layouts include sample
+records so you can explore them before connecting your own data.
+
 Use **Open PowerShell preview** to inspect live generated code in a read-only
 editor beside the designer. **Open companion script** opens the sibling
 `.ps1` or creates a linked scaffold if the file is absent. Save the layout

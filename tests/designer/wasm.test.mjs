@@ -43,21 +43,45 @@ test('standalone WASM imports a layout, renders native input, and copies highlig
     assert.deepEqual(errors, []);
 });
 
-test('standalone WASM opens every template and restores a browser draft', { timeout: 60000 }, async t => {
+test('standalone WASM searches and opens every template and restores a browser draft', { timeout: 90000 }, async t => {
     const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net10.0/publish/wwwroot');
     const origin = await serve(t, output);
     const page = await openBrowser(t, origin);
     await page.goto(origin);
 
+    const library = page.getByRole('dialog', { name: 'Templates' });
+    await page.getByRole('button', { name: 'Templates', exact: true }).click();
+    await library.getByRole('searchbox').waitFor();
+    assert.equal(await library.locator('.template-card').count(), 18);
+    await library.getByRole('searchbox').fill('Show-Commander');
+    await page.waitForFunction(() => document.querySelectorAll('.template-card').length === 1);
+    assert.equal(await library.locator('.template-card').count(), 1);
+    assert.match(await library.locator('.template-card').textContent(), /File workspace/);
+    await library.getByRole('searchbox').fill('not a template');
+    await library.getByText('No templates match your search.').waitFor();
+    await library.getByRole('button', { name: 'Cancel' }).click();
+
     for (const [name, text] of [
         ['Contact form', 'Contact details'],
         ['Settings tabs', 'Application name'],
+        ['Control gallery', 'Inputs update shared state'],
+        ['Command help', 'Get-Process'],
         ['Deployment workbench', 'DEPLOYMENT INVENTORY'],
         ['Night shift', 'RECENT INCIDENTS'],
+        ['Service cards', 'Service 1'],
+        ['Log tail', 'Recent log entries'],
+        ['Background work', '13 of 20 tasks completed'],
+        ['System snapshot', 'indexer'],
+        ['Object inventory', 'edge-01'],
+        ['File workspace', 'Release notes.md'],
+        ['Git review', 'Release.ps1'],
+        ['Chart sampler', 'REACH BY REGION'],
+        ['Mission control', 'Beacon acquired'],
+        ['Studio mixer', 'CUE NOTES'],
+        ['Event run sheet', 'Doors open'],
         ['Launch checklist', 'Smoke tests passed']
     ]) {
         await page.getByRole('button', { name: 'Templates', exact: true }).click();
-        const library = page.getByRole('dialog', { name: 'Templates' });
         await library.getByRole('button', { name: new RegExp(name, 'i') }).click();
         await library.waitFor({ state: 'hidden' });
         await page.waitForFunction(text => {
@@ -65,7 +89,9 @@ test('standalone WASM opens every template and restores a browser draft', { time
             return frame?.getAttribute('src') && new TextDecoder().decode(
                 Uint8Array.from(atob(frame.getAttribute('src').split(',')[1]), character => character.charCodeAt(0))
             ).includes(text);
-        }, text);
+        }, text, { timeout: 6000 }).catch(error => {
+            throw new Error(`${name} did not render ${text}`, { cause: error });
+        });
         assert.match(await page.getByRole('region', { name: 'Generated PowerShell' }).textContent(), /Invoke-Tui/);
         if (name === 'Night shift') {
             assert.match(await readFrame(page.locator('.terminal-frame')), /Payments/);

@@ -1,0 +1,42 @@
+{
+  "Version": 1,
+  "Title": "System snapshot",
+  "State": {
+    "cpu": [24, 31, 26, 47, 42, 63, 48, 37],
+    "disks": [
+      { "Label": "System", "Value": 48 },
+      { "Label": "Projects", "Value": 76 },
+      { "Label": "Archive", "Value": 32 }
+    ],
+    "memory": 0.62,
+    "processes": [
+      { "Process": "indexer", "CPU": 12, "MemoryMB": 198 },
+      { "Process": "worker", "CPU": 7, "MemoryMB": 340 },
+      { "Process": "gateway", "CPU": 3, "MemoryMB": 126 }
+    ]
+  },
+  "Root": {
+    "Id": "snapshot", "Type": "VStack", "Spacing": 1,
+    "Children": [
+      { "Id": "heading", "Type": "Text", "Text": "SYSTEM SNAPSHOT", "Bold": true, "Foreground": "#97E3AD" },
+      {
+        "Id": "metrics", "Type": "HStack", "Spacing": 2,
+        "Children": [
+          {
+            "Id": "resources", "Type": "VStack", "Width": 33,
+            "Children": [
+              { "Id": "cpuLabel", "Type": "Text", "Text": "CPU HISTORY (%)" },
+              { "Id": "cpuHistory", "Type": "LineChart", "Bind": "cpu", "Height": 6 },
+              { "Id": "memoryLabel", "Type": "Text", "Text": "MEMORY / 62%" },
+              { "Id": "memoryUse", "Type": "Progress", "Bind": "memory" }
+            ]
+          },
+          { "Id": "diskChart", "Type": "BarChart", "Text": "DISK USE (%)", "Bind": "disks", "Width": 31, "Height": 8 }
+        ]
+      },
+      { "Id": "processHeading", "Type": "Text", "Text": "BUSIEST PROCESSES", "Bold": true },
+      { "Id": "processRows", "Type": "FTable", "Bind": "processes", "Columns": ["Process", "CPU", "MemoryMB"], "Height": 6 },
+      { "Id": "sample", "Type": "Text", "Text": "Sample telemetry" }
+    ]
+  }
+}

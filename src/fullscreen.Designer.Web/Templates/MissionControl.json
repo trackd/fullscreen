@@ -1,0 +1,36 @@
+{
+  "Version": 1,
+  "Title": "Mission control",
+  "State": {
+    "signal": [33, 35, 29, 48, 65, 72, 81, 76],
+    "attitude": 1.0,
+    "antenna": 0.82,
+    "downlink": 0.47,
+    "telemetry": [
+      "T+00:03  Beacon acquired",
+      "T+00:08  Uplink confirmed",
+      "T+00:21  Downlink started"
+    ]
+  },
+  "Root": {
+    "Id": "mission", "Type": "VStack", "Spacing": 1,
+    "Children": [
+      { "Id": "heading", "Type": "Text", "Text": "MISSION CONTROL  /  LUNAR RELAY", "Bold": true, "Foreground": "#95D8FF" },
+      { "Id": "signalLabel", "Type": "Text", "Text": "ANTENNA SIGNAL / SAMPLE TELEMETRY" },
+      { "Id": "signalChart", "Type": "Sparkline", "Bind": "signal", "Height": 3 },
+      {
+        "Id": "checklist", "Type": "VStack",
+        "Children": [
+          { "Id": "attitudeLabel", "Type": "Text", "Text": "Attitude lock / 100%" },
+          { "Id": "attitudeProgress", "Type": "Progress", "Bind": "attitude", "Width": 36 },
+          { "Id": "antennaLabel", "Type": "Text", "Text": "Antenna alignment / 82%" },
+          { "Id": "antennaProgress", "Type": "Progress", "Bind": "antenna", "Width": 36 },
+          { "Id": "downlinkLabel", "Type": "Text", "Text": "Data downlink / 47%" },
+          { "Id": "downlinkProgress", "Type": "Progress", "Bind": "downlink", "Width": 36 }
+        ]
+      },
+      { "Id": "telemetryLabel", "Type": "Text", "Text": "FLIGHT LOG", "Bold": true },
+      { "Id": "flightLog", "Type": "LogControl", "Bind": "telemetry", "Height": 6 }
+    ]
+  }
+}

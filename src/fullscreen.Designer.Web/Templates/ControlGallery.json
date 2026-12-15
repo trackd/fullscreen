@@ -1,0 +1,245 @@
+{
+  "Version": 1,
+  "Title": "Control gallery",
+  "State": {
+    "message": "Edit the form, then Greet or Accept.",
+    "enabled": true,
+    "environment": "Development",
+    "notes": "Tab leaves this multiline field.",
+    "native_slider_value": 25,
+    "details": "# Select an inventory row",
+    "rows": [
+      {
+        "Instances": 3,
+        "Name": "gateway",
+        "Environment": "Production"
+      },
+      {
+        "Instances": 1,
+        "Name": "catalog",
+        "Environment": "Development"
+      }
+    ],
+    "name": "World",
+    "native_colorpicker_value": "#4DA6FF",
+    "native_progressbar_value": 0.65,
+    "progress": 0.35,
+    "load": 45
+  },
+  "Root": {
+    "Id": "pages",
+    "Type": "Tabs",
+    "Children": [
+      {
+        "Id": "form",
+        "Type": "Border",
+        "Text": "Bindings and events",
+        "TabTitle": "Form",
+        "Children": [
+          {
+            "Id": "fields",
+            "Type": "VStack",
+            "Spacing": 1,
+            "Children": [
+              {
+                "Id": "intro",
+                "Type": "Text",
+                "Text": "Inputs update shared state before callbacks",
+                "Foreground": "#58D5E6",
+                "Bold": true
+              },
+              {
+                "Id": "name",
+                "Type": "TextBox",
+                "Bind": "name",
+                "Width": 40
+              },
+              {
+                "Id": "notes",
+                "Type": "TextArea",
+                "Bind": "notes",
+                "Height": 3
+              },
+              {
+                "Id": "enabled",
+                "Type": "CheckBox",
+                "Text": "Enable greeting",
+                "Bind": "enabled"
+              },
+              {
+                "Id": "environment",
+                "Type": "Select",
+                "Bind": "environment",
+                "Items": [
+                  "Development",
+                  "Production"
+                ]
+              },
+              {
+                "Id": "progress",
+                "Type": "Progress",
+                "Bind": "progress"
+              },
+              {
+                "Id": "rule",
+                "Type": "Rule"
+              },
+              {
+                "Id": "message",
+                "Type": "Text",
+                "Bind": "message"
+              },
+              {
+                "Id": "actions",
+                "Type": "HStack",
+                "Spacing": 1,
+                "Children": [
+                  {
+                    "Id": "greet",
+                    "Type": "Button",
+                    "Text": "Greet"
+                  },
+                  {
+                    "Id": "accept",
+                    "Type": "Button",
+                    "Text": "Accept"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "Id": "data",
+        "Type": "VStack",
+        "TabTitle": "Data",
+        "Spacing": 1,
+        "Children": [
+          {
+            "Id": "inventory",
+            "Type": "FTable",
+            "Bind": "rows",
+            "Columns": [
+              "Name",
+              "Environment",
+              "Instances"
+            ],
+            "SelectionBind": "selected",
+            "Height": 7
+          },
+          {
+            "Id": "details",
+            "Type": "TextMate",
+            "Bind": "details",
+            "Height": 4
+          },
+          {
+            "Id": "codeAlias",
+            "Language": "powershell",
+            "Type": "Code",
+            "Text": "Get-Process | Select-Object -First 5",
+            "Height": 3
+          },
+          {
+            "Id": "trend",
+            "Type": "Chart",
+            "Text": "Simulated utilization %",
+            "Bind": "load",
+            "Height": 7,
+            "Maximum": 100
+          }
+        ]
+      },
+      {
+        "Id": "native_selectionlist_page",
+        "Type": "VStack",
+        "TabTitle": "SelectionList",
+        "Spacing": 1,
+        "Children": [
+          {
+            "Id": "native_selectionlist_description",
+            "Type": "Text",
+            "Text": "Native XenoAtom SelectionList widget."
+          },
+          {
+            "Id": "native_selectionlist",
+            "Type": "SelectionList",
+            "Text": "SelectionList example",
+            "Items": [
+              "Development",
+              "Staging",
+              "Production"
+            ],
+            "SelectionBind": "native_selectionlist_selection",
+            "Height": 6
+          }
+        ]
+      },
+      {
+        "Id": "native_colorpicker_page",
+        "Type": "VStack",
+        "TabTitle": "ColorPicker",
+        "Spacing": 1,
+        "Children": [
+          {
+            "Id": "native_colorpicker_description",
+            "Type": "Text",
+            "Text": "Native XenoAtom ColorPicker widget."
+          },
+          {
+            "Id": "native_colorpicker",
+            "Type": "ColorPicker",
+            "Text": "ColorPicker example",
+            "Bind": "native_colorpicker_value",
+            "Height": 15
+          }
+        ]
+      },
+      {
+        "Id": "native_slider_page",
+        "Type": "VStack",
+        "TabTitle": "Slider",
+        "Spacing": 1,
+        "Children": [
+          {
+            "Id": "native_slider_description",
+            "Type": "Text",
+            "Text": "Native XenoAtom Slider widget."
+          },
+          {
+            "Id": "native_slider",
+            "Type": "Slider",
+            "Options": {
+              "Maximum": 100,
+              "Step": 5,
+              "Minimum": 0,
+              "ShowValueLabel": true
+            },
+            "Text": "Slider example",
+            "Bind": "native_slider_value"
+          }
+        ]
+      },
+      {
+        "Id": "native_progressbar_page",
+        "Type": "VStack",
+        "TabTitle": "ProgressBar",
+        "Spacing": 1,
+        "Children": [
+          {
+            "Id": "native_progressbar_description",
+            "Type": "Text",
+            "Text": "Native XenoAtom ProgressBar widget."
+          },
+          {
+            "Id": "native_progressbar",
+            "Type": "ProgressBar",
+            "Text": "ProgressBar example",
+            "Bind": "native_progressbar_value"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -185,10 +185,13 @@ input[type=search], .inspector input:not([type=checkbox]) { width: 100%; }
 .import { width: min(100%, 640px); box-shadow: 0 20px 60px #0008; }
 .import .status { padding-inline: 0; }
 .import .actions { justify-content: end; }
-.template-library { max-height: calc(100dvh - 2rem); overflow: auto; }
-.template-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: .55rem; margin-block: 1rem; }
+.template-library { width: min(100%, 860px); max-height: calc(100dvh - 2rem); overflow: auto; }
+.template-library input[type="search"] { width: 100%; }
+.template-category { margin: 1rem 0 .45rem; font-size: .9rem; }
+.template-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr)); gap: .55rem; margin-bottom: 1rem; }
 .template-card { display: grid; gap: .35rem; padding: .8rem; text-align: left; }
 .template-card span { color: var(--muted); font-size: .85rem; }
+.template-card .template-source { font: .75rem var(--mono); color: var(--accent); }
 .recovery { margin: .75rem; }
 .recovery p { margin: 0 0 .55rem; }
 .loading { padding: 2rem; color: var(--muted); }

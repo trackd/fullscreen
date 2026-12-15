@@ -1,0 +1,38 @@
+{
+  "Version": 1,
+  "Title": "Event run sheet",
+  "State": {
+    "showCues": [
+      { "Time": "09:00", "Cue": "Doors open", "Owner": "Front desk" },
+      { "Time": "09:25", "Cue": "House lights to half", "Owner": "Lighting" },
+      { "Time": "09:30", "Cue": "Opening talk", "Owner": "Stage" },
+      { "Time": "10:15", "Cue": "Coffee break", "Owner": "Floor" }
+    ],
+    "venue": "Main stage",
+    "readyDoors": true,
+    "readyAudio": false,
+    "notes": "Hold the opening until audio confirms the lectern mic."
+  },
+  "Root": {
+    "Id": "runSheet", "Type": "VStack", "Spacing": 1,
+    "Children": [
+      { "Id": "heading", "Type": "Text", "Text": "EVENT RUN SHEET", "Bold": true, "Foreground": "#FFD796" },
+      {
+        "Id": "runTabs", "Type": "Tabs",
+        "Children": [
+          { "Id": "cues", "Type": "FTable", "TabTitle": "Cue list", "Columns": ["Time", "Cue", "Owner"], "Bind": "showCues", "SelectionBind": "selectedCue", "Height": 9 },
+          {
+            "Id": "readiness", "Type": "VStack", "TabTitle": "Readiness", "Spacing": 1,
+            "Children": [
+              { "Id": "venueLabel", "Type": "Text", "Text": "VENUE" },
+              { "Id": "venueName", "Type": "TextBox", "Bind": "venue" },
+              { "Id": "doors", "Type": "CheckBox", "Text": "Doors staffed", "Bind": "readyDoors" },
+              { "Id": "sound", "Type": "CheckBox", "Text": "Sound check complete", "Bind": "readyAudio" },
+              { "Id": "producerNotes", "Type": "TextArea", "Bind": "notes", "Height": 4 }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "Version": 1,
+  "Title": "Studio mixer",
+  "State": {
+    "voice": 68,
+    "ambience": 34,
+    "music": 48,
+    "monitor": true,
+    "cueNotes": "Voice enters after the second marker.\nFade ambience before the outro."
+  },
+  "Root": {
+    "Id": "studio", "Type": "VStack", "Spacing": 1,
+    "Children": [
+      { "Id": "heading", "Type": "Text", "Text": "STUDIO MIXER  /  DRAFT SESSION", "Bold": true, "Foreground": "#EAA2CE" },
+      {
+        "Id": "channels", "Type": "HStack", "Spacing": 2,
+        "Children": [
+          {
+            "Id": "voiceStrip", "Type": "VStack", "Width": 17,
+            "Children": [
+              { "Id": "voiceLabel", "Type": "Text", "Text": "VOICE" },
+              { "Id": "voiceGain", "Type": "Slider", "Bind": "voice", "Options": { "Minimum": 0, "Maximum": 100 } }
+            ]
+          },
+          {
+            "Id": "ambienceStrip", "Type": "VStack", "Width": 17,
+            "Children": [
+              { "Id": "ambienceLabel", "Type": "Text", "Text": "AMBIENCE" },
+              { "Id": "ambienceGain", "Type": "Slider", "Bind": "ambience", "Options": { "Minimum": 0, "Maximum": 100 } }
+            ]
+          },
+          {
+            "Id": "musicStrip", "Type": "VStack", "Width": 17,
+            "Children": [
+              { "Id": "musicLabel", "Type": "Text", "Text": "MUSIC" },
+              { "Id": "musicGain", "Type": "Slider", "Bind": "music", "Options": { "Minimum": 0, "Maximum": 100 } }
+            ]
+          }
+        ]
+      },
+      { "Id": "monitorBus", "Type": "CheckBox", "Bind": "monitor", "Text": "Monitor mix" },
+      { "Id": "cueHeading", "Type": "Text", "Text": "CUE NOTES", "Bold": true },
+      { "Id": "notes", "Type": "TextArea", "Bind": "cueNotes", "Height": 5 },
+      { "Id": "capture", "Type": "Button", "Text": "Keep mix settings", "Close": true }
+    ]
+  }
+}
