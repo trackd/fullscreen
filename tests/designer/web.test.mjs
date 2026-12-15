@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { openBrowser, readFrame, serve } from './browser.mjs';
+import { openBrowser, readFrame, readFramePixels, serve } from './browser.mjs';
 
 test('trackd/web navigation opens the embedded WASM designer', { timeout: 60000 }, async t => {
     const site = process.env.DESIGNER_SITE_ROOT;
@@ -19,9 +19,9 @@ test('trackd/web navigation opens the embedded WASM designer', { timeout: 60000 
     assert.equal(await workspace.getByLabel('XenoAtom native only').count(), 0);
     assert.equal(await workspace.locator('h1.brand').textContent(), '⌘fullscreen Designer');
     assert.match(await readFrame(frame), /Contact details/);
-    const designerPage = await frame.locator('svg').evaluate(svg => ({
-        theme: svg.ownerDocument.documentElement.dataset.siteTheme,
-        font: getComputedStyle(svg.querySelector('text')).fontFamily
+    const designerPage = await frame.locator('canvas').evaluate(canvas => ({
+        theme: canvas.ownerDocument.documentElement.dataset.siteTheme,
+        font: getComputedStyle(canvas).fontFamily
     }));
     assert.match(designerPage.font, /CaskaydiaCove Nerd Font Mono/);
     assert.equal(designerPage.theme, await page.locator('html').getAttribute('data-theme'));
@@ -30,11 +30,11 @@ test('trackd/web navigation opens the embedded WASM designer', { timeout: 60000 
         return loaded.map(face => face.status);
     });
     assert.ok(fonts.includes('loaded'), 'The terminal preview must load the website Nerd Font.');
-    const initialCells = await readFrame(frame);
+    const initialCells = await readFramePixels(frame);
     await page.locator('[data-theme-toggle]').click();
     const nextTheme = designerPage.theme === 'light' ? 'dark' : 'light';
     await workspace.locator(`html[data-site-theme="${nextTheme}"]`).waitFor();
-    assert.equal(await readFrame(frame), initialCells, 'The site theme should not change the selected terminal palette.');
+    assert.equal(await readFramePixels(frame), initialCells, 'The site theme should not change the selected terminal palette.');
     assert.equal(await workspace.locator('html').evaluate(root => getComputedStyle(root).backgroundColor),
         await page.locator('body').evaluate(body => getComputedStyle(body).backgroundColor));
     await workspace.getByRole('button', { name: 'Copy PowerShell' }).click();

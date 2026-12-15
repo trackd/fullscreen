@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import test from 'node:test';
-import { openBrowser, readFrame, repo, serve } from './browser.mjs';
+import { openBrowser, readFramePixels, repo, serve } from './browser.mjs';
 
 test('every palette control changes the native preview when added', { timeout: 180000 }, async t => {
     const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net10.0/publish/wwwroot');
@@ -25,7 +25,7 @@ test('every palette control changes the native preview when added', { timeout: 1
             await page.getByRole('button', { name: 'root VStack', exact: true }).click();
         }
 
-        const before = await readFrame(frame);
+        const before = await readFramePixels(frame);
         await search.fill(type);
         await page.locator(`[data-control="${type}"]`).click();
 
@@ -34,7 +34,7 @@ test('every palette control changes the native preview when added', { timeout: 1
             issues.push(`${type}: could not add control`);
         } else if (await error.count()) {
             issues.push(`${type}: ${await error.textContent()}`);
-        } else if (await readFrame(frame) === before) {
+        } else if (await readFramePixels(frame) === before) {
             issues.push(`${type}: preview did not change`);
         }
     }

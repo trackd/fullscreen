@@ -39,7 +39,7 @@ test('installed VSIX edits and saves a layout that Show-TuiDesigner reopens', { 
     await previewSize.getByLabel('Columns').press('Tab');
     await previewSize.getByLabel('Rows').fill('52');
     await previewSize.getByLabel('Rows').press('Tab');
-    await editor.locator('.terminal-frame svg[viewBox="0 0 1320 1040"]').waitFor();
+    await editor.locator('.terminal-frame canvas[width="1320"][height="1040"]').waitFor();
     assert.equal(await page.locator('.tab.active.dirty').count(), 0, 'Preview sizing should stay out of the layout file.');
 
     const editedTitle = 'Saved from VS Code';

@@ -4,7 +4,7 @@
 @inject IJSRuntime Browser
 
 @if (source is not null) {
-    <div class="terminal-frame" role="img" aria-label="@Title" tabindex="@(Interactive ? 0 : -1)"
+    <div class="terminal-frame" role="region" aria-label="@Title" tabindex="@(Interactive ? 0 : -1)"
          draggable="@(Interactive ? "false" : "true")"
          style="@($"width: {Columns * TerminalPreviewSession.CellWidth}px; height: {Rows * TerminalPreviewSession.CellHeight}px")"
          @ref="frame"
@@ -13,7 +13,8 @@
          @ondragstart="StartDrag" @ondragend="() => EndDrag.InvokeAsync()"
          @ondragover:preventDefault="@(!Interactive)" @ondrop="DropOnFrame" @ondrop:preventDefault="@(!Interactive)"
          @onwheel="Wheel" @onwheel:preventDefault="Interactive">
-        @((MarkupString)source)
+        <canvas aria-hidden="true" @ref="canvas"></canvas>
+        <pre class="terminal-frame-text"></pre>
     </div>
     @if (Interactive && session?.Cursor() is { } cursor) {
         <span class="terminal-caret" aria-hidden="true"
@@ -39,7 +40,9 @@
 
     private TerminalPreviewSession? session;
     private ElementReference frame;
-    private string? source;
+    private ElementReference canvas;
+    private TerminalCanvasFrame? source;
+    private bool pendingPaint;
     private string? error;
     private (string Json, int Columns, int Rows, string Theme) current;
     private (int X, int Y, long Buttons)? pointer;
@@ -61,7 +64,7 @@
                 ResetSession();
                 session = new TerminalPreviewSession(TuiDocument.FromJson(Json), Columns, Rows, fullscreen.Themes.ThemeCatalog.Load(Theme));
             }
-            source = session!.Capture();
+            Capture(session!);
             error = null;
         }
         catch (Exception exception) when (exception is not OutOfMemoryException) {
@@ -69,8 +72,24 @@
         }
     }
 
-    protected override Task OnAfterRenderAsync(bool firstRender) =>
-        firstRender ? RefreshFramesAsync() : Task.CompletedTask;
+    protected override Task OnAfterRenderAsync(bool firstRender) {
+        if (pendingPaint && source is { } preview) {
+            pendingPaint = false;
+            ((IJSInProcessRuntime)Browser).InvokeVoid(
+                "fullscreenCanvas.draw", canvas, preview.Columns, preview.Rows,
+                TerminalPreviewSession.CellWidth, TerminalPreviewSession.CellHeight, preview.Cells, preview.Graphemes);
+        }
+        return firstRender ? RefreshFramesAsync() : Task.CompletedTask;
+    }
+
+    private bool Capture(TerminalPreviewSession active) {
+        if (!active.TryCapture(out var preview)) {
+            return false;
+        }
+        source = preview;
+        pendingPaint = true;
+        return true;
+    }
 
     private async Task RefreshFramesAsync() {
         using var clock = new PeriodicTimer(TimeSpan.FromMilliseconds(125));
@@ -79,9 +98,7 @@
             if (session is { } active) {
                 try {
                     active.Frame();
-                    string frameSource = active.Capture();
-                    if (frameSource != source) {
-                        source = frameSource;
+                    if (Capture(active)) {
                         StateHasChanged();
                     }
                 }
@@ -209,7 +226,7 @@
     private Task Send(TerminalEvent input) {
         if (session is { } active) {
             active.Send(input);
-            source = active.Capture();
+            Capture(active);
         }
         return Task.CompletedTask;
     }
@@ -234,6 +251,7 @@
         session?.Dispose();
         session = null;
         source = null;
+        pendingPaint = false;
         pointer = null;
     }
 }

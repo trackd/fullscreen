@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { normalizeLines, openBrowser, readFrame, repo, serve } from './browser.mjs';
+import { normalizeLines, openBrowser, readFrame, readFramePixels, readFrameSize, repo, serve } from './browser.mjs';
 
 test('standalone WASM imports a layout, renders native input, and copies highlighted PowerShell', { timeout: 60000 }, async t => {
     const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net10.0/publish/wwwroot');
@@ -23,14 +23,13 @@ test('standalone WASM imports a layout, renders native input, and copies highlig
     const frame = page.locator('.terminal-frame');
     await frame.waitFor();
     assert.match(await readFrame(frame), /Contact contract/);
-    assert.match(await readFrame(frame), /viewBox="0 0 600 480"/);
+    assert.deepEqual(await readFrameSize(frame), [600, 480]);
     const size = page.locator('.preview-size');
     await size.getByLabel('Columns').fill('160');
     await size.getByLabel('Columns').press('Tab');
     await size.getByLabel('Rows').fill('72');
     await size.getByLabel('Rows').press('Tab');
-    await frame.locator('svg[viewBox="0 0 1600 1440"]').waitFor();
-    assert.match(await readFrame(frame), /viewBox="0 0 1600 1440"/);
+    assert.deepEqual(await readFrameSize(frame), [1600, 1440]);
     assert.ok(await page.locator('.stage').evaluate(stage =>
         stage.scrollWidth > stage.clientWidth && stage.scrollHeight > stage.clientHeight));
     await frame.click({ position: { x: 15, y: 10 } });
@@ -38,7 +37,7 @@ test('standalone WASM imports a layout, renders native input, and copies highlig
     await size.getByLabel('Rows').fill('512');
     await size.getByLabel('Rows').press('Tab');
     await page.getByText('Use 1–512 columns and rows, up to 65,536 cells in total.').waitFor();
-    assert.match(await readFrame(frame), /viewBox="0 0 1600 1440"/);
+    assert.deepEqual(await readFrameSize(frame), [1600, 1440]);
     await page.getByLabel('Interact').check();
     await frame.focus();
     await page.keyboard.type('Preview only');
@@ -48,9 +47,9 @@ test('standalone WASM imports a layout, renders native input, and copies highlig
     const themes = size.getByLabel('Terminal theme');
     const names = await themes.locator('option').allTextContents();
     assert.ok(names.includes('Light 2026') && names.includes('Dark 2026') && names.length > 10);
-    const dark = await readFrame(frame);
+    const dark = await readFramePixels(frame);
     await themes.selectOption('Light 2026');
-    assert.notEqual(await readFrame(frame), dark);
+    assert.notEqual(await readFramePixels(frame), dark);
 
     const code = page.getByRole('region', { name: 'Generated PowerShell' }).locator('code');
     const shown = normalizeLines(await code.textContent());
@@ -112,12 +111,12 @@ test('new native data controls and layout markers are visible without adding sam
         await page.locator(`[data-control="${type}"]`).click();
     }
 
-    const svg = await readFrame(page.locator('.terminal-frame'));
-    assert.match(svg, /Sample first item/);
-    assert.match(svg, /reserved space/);
-    assert.match(svg, /background layer/);
-    assert.match(svg, />Value</);
-    assert.match(svg, /Application started/);
+    const rendered = await readFrame(page.locator('.terminal-frame'));
+    assert.match(rendered, /Sample first item/);
+    assert.match(rendered, /reserved space/);
+    assert.match(rendered, /background layer/);
+    assert.match(rendered, /\bValue\b/);
+    assert.match(rendered, /Application started/);
     await page.getByRole('button', { name: 'Layout JSON', exact: true }).click();
     const json = JSON.parse(await page.getByRole('textbox', { name: 'Layout JSON' }).inputValue());
     assert.deepEqual(json.State, {});
@@ -144,9 +143,8 @@ test('new native data controls and layout markers are visible without adding sam
         assert.match(preview, new RegExp(`${type} row 0`));
         assert.doesNotMatch(preview, new RegExp(`${type} row 9`));
     }
-    assert.equal(await page.locator('.terminal-frame svg script').count(), 0);
-    assert.equal(await page.locator('.terminal-frame svg style').count(), 0);
-    assert.equal(await page.locator('.terminal-frame svg text').first().evaluate(text => getComputedStyle(text).fontSize), '20px');
+    assert.equal(await page.locator('.terminal-frame svg, .terminal-frame script').count(), 0);
+    assert.equal(await page.locator('.terminal-frame canvas').evaluate(canvas => getComputedStyle(canvas).fontSize), '20px');
 });
 
 test('table previews bound inferred and explicit columns without truncating exported layouts', { timeout: 60000 }, async t => {
@@ -177,6 +175,23 @@ test('table previews bound inferred and explicit columns without truncating expo
         assert.equal(Object.keys(saved.State.rows[0]).length, 256);
         if (explicit) assert.deepEqual(saved.Root.Columns, columns);
     }
+});
+
+test('canvas preview preserves wide glyphs and combining text at their terminal columns', { timeout: 60000 }, async t => {
+    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net10.0/publish/wwwroot');
+    const origin = await serve(t, output);
+    const page = await openBrowser(t, origin);
+    await page.goto(origin);
+    const text = 'A界e\u0301🧑‍💻Z';
+    await page.getByRole('button', { name: 'Edit layout JSON' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Edit layout JSON' });
+    await dialog.getByRole('textbox').fill(JSON.stringify({ Root: { Id: 'text', Type: 'Text', Text: text } }));
+    await dialog.getByRole('button', { name: 'Replace layout' }).click();
+    await dialog.waitFor({ state: 'hidden' });
+    const frame = page.locator('.terminal-frame');
+    assert.equal((await readFrame(frame)).split('\n')[0].normalize(), text.normalize());
+    assert.equal(await frame.locator('svg').count(), 0);
+    assert.deepEqual(await readFrameSize(frame), [600, 480]);
 });
 
 test('standalone WASM searches and opens every template and restores a browser draft', { timeout: 90000 }, async t => {
@@ -222,7 +237,7 @@ test('standalone WASM searches and opens every template and restores a browser d
         await library.waitFor({ state: 'hidden' });
         await page.waitForFunction(text => {
             const frame = document.querySelector('.terminal-frame');
-            return frame?.querySelector('svg')?.textContent.includes(text);
+            return frame?.querySelector('.terminal-frame-text')?.textContent.includes(text);
         }, text, { timeout: 6000 }).catch(error => {
             throw new Error(`${name} did not render ${text}`, { cause: error });
         });
