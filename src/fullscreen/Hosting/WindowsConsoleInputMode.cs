@@ -2,14 +2,11 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace fullscreen.Hosting;
-/// <summary>Preserves the mode from before the terminal backend enables VT input.</summary>
- // XenoAtom.Terminal 2.2.0 enables VT during Initialize, then saves that modified
-// mode when StartInput runs. Remove this scope when upstream preserves the mode
-// from before Initialize. Do not extend it into a second console-input owner.
+/// <summary>Scopes the console input mode used by the startup capability query.</summary>
 internal sealed partial class WindowsConsoleInputMode : IDisposable {
     private readonly nint _handle;
     private bool _restore;
-    internal uint? OriginalMode { get; }
+    private uint? OriginalMode { get; }
 
     private WindowsConsoleInputMode(nint handle, uint? mode) {
         _handle = handle;
@@ -17,7 +14,7 @@ internal sealed partial class WindowsConsoleInputMode : IDisposable {
         _restore = mode.HasValue;
     }
 
-    internal static WindowsConsoleInputMode Capture() {
+    private static WindowsConsoleInputMode Capture() {
         if (!OperatingSystem.IsWindows()) {
             return new(0, null);
         }
