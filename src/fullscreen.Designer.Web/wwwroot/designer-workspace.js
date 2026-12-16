@@ -3,6 +3,8 @@
     const minWidth = 180;
     const maxWidth = 480;
     const initialized = new WeakSet();
+    const defaultControlsWidth = 250;
+    const defaultPropertiesWidth = 255;
 
     function clampWidth(width) {
         return Math.min(maxWidth, Math.max(minWidth, Math.round(width)));
@@ -24,8 +26,8 @@
             source: saved?.source !== false,
             focus: saved?.focus === true,
             collapsed: saved?.collapsed ?? {},
-            controlsWidth: Number.isFinite(saved?.controlsWidth) ? clampWidth(saved.controlsWidth) : 250,
-            propertiesWidth: Number.isFinite(saved?.propertiesWidth) ? clampWidth(saved.propertiesWidth) : 255
+            controlsWidth: Number.isFinite(saved?.controlsWidth) ? clampWidth(saved.controlsWidth) : defaultControlsWidth,
+            propertiesWidth: Number.isFinite(saved?.propertiesWidth) ? clampWidth(saved.propertiesWidth) : defaultPropertiesWidth
         };
         const menu = workspace.querySelector('.workspace-menu');
         menu.addEventListener('keydown', event => {
@@ -95,11 +97,30 @@
             });
         }
 
-        for (const panel of workspace.querySelectorAll('[data-workspace-panel]')) {
+        const panels = workspace.querySelectorAll('[data-workspace-panel]');
+        menu.querySelector('[data-workspace-reset]').addEventListener('click', () => {
+            Object.assign(state, {
+                controls: true,
+                properties: true,
+                settings: true,
+                source: true,
+                focus: false,
+                collapsed: {},
+                controlsWidth: defaultControlsWidth,
+                propertiesWidth: defaultPropertiesWidth
+            });
+            for (const panel of panels) panel.open = true;
+            render();
+            persist();
+            menu.open = false;
+            menu.querySelector('summary').focus();
+        });
+
+        for (const panel of panels) {
             const name = panel.dataset.workspacePanel;
             panel.open = state.collapsed[name] !== true;
             panel.addEventListener('toggle', () => {
-                if (state.collapsed[name] === !panel.open) return;
+                if ((state.collapsed[name] === true) === !panel.open) return;
                 state.collapsed[name] = !panel.open;
                 render();
                 persist();

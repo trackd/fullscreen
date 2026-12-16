@@ -20,6 +20,12 @@ test('installed VSIX edits and saves a layout that Show-TuiDesigner reopens', { 
     page.setDefaultTimeout(15000);
     const tab = page.locator('.tab.active').filter({ hasText: 'contact.tui.json' });
     await tab.waitFor();
+    await page.keyboard.press('F1');
+    const commandInput = page.locator('.quick-input-widget input');
+    await commandInput.fill('>fullscreen Designer');
+    await page.getByRole('option', { name: /New TUI Layout/ }).waitFor();
+    await page.getByRole('option', { name: /Open TUI Layout/ }).waitFor();
+    await page.keyboard.press('Escape');
     const original = JSON.parse(await readFile(layout, 'utf8'));
 
     const editor = await waitFor(async () => {

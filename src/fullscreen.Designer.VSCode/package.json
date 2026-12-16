@@ -2,7 +2,7 @@
   "name": "fullscreen-designer",
   "displayName": "fullscreen Designer",
   "description": "Design terminal interfaces in VS Code with drag-and-drop controls, interactive previews, and export to PowerShell or XenoAtom C#.",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "publisher": "trackd",
   "license": "MIT",
   "icon": "icon.png",
@@ -14,6 +14,15 @@
   "categories": ["Other"],
   "main": "./extension.cjs",
   "contributes": {
+    "commands": [
+      { "command": "fullscreen.designer.newLayout", "title": "New TUI Layout", "category": "fullscreen Designer" },
+      { "command": "fullscreen.designer.openLayout", "title": "Open TUI Layout", "category": "fullscreen Designer" }
+    ],
+    "menus": {
+      "explorer/context": [
+        { "command": "fullscreen.designer.openLayout", "when": "!explorerResourceIsFolder && resourceFilename =~ /\\.tui\\.json$/i", "group": "navigation" }
+      ]
+    },
     "customEditors": [{
       "viewType": "fullscreen.designer",
       "displayName": "fullscreen Designer",

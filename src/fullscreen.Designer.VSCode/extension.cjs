@@ -60,12 +60,57 @@ async function openCompanion(layout, layoutName, source, designerColumn) {
     await showPowerShell(uri, designerColumn);
 }
 
+async function openLayout(uri) {
+    if (!uri) {
+        [uri] = await vscode.window.showOpenDialog({
+            title: 'Open TUI Layout',
+            filters: { 'TUI layouts': ['tui.json'] }
+        }) ?? [];
+    }
+    if (!uri) return;
+    if (!/\.tui\.json$/i.test(uri.path)) {
+        await vscode.window.showErrorMessage('Choose a .tui.json file to open in fullscreen Designer.');
+        return;
+    }
+    await vscode.commands.executeCommand('vscode.openWith', uri, viewType);
+}
+
+async function newLayout() {
+    const folder = vscode.workspace.workspaceFolders?.[0]?.uri;
+    const destination = await vscode.window.showSaveDialog({
+        title: 'New TUI Layout',
+        defaultUri: folder && vscode.Uri.joinPath(folder, 'Untitled.tui.json'),
+        filters: { 'TUI layouts': ['tui.json'] }
+    });
+    if (!destination) return;
+    const uri = /\.tui\.json$/i.test(destination.path)
+        ? destination
+        : destination.with({ path: destination.path.replace(/\.json$/i, '') + '.tui.json' });
+    const layout = {
+        Version: 1,
+        Title: 'Untitled TUI',
+        Root: { Id: 'root', Type: 'VStack', Spacing: 1 }
+    };
+    const edit = new vscode.WorkspaceEdit();
+    edit.createFile(uri, {
+        overwrite: false,
+        contents: Buffer.from(JSON.stringify(layout, null, 2) + '\n', 'utf8')
+    });
+    if (!await vscode.workspace.applyEdit(edit)) {
+        await vscode.window.showErrorMessage('Could not create the layout. Choose a new filename and try again.');
+        return;
+    }
+    await openLayout(uri);
+}
+
 function activate(context) {
     const assets = vscode.Uri.joinPath(context.extensionUri, 'media');
     const previews = new Map();
     const previewChanged = new vscode.EventEmitter();
     context.subscriptions.push(
         previewChanged,
+        vscode.commands.registerCommand('fullscreen.designer.newLayout', newLayout),
+        vscode.commands.registerCommand('fullscreen.designer.openLayout', openLayout),
         vscode.workspace.registerTextDocumentContentProvider(previewScheme, {
             onDidChange: previewChanged.event,
             provideTextDocumentContent: uri => previews.get(uri.toString()) ?? ''

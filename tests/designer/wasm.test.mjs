@@ -598,4 +598,16 @@ test('workspace panels collapse, resize, and restore without changing the layout
     await page.getByRole('searchbox', { name: 'Search controls' }).waitFor();
     await page.getByRole('searchbox', { name: 'Search layers' }).waitFor();
     await page.getByLabel('App title').waitFor();
+    await leftDock.click();
+    await panel('source').click();
+    await menu.click();
+    await focus.click();
+    await page.getByRole('button', { name: 'Reset workspace layout' }).click();
+    assert.equal(await leftDock.getAttribute('aria-expanded'), 'true');
+    assert.equal(await width('#workspace-controls'), 250);
+    assert.equal(await page.getByRole('separator', { name: 'Resize Properties' }).getAttribute('aria-valuenow'), '255');
+    assert.equal(await page.locator('.dock-panel[open]').count(), 3);
+    await columns.waitFor();
+    await page.getByRole('button', { name: 'Layout JSON', exact: true }).click();
+    assert.equal(await json.inputValue(), original);
 });

@@ -21,12 +21,14 @@ editor inside VS Code.
 
 ## Get started
 
-1. In VS Code, open a `.tui.json` file, or create one containing `{}`. Choose
-   **Open With → fullscreen Designer**.
+1. In the Command Palette, run **fullscreen Designer: New TUI Layout** to
+   create a file and open it in the designer. Use **fullscreen Designer: Open TUI Layout**
+   for an existing file, or right-click a `.tui.json` file in Explorer and choose
+   **Open TUI Layout**.
 2. Select **Templates** to pick an example, or **Blank layout** to start from
    scratch. Save your changes with **File → Save**.
 
-Use the chevrons on the inside edges of the sidebars to collapse each dock to a slim rail. Click the rail chevron to reopen the dock. **Controls**, **Layers**, and **Generated code** also have their own header chevrons. Open **Panels** in the layout preview to hide either sidebar, the preview settings, or the generated code. **Focus preview** hides all four and gives the terminal more room. Toggle it again to restore your previous view. In a wide editor, drag a divider or focus it and use the arrow keys to resize a sidebar.
+Use the chevrons on the inside edges of the sidebars to collapse each dock to a slim rail. Click the rail chevron to reopen the dock. **Controls**, **Layers**, and **Generated code** also have their own header chevrons. Open **Panels** in the layout preview to hide either sidebar, the preview settings, or the generated code. **Focus preview** hides all four and gives the terminal more room. Toggle it again to restore your previous view. **Reset workspace layout** restores the default panel visibility and sidebar widths. In a wide editor, drag a divider or focus it and use the arrow keys to resize a sidebar.
 
 ## Run your design
 
