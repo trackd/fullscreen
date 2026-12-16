@@ -12,7 +12,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Templates/*.json" LogicalName="Templates/%(Filename)%(Extension)" />
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.16" />
-    <PackageReference Include="XenoAtom.Terminal.UI" Version="3.10.0" />
+    <PackageReference Include="XenoAtom.Terminal.UI" Version="3.12.0" />
     <!-- Preserve the models and controls fullscreen discovers through reflection. -->
     <TrimmerRootAssembly Include="fullscreen.Designer.Web" />
     <TrimmerRootAssembly Include="XenoAtom.Terminal.UI" />

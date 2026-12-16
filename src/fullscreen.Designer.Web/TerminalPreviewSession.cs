@@ -12,6 +12,7 @@ using XenoAtom.Terminal.UI.Controls;
 using XenoAtom.Terminal.UI.Hosting;
 using XenoAtom.Terminal.UI.Rendering;
 using XenoAtom.Terminal.UI.Styling;
+using XenoAtom.Terminal.UI.Testing;
 
 namespace fullscreen.Designer.Web;
 
@@ -24,18 +25,18 @@ internal sealed class TerminalPreviewSession : IDisposable {
         return comparison == 0 ? StringComparer.Ordinal.Compare(right, left) : comparison;
     });
 
-    // The pinned XenoAtom package exposes frame stepping internally, like fullscreen's PTY-free tests.
-    private static readonly MethodInfo BeginRun = FindStep("BeginRun");
-    private static readonly MethodInfo EndRun = FindStep("EndRun");
-    private static readonly MethodInfo HandleTerminalEvent = FindStep("HandleTerminalEvent");
-    private static readonly MethodInfo TryGetDesiredCursor = FindStep("TryGetDesiredCursor");
+    // TerminalScreen excludes the cursor used by interactive text controls.
+    private delegate bool GetCursor(out int column, out int row);
+    private static readonly MethodInfo CursorMethod = typeof(TerminalApp)
+        .GetMethod("TryGetDesiredCursor", BindingFlags.Instance | BindingFlags.NonPublic)!;
     private readonly Dictionary<Visual, string> controlIds = [];
     private readonly Dictionary<string, Visual> visualIds = new(StringComparer.OrdinalIgnoreCase);
     private readonly PreviewOutput output = new();
     private readonly VirtualTerminalBackend backend;
     private readonly TerminalSession terminalSession;
     private readonly TerminalApp app;
-    private readonly Action<long?> tick;
+    private readonly TerminalAppDriver driver;
+    private readonly GetCursor getCursor;
     private readonly Visual root;
     private readonly TerminalCanvasFrame canvas;
     private readonly Func<CellBuffer> readBuffer;
@@ -61,10 +62,11 @@ internal sealed class TerminalPreviewSession : IDisposable {
             EnableMouse = true,
             EnableBracketedPaste = false
         });
-        tick = FindStep("Tick").CreateDelegate<Action<long?>>(app);
-        readBuffer = TerminalCanvasFrame.ReadBuffer.CreateDelegate<Func<CellBuffer>>(app);
+        driver = new TerminalAppDriver(app);
         try {
-            BeginRun.Invoke(app, null);
+            getCursor = CursorMethod.CreateDelegate<GetCursor>(app);
+            readBuffer = TerminalCanvasFrame.ReadBuffer.CreateDelegate<Func<CellBuffer>>(app);
+            driver.Start();
             Frame();
         }
         catch {
@@ -358,7 +360,7 @@ internal sealed class TerminalPreviewSession : IDisposable {
     }
 
     internal void Send(TerminalEvent input) {
-        HandleTerminalEvent.Invoke(app, [input]);
+        backend.PushEvent(input);
         Frame();
     }
 
@@ -366,17 +368,13 @@ internal sealed class TerminalPreviewSession : IDisposable {
 
     internal void Resize(int columns, int rows) {
         capturedVersion = -1;
-        var size = new TerminalSize(columns, rows);
-        backend.SetSize(size);
-        Send(new TerminalResizeEvent { Size = size });
+        driver.Resize(columns, rows);
     }
 
-    internal (int X, int Y)? Cursor() {
-        object?[] position = [0, 0];
-        return TryGetDesiredCursor.Invoke(app, position) is true ? ((int)position[0]!, (int)position[1]!) : null;
-    }
+    internal (int X, int Y)? Cursor() =>
+        getCursor(out int column, out int row) ? (column, row) : null;
 
-    internal void Frame() => tick(null);
+    internal void Frame() => driver.Tick();
 
     // The preview reads cells from TerminalApp, so the ANSI output only signals a changed frame.
     private sealed class PreviewOutput : TextWriter {
@@ -387,13 +385,9 @@ internal sealed class TerminalPreviewSession : IDisposable {
         public override void Write(ReadOnlySpan<char> buffer) => Version++;
     }
 
-    private static MethodInfo FindStep(string name) =>
-        typeof(TerminalApp).GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)
-        ?? throw new InvalidOperationException($"XenoAtom frame stepping method '{name}' is unavailable.");
-
     public void Dispose() {
         try {
-            EndRun.Invoke(app, null);
+            driver.Dispose();
         }
         finally {
             try {

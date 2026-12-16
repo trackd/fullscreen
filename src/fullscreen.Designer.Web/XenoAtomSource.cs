@@ -98,7 +98,7 @@ internal sealed partial class XenoAtomSource(TuiDocument document, ThemePalette 
     private string WriteImports() {
         var imports = new StringBuilder("""
             #:property TargetFramework=net10.0
-            #:package XenoAtom.Terminal.UI@3.10.0
+            #:package XenoAtom.Terminal.UI@3.12.0
 
             using XenoAtom.Terminal;
             using XenoAtom.Terminal.UI;

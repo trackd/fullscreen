@@ -1,12 +1,11 @@
 using fullscreen.Themes;
-using System.Diagnostics;
-using System.Reflection;
 using fullscreen.Custom;
 using XenoAtom.Terminal;
 using XenoAtom.Terminal.Backends;
 using XenoAtom.Terminal.UI;
 using XenoAtom.Terminal.UI.Controls;
 using XenoAtom.Terminal.UI.Hosting;
+using XenoAtom.Terminal.UI.Testing;
 using XenoAtom.Terminal.UI.Rendering;
 
 namespace fullscreen.Tests;
@@ -34,39 +33,36 @@ public sealed class DesignerInteractionTests {
     [DataRow(false)]
     public async Task PaletteClickAndDragPlaceAControlInThePreview(bool drag) {
         using var designer = new TuiDesignerApp(TuiDocument.Starter(), (_, _) => { });
-        using var backend = new InMemoryTerminalBackend(new TerminalSize(180, 48));
+        using var backend = new VirtualTerminalBackend(TextWriter.Null, TextWriter.Null, new TerminalSize(180, 48));
         using var session = Terminal.Open(backend, new TerminalOptions { ImplicitStartInput = true }, force: true);
         await using var terminal = new TerminalApp(designer.Root, session.Instance, new TerminalAppOptions { HostKind = TerminalHostKind.Fullscreen, EnableMouse = true });
-        long timestamp = Stopwatch.GetTimestamp();
+        using var driver = new TerminalAppDriver(terminal);
         void Tick() {
             designer.Tick();
-            timestamp += Stopwatch.Frequency / 100;
-            typeof(TerminalApp).GetMethod("Tick", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(terminal, [timestamp]);
+            driver.Tick(TimeSpan.FromMilliseconds(10));
         }
-        typeof(TerminalApp).GetMethod("BeginRun", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(terminal, null);
-        try {
-            Tick();
-            designer.Root.EnumerateVisualsDepthFirst().OfType<TextBox>().Single(input => input.Placeholder == "Search controls").Text = "Button";
-            Tick();
-            var palette = designer.Root.EnumerateVisualsDepthFirst().OfType<TextBlock>().First(item => item.Text == "Button" && item.Parent is Button);
-            var target = designer.Preview.EnumerateVisualsDepthFirst().OfType<TextBlock>().First(item => item.Text == "Welcome to your TUI");
-            void Send(TerminalMouseKind kind, int x, int y) {
-                backend.PushEvent(new TerminalMouseEvent { Kind = kind, Button = TerminalMouseButton.Left, X = x, Y = y });
-                for (int i = 0; i < 15; i++) {
-                    Tick();
-                    Thread.Sleep(2);
-                }
+        driver.Start();
+        Tick();
+        designer.Root.EnumerateVisualsDepthFirst().OfType<TextBox>().Single(input => input.Placeholder == "Search controls").Text = "Button";
+        Tick();
+        var palette = designer.Root.EnumerateVisualsDepthFirst().OfType<TextBlock>().First(item => item.Text == "Button" && item.Parent is Button);
+        var target = designer.Preview.EnumerateVisualsDepthFirst().OfType<TextBlock>().First(item => item.Text == "Welcome to your TUI");
+        StringAssert.Contains(driver.Screen.GetText(), "Submit");
+        void Send(TerminalMouseKind kind, int x, int y) {
+            backend.PushEvent(new TerminalMouseEvent { Kind = kind, Button = TerminalMouseButton.Left, X = x, Y = y });
+            for (int i = 0; i < 15; i++) {
+                Tick();
+                Thread.Sleep(2);
             }
-            Send(TerminalMouseKind.Down, palette.Bounds.X + 1, palette.Bounds.Y);
-            if (drag) {
-                Send(TerminalMouseKind.Move, target.Bounds.X + 1, target.Bounds.Y);
-            }
+        }
+        Send(TerminalMouseKind.Down, palette.Bounds.X + 1, palette.Bounds.Y);
+        if (drag) {
+            Send(TerminalMouseKind.Move, target.Bounds.X + 1, target.Bounds.Y);
+        }
 
-            Send(TerminalMouseKind.Up, drag ? target.Bounds.X + 1 : palette.Bounds.X + 1, drag ? target.Bounds.Y : palette.Bounds.Y);
-            Assert.IsTrue(SpinWait.SpinUntil(() => { Tick(); return designer.Document.Root.Children.Count == 4; }, 3000));
-            Assert.IsTrue(designer.Document.Root.Children.Any(node => node.Type == "Button" && node.Id != "submit"));
-        }
-        finally { typeof(TerminalApp).GetMethod("EndRun", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(terminal, null); }
+        Send(TerminalMouseKind.Up, drag ? target.Bounds.X + 1 : palette.Bounds.X + 1, drag ? target.Bounds.Y : palette.Bounds.Y);
+        Assert.IsTrue(SpinWait.SpinUntil(() => { Tick(); return designer.Document.Root.Children.Count == 4; }, 3000));
+        Assert.IsTrue(designer.Document.Root.Children.Any(node => node.Type == "Button" && node.Id != "submit"));
     }
     [TestMethod]
     public void StylingSurvivesRoundTrip() {

@@ -10,6 +10,7 @@ namespace fullscreen.Designer.Web;
 internal sealed class TerminalCanvasFrame(Color foreground, Color background) {
     private const BindingFlags Internal = BindingFlags.Instance | BindingFlags.NonPublic;
     private const int CellBytes = 16;
+    // TerminalScreen materializes a string for each non-space scalar. Read spans for the canvas hot path.
     private delegate ReadOnlySpan<T> ReadCells<T>(CellBuffer buffer);
     private static readonly ReadCells<int> ReadScalars =
         typeof(CellBuffer).GetProperty("UnsafeScalars", Internal)!.GetMethod!.CreateDelegate<ReadCells<int>>();
