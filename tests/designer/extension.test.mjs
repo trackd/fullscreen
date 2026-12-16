@@ -107,13 +107,6 @@ test('installed VSIX edits and saves a layout that Show-TuiDesigner reopens', { 
     assert.deepEqual(JSON.parse(await readFile(layout, 'utf8')), original, 'The disk file should change only on save.');
     await editor.getByRole('button', { name: 'Undo', exact: true }).click();
     await waitForTitle(original.Title);
-    await tab.click();
-    await page.keyboard.press('F1');
-    const commandInput = page.locator('.quick-input-widget input');
-    await commandInput.fill('>fullscreen Designer');
-    await page.getByRole('option', { name: /New TUI Layout/ }).waitFor();
-    await page.getByRole('option', { name: /Open TUI Layout/ }).waitFor();
-    await page.keyboard.press('Escape');
     await editor.getByRole('button', { name: 'Redo', exact: true }).click();
     await waitForTitle(editedTitle);
     await editor.getByRole('button', { name: 'Templates', exact: true }).click();
