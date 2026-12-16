@@ -9,6 +9,9 @@ updates:
       - /tests/fullscreen.Tests
     schedule:
       interval: weekly
+    ignore:
+      # Match the Spectre assembly supplied by PwshSpectreConsole.
+      - dependency-name: Spectre.Console
 
   - package-ecosystem: npm
     directories:
