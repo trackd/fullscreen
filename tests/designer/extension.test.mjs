@@ -214,7 +214,18 @@ test('installed VSIX edits and saves a layout that Show-TuiDesigner reopens', { 
     await editor.locator('[data-control="CheckBox"]').click();
     const csharpSource = editor.getByRole('textbox', { name: 'C# source' });
     const source = await csharpSource.inputValue();
-    assert.match(source, /^#:property TargetFramework=net10.0\r?\n#:package XenoAtom\.Terminal\.UI@/);
+    const pinnedVersion = async project => {
+        const manifest = await readFile(new URL(project, import.meta.url), 'utf8');
+        return manifest.match(/<PackageReference Include="XenoAtom\.Terminal\.UI" Version="([^"]+)"/)?.[1];
+    };
+    const [designerVersion, moduleVersion] = await Promise.all([
+        pinnedVersion('../../src/fullscreen.Designer.Web/fullscreen.Designer.Web.csproj'),
+        pinnedVersion('../../src/fullscreen/fullscreen.csproj')
+    ]);
+    assert.ok(designerVersion, 'The Designer should pin XenoAtom.Terminal.UI.');
+    assert.equal(designerVersion, moduleVersion, 'The Designer and module should use the same XenoAtom.Terminal.UI version.');
+    const exportedVersion = source.match(/^#:property TargetFramework=net10\.0\r?\n#:package XenoAtom\.Terminal\.UI@([^\r\n]+)/)?.[1];
+    assert.equal(exportedVersion, designerVersion, 'Generated C# should use the Designer version of XenoAtom.Terminal.UI.');
     assert.match(source, /new TextArea\([^\r\n]*\)\s*\{\s*MinHeight = 4,\s*MaxHeight = 4,\s*AcceptTab = false,/);
     assert.match(source, /new CheckBox\(/);
 
