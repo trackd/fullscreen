@@ -12,6 +12,9 @@ updates:
     ignore:
       # Match the Spectre assembly supplied by PwshSpectreConsole.
       - dependency-name: Spectre.Console
+      # Compile-only references. PowerShell supplies both assemblies at runtime.
+      - dependency-name: Markdig.Signed
+      - dependency-name: System.Management.Automation
 
   - package-ecosystem: npm
     directories:
