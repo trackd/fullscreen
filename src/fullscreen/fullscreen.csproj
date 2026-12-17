@@ -15,7 +15,7 @@
     <InternalsVisibleTo Include="fullscreen.Tests" />
     <ProjectReference Include="../fullscreen.Collector/fullscreen.Collector.csproj" />
     <PackageReference Include="XenoAtom.Terminal.UI" Version="3.12.0" />
-    <PackageReference Include="System.Management.Automation" Version="7.6.10" PrivateAssets="all"
+    <PackageReference Include="System.Management.Automation" Version="7.7.1" PrivateAssets="all"
       ExcludeAssets="runtime" />
     <ProjectReference Include="../fullscreen.ALC/fullscreen.ALC.csproj" />
     <!-- Compile against PowerShell's parser; use the host's assembly at runtime. -->
