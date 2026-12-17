@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Reflection;
 using fullscreen.Custom;
 using XenoAtom.Terminal;
@@ -6,6 +5,7 @@ using XenoAtom.Terminal.Backends;
 using XenoAtom.Terminal.UI;
 using XenoAtom.Terminal.UI.Controls;
 using XenoAtom.Terminal.UI.Hosting;
+using XenoAtom.Terminal.UI.Testing;
 using XenoAtom.Terminal.UI.Rendering;
 
 namespace fullscreen.Tests;
@@ -119,48 +119,44 @@ public sealed class DesignerWorkflowTests {
     [TestMethod]
     public async Task SearchKeyboardActivationAndResponsivePanesKeepThePreviewUsable() {
         using var designer = new TuiDesignerApp(TuiDocument.Starter(), (_, _) => { });
-        using var backend = new InMemoryTerminalBackend(new TerminalSize(100, 40));
+        using var backend = new VirtualTerminalBackend(TextWriter.Null, TextWriter.Null, new TerminalSize(100, 40));
         using var session = Terminal.Open(backend, new TerminalOptions { ImplicitStartInput = true }, force: true);
         await using var app = new TerminalApp(designer.Root, session.Instance, new TerminalAppOptions { HostKind = TerminalHostKind.Fullscreen, EnableMouse = true });
-        long time = Stopwatch.GetTimestamp();
+        using var driver = new TerminalAppDriver(app);
         void Tick() {
             designer.Tick();
-            time += Stopwatch.Frequency / 100;
-            typeof(TerminalApp).GetMethod("Tick", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(app, [time]);
+            driver.Tick(TimeSpan.FromMilliseconds(10));
         }
         void Send(TerminalEvent input, Func<bool> observed) {
             backend.PushEvent(input);
             Assert.IsTrue(SpinWait.SpinUntil(() => { Tick(); return observed(); }, 3000));
         }
-        typeof(TerminalApp).GetMethod("BeginRun", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(app, null);
-        try {
-            Tick();
-            Tick();
-            Assert.IsGreaterThan(50, designer.Preview.Bounds.Width);
-            var search = designer.Root.EnumerateVisualsDepthFirst().OfType<TextBox>().Single(input => input.Placeholder == "Search controls");
-            search.Text = "Button";
-            Tick();
-            app.Focus(search);
-            Send(new TerminalKeyEvent { Key = TerminalKey.Enter }, () => designer.Document.Root.Children.Count == 4);
-            Assert.AreEqual("Button", designer.Document.Root.Children[^1].Type);
-            search.Text = "no-such-control";
-            Tick();
-            Assert.IsTrue(designer.Root.EnumerateVisualsDepthFirst().OfType<TextBlock>().Single(text => text.Text == "No matching controls").IsVisible);
-            Send(new TerminalKeyEvent { Key = TerminalKey.F3 }, () => app.FocusedElement == Editor(designer, "Id"));
-            Assert.IsTrue(search.Parent!.Parent!.IsVisible, "Properties must not hide the right-hand control list.");
-            Assert.IsGreaterThan(50, designer.Preview.Bounds.Width);
-            backend.SetSize(new TerminalSize(180, 48));
-            Assert.IsTrue(SpinWait.SpinUntil(() => { Tick(); return designer.Root.Bounds.Width == 180; }, 3000));
-            Tick();
-            Tick();
-            Assert.IsGreaterThan(100, designer.Preview.Bounds.Width);
-            designer.SetMinimal(true);
-            Tick();
-            Assert.IsGreaterThan(150, designer.Preview.Bounds.Width);
-            designer.SetMinimal(false);
-            Tick();
-            Assert.IsGreaterThan(100, designer.Preview.Bounds.Width);
-        }
-        finally { typeof(TerminalApp).GetMethod("EndRun", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(app, null); }
+        driver.Start();
+        Tick();
+        Tick();
+        Assert.IsGreaterThan(50, designer.Preview.Bounds.Width);
+        var search = designer.Root.EnumerateVisualsDepthFirst().OfType<TextBox>().Single(input => input.Placeholder == "Search controls");
+        search.Text = "Button";
+        Tick();
+        app.Focus(search);
+        Send(new TerminalKeyEvent { Key = TerminalKey.Enter }, () => designer.Document.Root.Children.Count == 4);
+        Assert.AreEqual("Button", designer.Document.Root.Children[^1].Type);
+        search.Text = "no-such-control";
+        Tick();
+        Assert.IsTrue(designer.Root.EnumerateVisualsDepthFirst().OfType<TextBlock>().Single(text => text.Text == "No matching controls").IsVisible);
+        Send(new TerminalKeyEvent { Key = TerminalKey.F3 }, () => app.FocusedElement == Editor(designer, "Id"));
+        Assert.IsTrue(search.Parent!.Parent!.IsVisible, "Properties must not hide the right-hand control list.");
+        Assert.IsGreaterThan(50, designer.Preview.Bounds.Width);
+        driver.Resize(180, 48);
+        Assert.IsTrue(SpinWait.SpinUntil(() => { Tick(); return designer.Root.Bounds.Width == 180; }, 3000));
+        Tick();
+        Tick();
+        Assert.IsGreaterThan(100, designer.Preview.Bounds.Width);
+        designer.SetMinimal(true);
+        Tick();
+        Assert.IsGreaterThan(150, designer.Preview.Bounds.Width);
+        designer.SetMinimal(false);
+        Tick();
+        Assert.IsGreaterThan(100, designer.Preview.Bounds.Width);
     }
 }

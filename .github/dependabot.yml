@@ -1,0 +1,26 @@
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directories:
+      - /src/fullscreen
+      - /src/fullscreen.ALC
+      - /src/fullscreen.Collector
+      - /src/fullscreen.Designer.Web
+      - /tests/fullscreen.Tests
+    schedule:
+      interval: weekly
+    ignore:
+      # Match the Spectre assembly supplied by PwshSpectreConsole.
+      - dependency-name: Spectre.Console
+
+  - package-ecosystem: npm
+    directories:
+      - /src/fullscreen.Designer.VSCode
+      - /tests/designer
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

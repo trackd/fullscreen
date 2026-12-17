@@ -65,7 +65,6 @@ public static class FullscreenHost {
                 }
             });
             var terminalOptions = CreateTerminalOptions();
-            using var inputMode = WindowsConsoleInputMode.Capture();
             using var output = ConsoleFrameOutput.Install();
             if (output is not null) {
                 // Preserve the scoped writer: the default backend's UTF-8 setup

@@ -20,12 +20,7 @@ test('installed VSIX edits and saves a layout that Show-TuiDesigner reopens', { 
     page.setDefaultTimeout(15000);
     const tab = page.locator('.tab.active').filter({ hasText: 'contact.tui.json' });
     await tab.waitFor();
-    await page.keyboard.press('F1');
-    const commandInput = page.locator('.quick-input-widget input');
-    await commandInput.fill('>fullscreen Designer');
-    await page.getByRole('option', { name: /New TUI Layout/ }).waitFor();
-    await page.getByRole('option', { name: /Open TUI Layout/ }).waitFor();
-    await page.keyboard.press('Escape');
+
     const original = JSON.parse(await readFile(layout, 'utf8'));
 
     const editor = await waitFor(async () => {
@@ -57,6 +52,13 @@ test('installed VSIX edits and saves a layout that Show-TuiDesigner reopens', { 
         expected
     );
     await waitForTitle(original.Title);
+    await tab.click();
+    await page.keyboard.press('F1');
+    const commandInput = page.locator('.quick-input-widget input');
+    await commandInput.fill('>fullscreen Designer');
+    await page.getByRole('option', { name: /New TUI Layout/ }).waitFor();
+    await page.getByRole('option', { name: /Open TUI Layout/ }).waitFor();
+    await page.keyboard.press('Escape');
     assert.equal(await page.locator('.tab.active.dirty').count(), 0, 'Opening a layout must not mark it as modified.');
 
     const panels = editor.locator('.workspace-menu summary');
@@ -212,7 +214,18 @@ test('installed VSIX edits and saves a layout that Show-TuiDesigner reopens', { 
     await editor.locator('[data-control="CheckBox"]').click();
     const csharpSource = editor.getByRole('textbox', { name: 'C# source' });
     const source = await csharpSource.inputValue();
-    assert.match(source, /^#:property TargetFramework=net10.0\r?\n#:package XenoAtom\.Terminal\.UI@/);
+    const pinnedVersion = async project => {
+        const manifest = await readFile(new URL(project, import.meta.url), 'utf8');
+        return manifest.match(/<PackageReference Include="XenoAtom\.Terminal\.UI" Version="([^"]+)"/)?.[1];
+    };
+    const [designerVersion, moduleVersion] = await Promise.all([
+        pinnedVersion('../../src/fullscreen.Designer.Web/fullscreen.Designer.Web.csproj'),
+        pinnedVersion('../../src/fullscreen/fullscreen.csproj')
+    ]);
+    assert.ok(designerVersion, 'The Designer should pin XenoAtom.Terminal.UI.');
+    assert.equal(designerVersion, moduleVersion, 'The Designer and module should use the same XenoAtom.Terminal.UI version.');
+    const exportedVersion = source.match(/^#:property TargetFramework=net10\.0\r?\n#:package XenoAtom\.Terminal\.UI@([^\r\n]+)/)?.[1];
+    assert.equal(exportedVersion, designerVersion, 'Generated C# should use the Designer version of XenoAtom.Terminal.UI.');
     assert.match(source, /new TextArea\([^\r\n]*\)\s*\{\s*MinHeight = 4,\s*MaxHeight = 4,\s*AcceptTab = false,/);
     assert.match(source, /new CheckBox\(/);
 

@@ -14,7 +14,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="fullscreen.Tests" />
     <ProjectReference Include="../fullscreen.Collector/fullscreen.Collector.csproj" />
-    <PackageReference Include="XenoAtom.Terminal.UI" Version="3.10.0" />
+    <PackageReference Include="XenoAtom.Terminal.UI" Version="3.12.0" />
     <PackageReference Include="System.Management.Automation" Version="7.6.10" PrivateAssets="all"
       ExcludeAssets="runtime" />
     <ProjectReference Include="../fullscreen.ALC/fullscreen.ALC.csproj" />

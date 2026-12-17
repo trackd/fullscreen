@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Reflection;
 using fullscreen.Custom;
 using XenoAtom.Terminal;
@@ -6,6 +5,7 @@ using XenoAtom.Terminal.Backends;
 using XenoAtom.Terminal.UI;
 using XenoAtom.Terminal.UI.Controls;
 using XenoAtom.Terminal.UI.Hosting;
+using XenoAtom.Terminal.UI.Testing;
 using XenoAtom.Terminal.UI.Rendering;
 
 namespace fullscreen.Tests;
@@ -35,31 +35,32 @@ public sealed class DesignerUxTests {
         return null;
     }
     internal sealed class UiSession : IAsyncDisposable {
-        private readonly InMemoryTerminalBackend _backend;
+        private readonly VirtualTerminalBackend _backend;
         private readonly TerminalSession _session;
         private readonly Action _tick;
-        private long _time = Stopwatch.GetTimestamp();
+        private readonly StringWriter _output = new();
+        private readonly TerminalAppDriver _driver;
         public TerminalApp App {
             get;
         }
-        public string Output => _backend.GetOutText();
+        public string Output => _output.ToString();
         public UiSession(Visual root, Action tick, int width = 120, int height = 40) {
             _tick = tick;
-            _backend = new(new TerminalSize(width, height));
+            _backend = new(_output, TextWriter.Null, new TerminalSize(width, height));
             _session = Terminal.Open(_backend, new TerminalOptions { ImplicitStartInput = true }, force: true);
             App = new TerminalApp(root, _session.Instance, new TerminalAppOptions { HostKind = TerminalHostKind.Fullscreen, EnableMouse = true });
-            typeof(TerminalApp).GetMethod("BeginRun", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(App, null);
+            _driver = new TerminalAppDriver(App);
+            _driver.Start();
             Tick();
             Tick();
         }
         public void Tick() {
             _tick();
-            _time += Stopwatch.Frequency / 100;
-            typeof(TerminalApp).GetMethod("Tick", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(App, [_time]);
+            _driver.Tick(TimeSpan.FromMilliseconds(10));
         }
         public void Key(TerminalKey key, Func<bool> observed, TerminalModifiers modifiers = default, char? character = null) {
             _backend.PushEvent(new TerminalKeyEvent { Key = key, Modifiers = modifiers, Char = character });
-            Assert.IsTrue(SpinWait.SpinUntil(() => { Tick(); return observed(); }, 3000), $"Key {key} did not reach expected state. Focus={App.FocusedElement?.GetType().Name}, dialogs={App.Root.EnumerateVisualsDepthFirst().OfType<Dialog>().Count()}. {_backend.GetOutText()[^Math.Min(500, _backend.GetOutText().Length)..]}");
+            Assert.IsTrue(SpinWait.SpinUntil(() => { Tick(); return observed(); }, 3000), $"Key {key} did not reach expected state. Focus={App.FocusedElement?.GetType().Name}, dialogs={App.Root.EnumerateVisualsDepthFirst().OfType<Dialog>().Count()}. {Output[^Math.Min(500, Output.Length)..]}");
         }
         public void Text(string text, Func<bool> observed) {
             _backend.PushEvent(new TerminalTextEvent { Text = text });
@@ -80,13 +81,14 @@ public sealed class DesignerUxTests {
             Assert.IsGreaterThan(0, target.Bounds.Width);
             App.Focus(target);
             _backend.PushEvent(new TerminalKeyEvent { Key = TerminalKey.Enter });
-            Assert.IsTrue(SpinWait.SpinUntil(() => { Tick(); return observed(); }, 3000), $"Click did not reach expected state. Focus={App.FocusedElement?.GetType().Name}, dialogs={App.Root.EnumerateVisualsDepthFirst().OfType<Dialog>().Count()}. {_backend.GetOutText()[^Math.Min(500, _backend.GetOutText().Length)..]}");
+            Assert.IsTrue(SpinWait.SpinUntil(() => { Tick(); return observed(); }, 3000), $"Click did not reach expected state. Focus={App.FocusedElement?.GetType().Name}, dialogs={App.Root.EnumerateVisualsDepthFirst().OfType<Dialog>().Count()}. {Output[^Math.Min(500, Output.Length)..]}");
         }
         public async ValueTask DisposeAsync() {
-            typeof(TerminalApp).GetMethod("EndRun", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(App, null);
+            _driver.Dispose();
             await App.DisposeAsync();
             _session.Dispose();
             _backend.Dispose();
+            _output.Dispose();
         }
     }
     [TestMethod]
