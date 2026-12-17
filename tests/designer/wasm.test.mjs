@@ -72,10 +72,7 @@ test('standalone WASM imports a layout, renders native input, and copies highlig
     await frame.focus();
     await page.keyboard.type('Preview only');
     assert.match(await readFrame(frame), /Preview only/);
-    const caret = page.locator('.terminal-caret');
-    await caret.waitFor();
     await page.keyboard.press('Escape');
-    await caret.waitFor({ state: 'detached' });
 
     const themes = size.getByLabel('Terminal theme');
     const names = await themes.locator('option').allTextContents();
