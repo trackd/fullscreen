@@ -72,7 +72,10 @@ test('standalone WASM imports a layout, renders native input, and copies highlig
     await frame.focus();
     await page.keyboard.type('Preview only');
     assert.match(await readFrame(frame), /Preview only/);
+    const caret = page.locator('.terminal-caret');
+    await caret.waitFor();
     await page.keyboard.press('Escape');
+    await caret.waitFor({ state: 'detached' });
 
     const themes = size.getByLabel('Terminal theme');
     const names = await themes.locator('option').allTextContents();
@@ -580,6 +583,20 @@ test('workspace panels collapse, resize, and restore without changing the layout
     assert.ok(await width('#workspace-properties') < 40);
     assert.ok(await width('.stage') > dockWidth);
     await page.getByLabel('App title').waitFor({ state: 'hidden' });
+    await page.setViewportSize({ width: 1400, height: 900 });
+    await columns.fill('120');
+    await columns.press('Tab');
+    await page.waitForFunction(() => {
+        const stage = document.querySelector('.stage');
+        return stage.querySelector('.terminal').offsetWidth >= 1200 && stage.scrollWidth === stage.clientWidth;
+    });
+    const collapsedPadding = await stage.evaluate(element => getComputedStyle(element).paddingInlineStart);
+    assert.ok(parseFloat(collapsedPadding) <= 8);
+    await page.setViewportSize({ width: 650, height: 900 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 650);
+    await leftDock.waitFor();
+    await rightDock.waitFor();
+    await page.setViewportSize({ width: 1600, height: 900 });
     await panel('source').click();
     await json.waitFor({ state: 'hidden' });
     await page.waitForFunction(() => JSON.parse(localStorage.getItem('fullscreen-designer.workspace.v1'))?.collapsed?.source);
