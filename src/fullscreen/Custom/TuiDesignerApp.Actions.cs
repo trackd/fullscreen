@@ -103,9 +103,9 @@ public sealed partial class TuiDesignerApp {
         var candidate = TuiDocument.FromJson(Document.ToJson());
         var rows = Flatten(candidate.Root);
         var selected = rows[_selection];
-        var clone = JsonSerializer.Deserialize<TuiNode>(
-            JsonSerializer.Serialize(selected.Node, TuiDocument.JsonOptions),
-            TuiDocument.JsonOptions
+        var clone = JsonSerializer.Deserialize(
+            JsonSerializer.Serialize(selected.Node, TuiJson.Layout.TuiNode),
+            TuiJson.Layout.TuiNode
         )!;
         var ids = rows.Select(row => row.Node.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var renamed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

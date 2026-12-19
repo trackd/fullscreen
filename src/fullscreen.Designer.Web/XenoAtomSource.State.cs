@@ -38,8 +38,8 @@ internal sealed partial class XenoAtomSource {
             _ => null
         };
         if (property is not null) {
-            Type propertyType = type.GetProperty(property)!.PropertyType;
-            var json = System.Text.Json.JsonSerializer.SerializeToElement(state);
+            Type propertyType = NativeTuiControls.ConfigurableProperties(type).First(candidate => candidate.Name == property).PropertyType;
+            var json = System.Text.Json.JsonSerializer.SerializeToElement(state, TuiJson.Layout.Object);
             initializer.Set(property, Literal(NativeTuiControls.ConvertValue(json, propertyType)));
         }
     }
@@ -237,9 +237,9 @@ internal sealed partial class XenoAtomSource {
             .AppendLine("{")
             .AppendLine("    return new()")
             .AppendLine("    {");
-        foreach (var property in typeof(Theme).GetProperties()) {
-            if (property.GetValue(palette.Controls) is XenoAtom.Terminal.UI.Color color) {
-                Line($"    {property.Name} = {Literal(color)},");
+        foreach (var (name, value) in ThemeColors.Of(palette.Controls)) {
+            if (value is { } color) {
+                Line($"    {name} = {Literal(color)},");
             }
         }
         source.AppendLine("    };").AppendLine("}").AppendLine();

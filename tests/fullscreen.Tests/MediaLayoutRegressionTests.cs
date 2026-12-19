@@ -32,7 +32,7 @@ public sealed class MediaLayoutRegressionTests {
         options.Graphics.DisableProbing = true;
         options.Graphics.PreferredProtocol = TerminalGraphicsProtocol.Kitty;
         using var session = Terminal.Open(backend, options, force: true);
-        TerminalFeatureProbe.Record(session.Instance, new(true, true, false, false, null));
+        TerminalProbeTests.Observe(session.Instance, "\x1b[?65;1c");
         using var presenter = Assert.IsInstanceOfType<SixelChartPresenter>(ChartPresenters.Create(session.Instance, renderer));
         Assert.IsTrue(presenter.ImagesOnly);
         Assert.IsTrue(presenter.Capabilities.SupportedProtocols.Contains(TerminalGraphicsProtocol.Kitty));
@@ -193,7 +193,7 @@ public sealed class MediaLayoutRegressionTests {
         options.Graphics.DisableProbing = true;
         options.Graphics.AllowHeuristicEnablement = false;
         using var session = Terminal.Open(backend, options, force: true);
-        TerminalFeatureProbe.Record(session.Instance, new(true, true, false, false, null));
+        TerminalProbeTests.Observe(session.Instance, "\x1b[?65;1c");
         using var presenter = Assert.IsInstanceOfType<SixelChartPresenter>(ChartPresenters.Create(session.Instance, ChartRenderer.Native, null, true));
         Assert.IsTrue(presenter.ImagesOnly);
         Assert.IsTrue(presenter.CanPresent(TerminalGraphicsCapabilities.None));

@@ -10,6 +10,9 @@ internal enum DesignerPropertiesMode {
     Hidden
 }
 
+[JsonSerializable(typeof(TuiDesignerPreferences))]
+internal sealed partial class PreferencesJson : JsonSerializerContext;
+
 /// <summary>Editor preferences are separate from the user's TUI definition.</summary>
 internal sealed class TuiDesignerPreferences {
     public DesignerPropertiesMode Properties { get; set; }
@@ -23,7 +26,7 @@ internal sealed class TuiDesignerPreferences {
     internal static TuiDesignerPreferences Load(string? path) {
         if (path is not null) {
             try {
-                var preferences = JsonSerializer.Deserialize<TuiDesignerPreferences>(File.ReadAllText(path));
+                var preferences = JsonSerializer.Deserialize(File.ReadAllText(path), PreferencesJson.Default.TuiDesignerPreferences);
                 if (preferences is not null && Enum.IsDefined(preferences.Properties)) {
                     preferences.Height = Math.Clamp(preferences.Height, 4, 12);
                     return preferences;
@@ -42,7 +45,7 @@ internal sealed class TuiDesignerPreferences {
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(target)!);
         string temporary = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try {
-            File.WriteAllText(temporary, JsonSerializer.Serialize(this));
+            File.WriteAllText(temporary, JsonSerializer.Serialize(this, PreferencesJson.Default.TuiDesignerPreferences));
             File.Move(temporary, target, true);
         }
         finally {

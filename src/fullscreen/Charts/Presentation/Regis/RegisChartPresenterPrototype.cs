@@ -4,18 +4,17 @@ using XenoAtom.Terminal;
 using XenoAtom.Terminal.UI;
 using XenoAtom.Terminal.UI.Controls;
 using XenoAtom.Terminal.UI.Geometry;
-using fullscreen.Hosting;
 
 namespace fullscreen.Charts;
 /// <summary>Experimental Contour ReGIS backend. Owns the terminal-wide 800x480 canvas.</summary>
 /// <remarks>Explicit opt-in; DA1 must advertise ReGIS support.</remarks>
-internal sealed class RegisChartPresenterPrototype(TerminalInstance terminal, TerminalProbeResult evidence) : IBufferedTerminalGraphicsPresenter {
+internal sealed class RegisChartPresenterPrototype(TerminalInstance terminal, TerminalGraphicsCapabilities capabilities) : IBufferedTerminalGraphicsPresenter {
     private string _previous = "";
     private readonly ChartGeometry _geometry = new();
-    public TerminalGraphicsCapabilities Capabilities => evidence.Capabilities;
+    public TerminalGraphicsCapabilities Capabilities => capabilities;
 
     public bool CanPresent(TerminalGraphicsCapabilities detected) =>
-        evidence.Completed && evidence.Regis;
+        true;
     internal static bool Supports(GraphKind kind) =>
         kind is GraphKind.Line or GraphKind.Step or GraphKind.Scatter or GraphKind.Stem or GraphKind.Bars
         or GraphKind.HorizontalBars

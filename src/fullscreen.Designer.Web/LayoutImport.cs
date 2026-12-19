@@ -54,7 +54,7 @@ internal static partial class LayoutImport {
         && (name.EndsWith(".json", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".psd1", StringComparison.OrdinalIgnoreCase));
 
     private static TuiDocument FromLiteral(Dictionary<string, object?> data) =>
-        TuiDocument.FromJson(JsonSerializer.Serialize(data, TuiDocument.JsonOptions));
+        TuiDocument.FromJson(JsonSerializer.Serialize(data, TuiJson.Layout.DictionaryStringObject));
 
     [GeneratedRegex(@"(?im)^# inline edits to a new script and copy the definition to preserve custom handlers\.\r?\n[ \t]*\$definition[ \t]*=", RegexOptions.CultureInvariant)]
     private static partial Regex InlineDefinition();

@@ -40,20 +40,12 @@ internal static partial class NativeTuiControls {
             "Collapsible" => new Collapsible(new TextBlock(node.Text), Content()),
             "Table" => new Table(),
             "SearchReplacePopup" => new SearchReplacePopup(new NativeLogSearchTarget(() => find(node.Target) as LogControl ?? throw new ArgumentException("SearchReplacePopup.Target must identify a LogControl."))),
-            _ => (Visual)Activator.CreateInstance(TypeOf(node))!
+            _ => Create(TypeOf(node))
         };
 
         if (node.Type is not ("ComputedVisual" or "TabControl" or "HSplitter" or "VSplitter" or "Collapsible"
             or "DockLayout")) {
-            if (visual.GetType().GetProperty("Children")?.GetValue(visual) is ICollection<Visual> collection) {
-                foreach (var child in children) {
-                    collection.Add(child);
-                }
-            }
-            else if (visual.GetType().GetProperty("Content") is { CanWrite: true } property
-                && property.PropertyType == typeof(Visual)) {
-                property.SetValue(visual, Content());
-            }
+            AddChildren(visual, children, Content);
         }
 
         switch (visual) {

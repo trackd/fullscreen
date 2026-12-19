@@ -4,3 +4,4 @@
 media/**/*.br
 media/**/*.gz
 media/index.html
+media/**/*.d.mts

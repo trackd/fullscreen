@@ -48,7 +48,7 @@ public sealed partial class IdleGraphicsTests {
             using var image = new ImagePreview(path) { Protocol = fullscreen.Media.ImageProtocol.Kitty, MinWidth = 20, MaxWidth = 20, AllowUpscale = allowUpscale };
             var chart = new Chart([1, 4, 2]) { MinWidth = 40, MaxWidth = 40, MinHeight = 16, MaxHeight = 16 };
             using var presenter = new SixelChartPresenter(capabilities, metrics) {
-                Kitty = new(true, KittyFeatures.UnicodePlaceholders, KittyFeatures.UnicodePlaceholders), OutputTerminal = session.Instance
+                Probe = TerminalProbeTests.KittyAnswer(placeholders: true), OutputTerminal = session.Instance
             };
             ChartPresenters.Register(session.Instance, presenter);
             await using var app = new TerminalApp(new HStack(image, chart), session.Instance,
@@ -93,7 +93,7 @@ public sealed partial class IdleGraphicsTests {
         ui.Key(TerminalKey.F12, () => TerminalOverlayBounds.DebugVisible(ui.App));
         ui.Tick();
         ui.Tick();
-        Assert.IsFalse(TerminalOverlayBounds.NativeDebugVisible(ui.App));
+        Assert.IsFalse(ui.App.IsDebugOverlayVisible);
         using var presenter = new SixelChartPresenter(TerminalGraphicsCapabilities.None, new TerminalPixelMetrics(960, 640, 8, 16, 120, 40));
         var context = (TerminalGraphicsPresentContext)Activator.CreateInstance(typeof(TerminalGraphicsPresentContext), BindingFlags.Instance | BindingFlags.NonPublic,
             null, [ui.App, ui.App.Terminal, TerminalHostKind.Fullscreen, new Rectangle(0, 0, 120, 40), 0, default(Rectangle), TerminalGraphicsTextFrameKind.None], null)!;
@@ -146,7 +146,7 @@ public sealed partial class IdleGraphicsTests {
             var chrome = new FullscreenChrome(application, fullscreen.Themes.ThemePalette.Default);
             using var presenter = new SixelChartPresenter(capabilities, new TerminalPixelMetrics(960, 640, 8, 16, 120, 40)) {
                 ImagesOnly = true, OutputTerminal = session.Instance,
-                Kitty = support == 0 ? default : new(true, placeholders ? KittyFeatures.UnicodePlaceholders : KittyFeatures.None, KittyFeatures.UnicodePlaceholders)
+                Probe = support == 0 ? null : TerminalProbeTests.KittyAnswer(placeholders)
             };
             await using var app = new TerminalApp(chrome, session.Instance, new TerminalAppOptions {
                 HostKind = TerminalHostKind.Fullscreen, GraphicsPresenter = presenter, EnableMouse = true
@@ -270,7 +270,8 @@ public sealed partial class IdleGraphicsTests {
                 }
                 else {
                     Assert.IsGreaterThanOrEqualTo(71, transmissions, "Basic Kitty fallback restores the image after clipping.");
-                    Assert.IsGreaterThanOrEqualTo(50, KittyCommands().Matches(wire).Count(command => command.Value.Contains("a=d", StringComparison.Ordinal)));
+                    // Offsets apply one frame later, so the last of the 50 scrolls is still pending here.
+                    Assert.IsGreaterThanOrEqualTo(49, KittyCommands().Matches(wire).Count(command => command.Value.Contains("a=d", StringComparison.Ordinal)));
                 }
                 Assert.AreEqual(0, encoded.Length);
                 Assert.IsFalse(LeakedBase64().IsMatch(KittyCommands().Replace(wire, "")), "Image data escaped outside its APC commands.");

@@ -1,5 +1,3 @@
-using System.Reflection;
-
 namespace fullscreen.Custom;
 /// <summary>Describes a control type, its bindings, events, and configurable properties.</summary>
 /// <param name="Name">The display name.</param>
@@ -45,10 +43,10 @@ public static class TuiControlCatalog {
     private static readonly string[] NativeOptionProperties = ["Options"];
     private static readonly string[] CellColorProperties = ["CellColors", "CellRanges"];
     private static readonly string[] EnumTypeProperties = ["EnumType"];
-    private static readonly PropertyInfo[] NodeProperties = [.. typeof(TuiNode).GetProperties().Where(property => property.CanWrite)];
+    private static TuiNodeProperty[] NodeProperties => TuiNodeProperty.All;
     private sealed record Metadata(TuiControlInfo Control, TuiPropertyInfo[] Details);
     private static readonly Lazy<Dictionary<string, Metadata>> MetadataByName = new(CreateMetadata);
-    private static readonly Lazy<TuiControlInfo[]> SortedMetadata = new(() => [.. MetadataByName.Value.Values.Select(entry => entry.Control).OrderBy(control => control.Category).ThenBy(control => control.Name)]);
+    private static readonly Lazy<TuiControlInfo[]> SortedMetadata = new(() => [.. MetadataByName.Value.Values.Select(entry => entry.Control).OrderBy(control => control.Category, StringComparer.OrdinalIgnoreCase).ThenBy(control => control.Name, StringComparer.OrdinalIgnoreCase)]);
     internal static IReadOnlyList<TuiControlInfo> Sorted => SortedMetadata.Value;
     internal static TuiControlInfo Get(string name) => MetadataByName.Value.TryGetValue(name, out var entry)
         ? entry.Control : throw new ArgumentException($"Unknown TUI control '{name}'.");

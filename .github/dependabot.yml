@@ -5,6 +5,7 @@ updates:
       - /src/fullscreen
       - /src/fullscreen.ALC
       - /src/fullscreen.Collector
+      - /src/fullscreen.Designer.NetWasm
       - /src/fullscreen.Designer.Web
       - /tests/fullscreen.Tests
     schedule:

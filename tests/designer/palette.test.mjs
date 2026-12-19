@@ -4,7 +4,7 @@ import test from 'node:test';
 import { openBrowser, readFramePixels, repo, serve } from './browser.mjs';
 
 test('every palette control changes the native preview when added', { timeout: 180000 }, async t => {
-    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net10.0/publish/wwwroot');
+    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net11.0/publish/wwwroot');
     const origin = await serve(t, output);
     const page = await openBrowser(t, origin);
     await page.goto(origin);

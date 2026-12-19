@@ -6,7 +6,7 @@ import test from 'node:test';
 import { normalizeLines, openBrowser, readFrame, readFramePixels, readFrameSize, repo, serve } from './browser.mjs';
 
 test('standalone WASM imports a layout, renders native input, and copies highlighted PowerShell', { timeout: 60000 }, async t => {
-    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net10.0/publish/wwwroot');
+    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net11.0/publish/wwwroot');
     const origin = await serve(t, output);
     const page = await openBrowser(t, origin);
     const errors = [];
@@ -72,7 +72,10 @@ test('standalone WASM imports a layout, renders native input, and copies highlig
     await frame.focus();
     await page.keyboard.type('Preview only');
     assert.match(await readFrame(frame), /Preview only/);
+    const caret = page.locator('.terminal-caret');
+    await caret.waitFor();
     await page.keyboard.press('Escape');
+    await caret.waitFor({ state: 'detached' });
 
     const themes = size.getByLabel('Terminal theme');
     const names = await themes.locator('option').allTextContents();
@@ -95,7 +98,7 @@ test('standalone WASM imports a layout, renders native input, and copies highlig
 });
 
 test('drag and drop adds, nests, and moves controls in the terminal and layout tree', { timeout: 60000 }, async t => {
-    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net10.0/publish/wwwroot');
+    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net11.0/publish/wwwroot');
     const origin = await serve(t, output);
     const page = await openBrowser(t, origin);
     await page.addInitScript(() => {
@@ -174,7 +177,7 @@ test('drag and drop adds, nests, and moves controls in the terminal and layout t
 });
 
 test('designer practice preserves the draft and layout problems reveal the affected tab', { timeout: 60000 }, async t => {
-    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net10.0/publish/wwwroot');
+    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net11.0/publish/wwwroot');
     const origin = await serve(t, output);
     const page = await openBrowser(t, origin);
     await page.goto(origin);
@@ -251,7 +254,7 @@ test('designer practice preserves the draft and layout problems reveal the affec
 });
 
 test('new native data controls and layout markers are visible without adding sample data to exports', { timeout: 60000 }, async t => {
-    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net10.0/publish/wwwroot');
+    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net11.0/publish/wwwroot');
     const origin = await serve(t, output);
     const page = await openBrowser(t, origin);
     await page.goto(origin);
@@ -302,7 +305,7 @@ test('new native data controls and layout markers are visible without adding sam
 });
 
 test('table previews bound inferred and explicit columns without truncating exported layouts', { timeout: 60000 }, async t => {
-    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net10.0/publish/wwwroot');
+    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net11.0/publish/wwwroot');
     const origin = await serve(t, output);
     const page = await openBrowser(t, origin);
     await page.goto(origin);
@@ -332,7 +335,7 @@ test('table previews bound inferred and explicit columns without truncating expo
 });
 
 test('canvas preview preserves wide glyphs and combining text at their terminal columns', { timeout: 60000 }, async t => {
-    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net10.0/publish/wwwroot');
+    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net11.0/publish/wwwroot');
     const origin = await serve(t, output);
     const page = await openBrowser(t, origin);
     await page.goto(origin);
@@ -365,7 +368,7 @@ test('canvas preview preserves wide glyphs and combining text at their terminal 
 });
 
 test('standalone WASM searches and opens every template and restores a browser draft', { timeout: 90000 }, async t => {
-    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net10.0/publish/wwwroot');
+    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net11.0/publish/wwwroot');
     const origin = await serve(t, output);
     const page = await openBrowser(t, origin);
     await page.goto(origin);
@@ -441,7 +444,7 @@ test('standalone WASM searches and opens every template and restores a browser d
 });
 
 test('standalone WASM imports PSD1 and a generated script with a sibling layout', { timeout: 60000 }, async t => {
-    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net10.0/publish/wwwroot');
+    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net11.0/publish/wwwroot');
     const origin = await serve(t, output);
     const page = await openBrowser(t, origin);
     await page.goto(origin);
@@ -473,7 +476,7 @@ test('standalone WASM imports PSD1 and a generated script with a sibling layout'
 });
 
 test('WASM CodeEditor persists languages and renders PowerShell and C# highlighting', { timeout: 60000 }, async t => {
-    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net10.0/publish/wwwroot');
+    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net11.0/publish/wwwroot');
     const origin = await serve(t, output);
     const page = await openBrowser(t, origin);
     await page.goto(origin);
@@ -482,7 +485,7 @@ test('WASM CodeEditor persists languages and renders PowerShell and C# highlight
 
 
 test('workspace panels collapse, resize, and restore without changing the layout', { timeout: 60000 }, async t => {
-    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net10.0/publish/wwwroot');
+    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net11.0/publish/wwwroot');
     const origin = await serve(t, output);
     const page = await openBrowser(t, origin);
     await page.goto(origin);

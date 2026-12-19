@@ -1,6 +1,5 @@
 using System.Collections;
 using System.Globalization;
-using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -28,14 +27,6 @@ public sealed partial class TuiDocument {
         Type = "VStack"
     };
 
-    internal static readonly JsonSerializerOptions JsonOptions = new() {
-        PropertyNameCaseInsensitive = true,
-        WriteIndented = true,
-        MaxDepth = 64,
-        ReadCommentHandling = JsonCommentHandling.Skip,
-        AllowTrailingCommas = true,
-        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow
-    };
     /// <summary>Gets the supported control type names.</summary>
     public static string[] ControlTypes { get; } = [
         "VStack",
@@ -72,7 +63,7 @@ public sealed partial class TuiDocument {
     /// <returns>The JSON layout text.</returns>
     public string ToJson() {
         Validate();
-        return JsonSerializer.Serialize(this, JsonOptions);
+        return JsonSerializer.Serialize(this, TuiJson.Layout.TuiDocument);
     }
 
     /// <summary>Parses and validates a JSON layout.</summary>
@@ -86,7 +77,7 @@ public sealed partial class TuiDocument {
         }
 
         try {
-            var document = JsonSerializer.Deserialize<TuiDocument>(json, JsonOptions) ?? throw new ArgumentException("Expected a TUI document.");
+            var document = JsonSerializer.Deserialize(json, TuiJson.Layout.TuiDocument) ?? throw new ArgumentException("Expected a TUI document.");
             document.ValidateCore(validateTargets);
             return document;
         }
@@ -117,7 +108,7 @@ public sealed partial class TuiDocument {
             }
 
             string field = parts[^1].Split('[')[0];
-            var propertyInfo = typeof(TuiNode).GetProperty(field, BindingFlags.Instance | BindingFlags.Public | BindingFlags.IgnoreCase);
+            var propertyInfo = TuiNodeProperty.Find(field);
             if (propertyInfo is not null && owner.ValueKind == JsonValueKind.Object) {
                 string id = owner.EnumerateObject().FirstOrDefault(property => property.Name.Equals("Id", StringComparison.OrdinalIgnoreCase)).Value.ToString();
                 string value = owner.EnumerateObject().FirstOrDefault(property => property.Name.Equals(field, StringComparison.OrdinalIgnoreCase)).Value.ToString();

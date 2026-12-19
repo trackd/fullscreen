@@ -1,34 +1,23 @@
 <Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <PublishTrimmed>true</PublishTrimmed>
-    <DefineConstants>$(DefineConstants);FULLSCREEN_BROWSER_DESIGNER</DefineConstants>
+    <!-- Trimming and NetWasm need code without reflection, so our own code may not use it. Blazor itself still does. -->
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>true</EnableAotAnalyzer>
+    <WarningsAsErrors>$(WarningsAsErrors);IL2026;IL2055;IL2057;IL2060;IL2065;IL2067;IL2070;IL2072;IL2075;IL2077;IL2080;IL2087;IL2090;IL2091;IL2111;IL3050</WarningsAsErrors>
   </PropertyGroup>
+  <Import Project="Designer.Shared.props" />
+  <!-- fullscreen.Designer.NetWasm compiles this variant for the C# that Razor generates, and ships its own build of it. -->
   <PropertyGroup Condition="'$(DesignerHost)' == 'VSCode'">
     <DefineConstants>$(DefineConstants);FULLSCREEN_VSCODE_DESIGNER</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
-    <EmbeddedResource Include="Templates/*.json" LogicalName="Templates/%(Filename)%(Extension)" />
-    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.16" />
-    <PackageReference Include="XenoAtom.Terminal.UI" Version="3.12.0" />
-    <!-- Preserve the models and controls fullscreen discovers through reflection. -->
-    <TrimmerRootAssembly Include="fullscreen.Designer.Web" />
-    <TrimmerRootAssembly Include="XenoAtom.Terminal.UI" />
-    <Compile Include="../fullscreen/Custom/TuiDocument*.cs" Exclude="../fullscreen/Custom/TuiDocument.PowerShell.cs" LinkBase="fullscreen" />
-    <Compile Include="../fullscreen/Custom/TuiCommand.cs;../fullscreen/Custom/TuiControlCatalog.cs;../fullscreen/Custom/TuiDataFile.cs;../fullscreen/Custom/TuiScriptExporter.cs;../fullscreen/Custom/NativeTuiControls.cs;../fullscreen/Custom/NativeTuiControls.Schema.cs" LinkBase="fullscreen" />
-    <Compile Include="../fullscreen/Charts/Data/GraphKind.cs;../fullscreen/Charts/Data/*.Options.cs;../fullscreen/Charts/Data/ChartLayoutOptions.cs;../fullscreen/Media/ImageProtocol.cs;../fullscreen/Monitoring/MonitorLayoutOptions.cs" LinkBase="fullscreen" />
-    <Compile Include="../fullscreen/Custom/TuiVisualFactory.cs;../fullscreen/Themes/ThemePalette.cs;../fullscreen/Themes/ThemePalette.Colors.cs" LinkBase="fullscreen" />
-    <Compile Include="../fullscreen/Themes/ThemeCatalog.cs;../fullscreen/Themes/ThemeCatalog.BuiltIn.cs" LinkBase="fullscreen" />
-    <Compile Include="../fullscreen/Custom/TuiEvent.cs;../fullscreen/Custom/NativeTuiControls.Construction.cs;../fullscreen/Custom/NativeTuiControls.Overlays.cs" LinkBase="fullscreen" />
-    <Compile Include="../fullscreen/Custom/CodeSyntax.cs;../fullscreen/Custom/CodeEditorHighlighting.cs" LinkBase="fullscreen" />
-    <Compile Include="../fullscreen/Custom/NativeTuiControls.PortableState.cs" LinkBase="fullscreen" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="11.0.1" />
   </ItemGroup>
   <ItemGroup Condition="'$(DesignerHost)' != 'VSCode'">
     <Compile Remove="App.VsCode.cs" />
-  </ItemGroup>
-  <ItemGroup Condition="'$(DesignerHost)' == 'VSCode'">
-    <Content Include="../fullscreen.Designer.VSCode/icon.png" Link="wwwroot/designer-logo.png" />
   </ItemGroup>
 </Project>

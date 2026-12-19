@@ -251,7 +251,7 @@ function activate(context) {
 <script src="${uri('designer-drag.js')}"></script>
 <script src="${uri('designer-workspace.js')}"></script>
 <script src="${uri('designer-canvas.js')}"></script>
-<script src="${uri('_framework', 'blazor.webassembly.js')}"></script>
+<script type="module" src="${uri('app.mjs')}"></script>
 </body>
 </html>`;
         }

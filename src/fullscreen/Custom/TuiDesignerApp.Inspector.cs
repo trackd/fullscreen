@@ -241,10 +241,10 @@ public sealed partial class TuiDesignerApp {
         _title.Text = Document.Title;
         UpdateInspector(node.Type);
         foreach (var (name, editor) in _editors) {
-            object? value = typeof(TuiNode).GetProperty(name)!.GetValue(node);
+            object? value = TuiNodeProperty.Get(name).GetValue(node);
             string text = value switch {
                 string[] items => string.Join('\n', items),
-                int[] or TuiPlotBand[] or TuiCellColor[] or Dictionary<string, JsonElement> => JsonSerializer.Serialize(value, TuiDocument.JsonOptions),
+                int[] or TuiPlotBand[] or TuiCellColor[] or Dictionary<string, JsonElement> => JsonSerializer.Serialize(value, TuiJson.Layout.Object),
                 _ => Convert.ToString(value, CultureInfo.InvariantCulture) ?? ""
             };
             switch (editor) {
@@ -299,16 +299,16 @@ public sealed partial class TuiDesignerApp {
             node.Type = EditorText(_editors["Type"]);
             TuiControlCatalog.ResetUnsupported(node);
             foreach (var metadata in TuiControlCatalog.GetProperties(node.Type)) {
-                var property = typeof(TuiNode).GetProperty(metadata.Name)!;
+                var property = TuiNodeProperty.Get(metadata.Name);
                 string text = EditorText(_editors[metadata.Name]);
                 try {
                     object? value = property.PropertyType == typeof(string[]) ? text.Length == 0 ? Array.Empty<string>() : text.Replace("\r\n", "\n", StringComparison.Ordinal).Split(
                         '\n',
                         metadata.Name == "Columns" ? StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries : StringSplitOptions.None
-                    ) : property.PropertyType == typeof(int[]) ? string.IsNullOrWhiteSpace(text) ? [] : JsonSerializer.Deserialize<int[]>(text) ?? []
-                    : property.PropertyType == typeof(TuiPlotBand[]) ? string.IsNullOrWhiteSpace(text) ? [] : JsonSerializer.Deserialize<TuiPlotBand[]>(text, TuiDocument.JsonOptions) ?? []
-                    : property.PropertyType == typeof(TuiCellColor[]) ? string.IsNullOrWhiteSpace(text) ? [] : JsonSerializer.Deserialize<TuiCellColor[]>(text, TuiDocument.JsonOptions) ?? []
-                    : property.PropertyType == typeof(bool) ? bool.Parse(text) : property.PropertyType == typeof(int?) ? string.IsNullOrWhiteSpace(text) ? null : int.Parse(text, CultureInfo.InvariantCulture) : property.PropertyType == typeof(double?) ? string.IsNullOrWhiteSpace(text) ? null : double.Parse(text, CultureInfo.InvariantCulture) : property.PropertyType == typeof(int) ? int.Parse(text, CultureInfo.InvariantCulture) : property.PropertyType == typeof(double) ? double.Parse(text, CultureInfo.InvariantCulture) : property.PropertyType == typeof(Dictionary<string, JsonElement>) ? JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(text, TuiDocument.JsonOptions) ?? [] : text;
+                    ) : property.PropertyType == typeof(int[]) ? string.IsNullOrWhiteSpace(text) ? [] : JsonSerializer.Deserialize(text, TuiJson.Layout.Int32Array) ?? []
+                    : property.PropertyType == typeof(TuiPlotBand[]) ? string.IsNullOrWhiteSpace(text) ? [] : JsonSerializer.Deserialize(text, TuiJson.Layout.TuiPlotBandArray) ?? []
+                    : property.PropertyType == typeof(TuiCellColor[]) ? string.IsNullOrWhiteSpace(text) ? [] : JsonSerializer.Deserialize(text, TuiJson.Layout.TuiCellColorArray) ?? []
+                    : property.PropertyType == typeof(bool) ? bool.Parse(text) : property.PropertyType == typeof(int?) ? string.IsNullOrWhiteSpace(text) ? null : int.Parse(text, CultureInfo.InvariantCulture) : property.PropertyType == typeof(double?) ? string.IsNullOrWhiteSpace(text) ? null : double.Parse(text, CultureInfo.InvariantCulture) : property.PropertyType == typeof(int) ? int.Parse(text, CultureInfo.InvariantCulture) : property.PropertyType == typeof(double) ? double.Parse(text, CultureInfo.InvariantCulture) : property.PropertyType == typeof(Dictionary<string, JsonElement>) ? JsonSerializer.Deserialize(text, TuiJson.Layout.DictionaryStringJsonElement) ?? [] : text;
                     property.SetValue(node, value);
                 }
                 catch (Exception error) when (error is FormatException or OverflowException or ArgumentException or JsonException) {

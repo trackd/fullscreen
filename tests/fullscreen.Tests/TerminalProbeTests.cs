@@ -1,5 +1,8 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
 using fullscreen.Charts;
 using fullscreen.Hosting;
+using XenoAtom.Ansi;
 using XenoAtom.Terminal;
 using XenoAtom.Terminal.Backends;
 
@@ -7,71 +10,74 @@ namespace fullscreen.Tests;
 
 [TestClass]
 [DoNotParallelize]
-public sealed class TerminalProbeTests {
-    internal sealed class Transport(string response) : ITerminalQueryTransport {
-        private readonly Queue<ConsoleKeyInfo> _reply = new(response.Select(character =>
-            new ConsoleKeyInfo(character, (ConsoleKey)0, false, false, false)));
-        private bool _written;
-        public bool CanQuery { get; set; } = true;
-        public bool PendingInput { get; set; }
-        public bool FailWrite { get; set; }
-        public bool AdvanceOnRead { get; set; } = true;
-        public bool ModeActive { get; private set; }
-        public bool WriteSawMode { get; private set; }
-        public int ModeEntries { get; private set; }
-        public int ModeExits { get; private set; }
-        public int Reads { get; private set; }
-        public int Remaining => _reply.Count;
-        public long ElapsedMilliseconds { get; private set; }
-        public bool KeyAvailable => PendingInput || _written && _reply.Count > 0;
-        public Action? OnWrite { get; set; }
-        public List<string> Queries { get; } = [];
-        public List<ConsoleKeyInfo> Preserved { get; } = [];
-        public IDisposable EnterQueryMode() {
-            ModeEntries++;
-            ModeActive = true;
-            return new Mode(this);
+public sealed partial class TerminalProbeTests {
+    /// <summary>A terminal that answers the startup query through XenoAtom's real input decoder.</summary>
+    /// <remarks>Write {0} for the query's base image id, and {1} to {6} for its feature queries.</remarks>
+    private sealed partial class Responder(string response) : StringWriter {
+        private bool _answered;
+        internal VirtualTerminalBackend? Backend { get; set; }
+        internal int Queries { get; private set; }
+        internal Action? OnQuery { get; set; }
+        public override void Write(string? value) {
+            base.Write(value);
+            if (value?.Contains("\x1b[c", StringComparison.Ordinal) != true) { return; }
+            Queries++;
+            OnQuery?.Invoke();
+            if (_answered || response.Length == 0) { return; }
+            _answered = true;
+            int id = ImageId().Match(value) is { Success: true } match ? Number(match) : 0;
+            Backend!.FeedInput(Placeholder().Replace(response, found => (id + Number(found)).ToString(CultureInfo.InvariantCulture)));
         }
-        public ConsoleKeyInfo Read() {
-            Reads++;
-            if (AdvanceOnRead) { ElapsedMilliseconds++; }
-            return _reply.Dequeue();
-        }
-        public void Write(string query) {
-            WriteSawMode = ModeActive;
-            Queries.Add(query);
-            if (FailWrite) { throw new IOException("fixture write failure"); }
-            if (!_written && query == TerminalFeatureProbe.DeviceQuery && response.Length > 0 && response[0] is '\x1b' or '\u009b') {
-                int offset = Math.Max(response.LastIndexOf("\x1b[?", StringComparison.Ordinal), response.LastIndexOf("\u009b?", StringComparison.Ordinal));
-                int end = offset < 0 ? -1 : response.IndexOf('c', offset);
-                string? attributes = end < 0 ? null : response[offset..(end + 1)];
-                if (attributes is not null) {
-                    var pending = _reply.ToArray();
-                    _reply.Clear();
-                    foreach (char character in attributes) {
-                        _reply.Enqueue(new(character, (ConsoleKey)0, false, false, false));
-                    }
-                    foreach (var key in pending) { _reply.Enqueue(key); }
-                }
-            }
-            _written = true;
-            OnWrite?.Invoke();
-        }
-        public void Wait() { ElapsedMilliseconds++; }
-        public void PreserveInput(IReadOnlyList<ConsoleKeyInfo> keys) { Preserved.AddRange(keys); }
-        private sealed class Mode(Transport owner) : IDisposable {
-            public void Dispose() {
-                owner.ModeActive = false;
-                owner.ModeExits++;
-            }
-        }
+        [GeneratedRegex(@"_Gi=(\d+)")]
+        private static partial Regex ImageId();
+        [GeneratedRegex(@"\{(\d)\}")]
+        private static partial Regex Placeholder();
     }
 
-    internal static TerminalProbeResult Observe(TerminalInstance terminal, string response) {
-        var result = TerminalFeatureProbe.Read(new Transport(response), terminal.Size);
-        TerminalFeatureProbe.Record(terminal, result);
-        return result;
+    private static (TerminalSession Session, Responder Output) Open(string response, TerminalGraphicsCapabilities? passive = null, int timeout = 1500) {
+        TerminalFeatureProbe.Reset();
+        var output = new Responder(response);
+        var backend = new VirtualTerminalBackend(output, TextWriter.Null, new TerminalSize(80, 24), new TerminalCapabilities {
+            AnsiEnabled = true, IsInputRedirected = false, IsOutputRedirected = false, ColorLevel = TerminalColorLevel.TrueColor,
+            Graphics = passive ?? TerminalGraphicsCapabilities.None
+        });
+        output.Backend = backend;
+        var options = new TerminalOptions();
+        options.Graphics.ProbeTimeout = TimeSpan.FromMilliseconds(timeout);
+        return (Terminal.Open(backend, options, force: true), output);
     }
+
+    private static int Number(Match match) => int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
+
+    internal static TerminalGraphicsProbeResult KittyAnswer(bool placeholders) =>
+        new(true, false, false, new AnsiKittyGraphicsReply(1, null, "OK", "", null)) {
+            KnownKittyFeatures = TerminalKittyGraphicsFeatures.UnicodePlaceholders,
+            SupportedKittyFeatures = placeholders ? TerminalKittyGraphicsFeatures.UnicodePlaceholders : TerminalKittyGraphicsFeatures.None
+        };
+
+    /// <summary>Gives an existing test terminal a recorded answer.</summary>
+    internal static TerminalGraphicsProbeResult Observe(TerminalInstance terminal, string response) {
+        var backend = (InMemoryTerminalBackend)terminal.Backend;
+        bool disabled = terminal.Options.Graphics.DisableProbing;
+        terminal.Options.Graphics.DisableProbing = false;
+        try {
+            if (!terminal.IsInputRunning) { terminal.StartInput(new TerminalInputOptions { TreatControlCAsInput = true }); }
+            int written = backend.GetOutText().Length;
+            var query = terminal.Graphics.QuerySupportAsync().AsTask();
+            string sent = "";
+            Assert.IsTrue(SpinWait.SpinUntil(() => (sent = backend.GetOutText()[written..]).EndsWith("\x1b[c", StringComparison.Ordinal), 5000), "The probe was not sent.");
+            int id = Number(SentImageId().Match(sent));
+            backend.FeedInput(ReplyId().Replace(response, found => (id + Number(found)).ToString(CultureInfo.InvariantCulture)));
+            return query.GetAwaiter().GetResult()!.Value;
+        }
+        finally {
+            terminal.Options.Graphics.DisableProbing = disabled;
+        }
+    }
+    [GeneratedRegex(@"_Gi=(\d+)")]
+    private static partial Regex SentImageId();
+    [GeneratedRegex(@"\{(\d)\}")]
+    private static partial Regex ReplyId();
 
     [TestMethod]
     [DataRow("\x1b[?65;1;3;4;22c", true, true)]
@@ -80,166 +86,138 @@ public sealed class TerminalProbeTests {
     [DataRow("\x1b[?4c", false, false)]
     [DataRow("\x1b[?3c", false, false)]
     [DataRow("\x1b[4;4;800t\x1b[?62;1c", false, false)]
-    [DataRow("\u009b?65;3;4c", true, true)]
     public void Da1FlagsSelectOnlyAdvertisedProtocols(string response, bool sixel, bool regis) {
-        var transport = new Transport(response);
-        var result = TerminalFeatureProbe.Read(transport, new(80, 24), TestContext.CancellationToken);
-        Assert.IsTrue(result.Completed);
-        Assert.AreEqual(sixel, result.Sixel);
-        Assert.AreEqual(regis, result.Regis);
-        if (!sixel && !regis) {
-            CollectionAssert.AreEqual(new[] { TerminalFeatureProbe.DeviceQuery, TerminalFeatureProbe.KittyQuery }, transport.Queries,
-                "A negative DA1 may query Kitty extensions, but must not issue geometry queries that ConPTY can leave behind.");
+        var (session, output) = Open(response);
+        using (session) {
+            var answer = TerminalFeatureProbe.Get(session.Instance, TestContext.CancellationToken)!.Value;
+            Assert.AreEqual(sixel, answer.SupportsSixel);
+            Assert.AreEqual(regis, answer.SupportsRegis);
+            Assert.AreEqual(sixel, answer.ToCapabilities().SupportedProtocols.Contains(TerminalGraphicsProtocol.Sixel));
+            Assert.AreEqual(sixel || regis ? TerminalGraphicsSupportState.Confirmed : TerminalGraphicsSupportState.Unsupported, answer.ToCapabilities().SupportState);
+            Assert.AreEqual(answer, TerminalFeatureProbe.Get(session.Instance, TestContext.CancellationToken));
+            Assert.AreEqual(1, output.Queries, "One answer must serve every caller.");
         }
     }
 
     [TestMethod]
-    [DataRow("\x1b[6;23;10t\x1b[?65;4c", 10, 23)]
+    [DataRow("\x1b[6;23;10t\x1b[8;24;80t\x1b[?65;4c", 10, 23)]
     [DataRow("\x1b[4;920;1300t\x1b[8;40;130t\x1b[?65;4c", 10, 23)]
-    [DataRow("\x1b[4;480;640t\x1b[?65;4c", 8, 20)]
     public void PixelReportsDetermineCellGeometry(string response, int width, int height) {
-        var result = TerminalFeatureProbe.Read(new Transport(response), new(80, 24), TestContext.CancellationToken);
-        Assert.AreEqual(width, result.Metrics!.Value.CellPixelWidth);
-        Assert.AreEqual(height, result.Metrics.Value.CellPixelHeight);
+        var (session, _) = Open(response);
+        using (session) {
+            var metrics = TerminalFeatureProbe.Get(session.Instance, TestContext.CancellationToken)!.Value.PixelMetrics!.Value;
+            Assert.AreEqual(width, metrics.CellPixelWidth);
+            Assert.AreEqual(height, metrics.CellPixelHeight);
+        }
     }
 
     [TestMethod]
-    public void ProbeStopsAtFenceAndRestoresMode() {
-        var transport = new Transport("\x1b[6;12;4t\x1b[?65;4cxyz");
-        var result = TerminalFeatureProbe.Read(transport, new(20, 10), TestContext.CancellationToken);
-        Assert.IsTrue(result.Sixel);
-        CollectionAssert.AreEqual(new[] { TerminalFeatureProbe.DeviceQuery, TerminalFeatureProbe.Query }, transport.Queries);
-        Assert.IsTrue(transport.WriteSawMode);
-        Assert.IsFalse(transport.ModeActive);
-        Assert.AreEqual(1, transport.ModeEntries);
-        Assert.AreEqual(1, transport.ModeExits);
-        Assert.AreEqual(3, transport.Remaining, "Input following the DA fence must stay unread.");
-        Assert.HasCount(0, transport.Preserved);
-    }
-
-    [TestMethod]
-    [DataRow(true, false)]
-    [DataRow(false, true)]
-    public void PendingOrUnavailableInputDoesNotQuery(bool pending, bool unavailable) {
-        var transport = new Transport("\x1b[?65;4c") { PendingInput = pending, CanQuery = !unavailable };
-        var result = TerminalFeatureProbe.Read(transport, new(80, 24), TestContext.CancellationToken);
-        Assert.IsFalse(result.Attempted);
-        Assert.AreEqual(0, transport.Reads);
-        Assert.AreEqual(0, transport.ModeEntries);
-        Assert.HasCount(0, transport.Queries);
-    }
-
-    [TestMethod]
-    public void UnfencedRepliesNeverEnableGraphicsOrRetry() {
-        var transport = new Transport("\x1b[6;20;10t");
-        var cache = new TerminalProbeCache();
-        var first = cache.Get(new(80, 24), () => TerminalFeatureProbe.Read(transport, new(80, 24), TestContext.CancellationToken));
-        Assert.IsTrue(first.Attempted);
-        Assert.IsFalse(first.Completed);
-        Assert.IsFalse(first.Sixel);
-        Assert.IsNull(first.Metrics, "A partial response is not complete negotiation evidence.");
-        var again = cache.Get(new(100, 40), () => throw new InvalidOperationException("Retried an unfenced query."));
-        Assert.AreSame(first, again);
-        Assert.HasCount(1, transport.Queries);
-        Assert.AreEqual(1, transport.ModeExits);
-        Assert.IsGreaterThanOrEqualTo(TerminalFeatureProbe.TimeoutMilliseconds, transport.ElapsedMilliseconds);
-    }
-
-    [TestMethod]
-    public void CompletedEvidenceIsReusedAndSkippedInputCanBeRetried() {
-        var cache = new TerminalProbeCache();
-        int calls = 0;
-        var size = new TerminalSize(80, 24);
-        var skipped = cache.Get(size, () => { calls++; return TerminalProbeResult.Unknown; });
-        Assert.IsFalse(skipped.Attempted);
-        var completed = cache.Get(size, () => {
-            calls++;
-            return TerminalFeatureProbe.Read(new Transport("\x1b[?65;4c"), size, TestContext.CancellationToken);
-        });
-        Assert.AreSame(completed, cache.Get(size, () => throw new InvalidOperationException("Repeated query.")));
-        cache.Get(new(100, 40), () => { calls++; return completed; });
-        Assert.AreEqual(3, calls);
-    }
-
-    [TestMethod]
-    [DataRow("\x1b[?65;4;badc")]
-    [DataRow("\x1b[?65;4294967296c")]
     [DataRow("\x1b[6;0;10t\x1b[?65;4c")]
-    public void MalformedReportsDoNotInventGeometryOrReplayDigits(string response) {
-        var transport = new Transport(response);
-        var result = TerminalFeatureProbe.Read(transport, new(80, 24), TestContext.CancellationToken);
-        Assert.IsNull(result.Metrics);
-        Assert.HasCount(0, transport.Preserved);
-        if (!result.Completed) { Assert.IsFalse(result.Sixel); }
+    [DataRow("\x1b[?65;4c")]
+    public void MissingOrMalformedGeometryUsesTheFallbackCell(string response) {
+        var (session, _) = Open(response);
+        using (session) {
+            using var presenter = Assert.IsInstanceOfType<SixelChartPresenter>(ChartPresenters.Create(session.Instance, cancellationToken: TestContext.CancellationToken));
+            Assert.IsTrue(presenter.UsesFallbackMetrics);
+            Assert.AreEqual(8, presenter.PixelMetrics.CellPixelWidth);
+            Assert.IsFalse(session.Instance.TryReadEvent(out _), "Reply digits must not reach the application as keys.");
+        }
     }
 
     [TestMethod]
-    public void UserKeysDuringProbeArePreservedAndResponseSizeIsBounded() {
-        var typed = new Transport("x\x1b[?65;4c");
-        Assert.IsFalse(TerminalFeatureProbe.Read(typed, new(80, 24), TestContext.CancellationToken).Completed);
-        Assert.AreEqual(1, typed.Reads);
-        Assert.AreEqual('x', typed.Preserved.Single().KeyChar);
-        var oversized = new Transport("\x1b[?" + new string('1', 5000)) { AdvanceOnRead = false };
-        Assert.IsFalse(TerminalFeatureProbe.Read(oversized, new(80, 24), TestContext.CancellationToken).Completed);
-        Assert.AreEqual(4097, oversized.Reads);
-        Assert.AreEqual(1, oversized.ModeExits);
+    public void KeysTypedDuringTheQueryReachTheApplicationInOrder() {
+        var (session, _) = Open("x\x1b[6;12;4t\x03\x1b[8;24;80t\x1b[?65;4c\x1b[1;3Dz");
+        using (session) {
+            Assert.IsTrue(TerminalFeatureProbe.Get(session.Instance, TestContext.CancellationToken)!.Value.SupportsSixel);
+            var events = new List<string>();
+            while (session.Instance.TryReadEvent(out var item)) {
+                events.Add(item switch {
+                    TerminalTextEvent text => text.Text,
+                    TerminalKeyEvent key => $"{key.Modifiers}+{key.Key}+{(int?)key.Char}",
+                    _ => item.GetType().Name
+                });
+            }
+            Assert.AreEqual("None+Unknown+120 | x | Ctrl+Unknown+3 | Alt+Left+ | None+Unknown+122 | z", string.Join(" | ", events));
+        }
     }
 
     [TestMethod]
-    public void CancellationAndWriteFailureRestoreMode() {
+    public void AnUnansweredQueryEnablesNothingAndIsNotRepeatedByLaterApps() {
+        var (first, output) = Open("\x1b_Gi={0};OK\x1b\\\x1b[6;20;10t", timeout: 50);
+        using (first) {
+            Assert.IsNull(TerminalFeatureProbe.Get(first.Instance, TestContext.CancellationToken), "Replies without DA1 are incomplete evidence.");
+            Assert.IsNull(ChartPresenters.Create(first.Instance, cancellationToken: TestContext.CancellationToken));
+            Assert.AreEqual(1, output.Queries);
+        }
+        using var backend = new InMemoryTerminalBackend(new TerminalSize(80, 24), new TerminalCapabilities { AnsiEnabled = true, IsInputRedirected = false, IsOutputRedirected = false, ColorLevel = TerminalColorLevel.TrueColor });
+        using var second = Terminal.Open(backend, new TerminalOptions(), force: true);
+        try {
+            Assert.IsNull(TerminalFeatureProbe.Get(second.Instance, TestContext.CancellationToken));
+            Assert.IsFalse(second.Instance.IsInputRunning);
+            Assert.DoesNotContain("\x1b[c", backend.GetOutText());
+        }
+        finally {
+            TerminalFeatureProbe.Reset();
+        }
+    }
+
+    [TestMethod]
+    public void CancellationStopsTheWait() {
         using var stop = new CancellationTokenSource();
-        var canceled = new Transport("") { OnWrite = stop.Cancel };
-        Assert.ThrowsExactly<OperationCanceledException>(() => TerminalFeatureProbe.Read(canceled, new(80, 24), stop.Token));
-        Assert.AreEqual(1, canceled.ModeExits);
-        var failure = new Transport("") { FailWrite = true };
-        Assert.IsFalse(TerminalFeatureProbe.Read(failure, new(80, 24), TestContext.CancellationToken).Completed);
-        Assert.AreEqual(1, failure.ModeExits);
+        var (session, output) = Open("", timeout: 30_000);
+        output.OnQuery = stop.Cancel;
+        try {
+            using (session) {
+                Assert.Throws<OperationCanceledException>(() => TerminalFeatureProbe.Get(session.Instance, stop.Token));
+            }
+        }
+        finally {
+            TerminalFeatureProbe.Reset();
+        }
     }
 
     [TestMethod]
-    public void InputQueueCompatibilityPreservesTextAndShortcuts() {
-        Assert.IsTrue(TerminalProbeInput.CanPreserve, "Recheck the pinned XenoAtom input queue contract on upgrades.");
-        using var backend = new InMemoryTerminalBackend();
-        using var session = Terminal.Open(backend, new TerminalOptions { ImplicitStartInput = true }, force: true);
-        TerminalProbeInput.Preserve(session.Instance, [
-            new('x', ConsoleKey.X, false, false, false),
-            new('\x03', ConsoleKey.C, false, false, true),
-            new('\0', ConsoleKey.LeftArrow, false, true, false)
-        ]);
-        Assert.IsTrue(session.Instance.TryReadEvent(out var first));
-        Assert.AreEqual("x", Assert.IsInstanceOfType<TerminalTextEvent>(first).Text);
-        Assert.IsTrue(session.Instance.TryReadEvent(out var second));
-        var control = Assert.IsInstanceOfType<TerminalKeyEvent>(second);
-        Assert.AreEqual('c', control.Char);
-        Assert.AreEqual(TerminalModifiers.Ctrl, control.Modifiers);
-        Assert.IsTrue(session.Instance.TryReadEvent(out var third));
-        var arrow = Assert.IsInstanceOfType<TerminalKeyEvent>(third);
-        Assert.AreEqual(TerminalKey.Left, arrow.Key);
-        Assert.AreEqual(TerminalModifiers.Alt, arrow.Modifiers);
+    public void RedirectedOrOptedOutTerminalsAreNotQueried() {
+        foreach (bool redirected in new[] { true, false }) {
+            TerminalFeatureProbe.Reset();
+            using var backend = new InMemoryTerminalBackend(new TerminalSize(80, 24), new TerminalCapabilities { AnsiEnabled = true, IsInputRedirected = redirected, IsOutputRedirected = false, ColorLevel = TerminalColorLevel.TrueColor });
+            using var session = Terminal.Open(backend, new TerminalOptions { Graphics = { DisableProbing = !redirected } }, force: true);
+            Assert.IsNull(TerminalFeatureProbe.Get(session.Instance, TestContext.CancellationToken));
+            Assert.IsFalse(session.Instance.IsInputRunning);
+            Assert.DoesNotContain("\x1b[c", backend.GetOutText());
+        }
     }
 
     [TestMethod]
-    public void FactoryPrefersVtEvidenceAndFallsBackToXenoAtom() {
+    public void HostOptionsLeaveTheQueryEnabledWithTimeForSlowTerminals() {
+        var options = FullscreenHost.CreateTerminalOptions();
+        Assert.IsFalse(options.Graphics.DisableProbing);
+        Assert.IsFalse(options.Graphics.DiscoverOnInputStart, "A second automatic query would compete with the startup query.");
+        Assert.AreEqual(TerminalFeatureProbe.Timeout, options.Graphics.ProbeTimeout);
+        Assert.AreEqual(TerminalWindowsVtInputDecoderMode.Enabled, options.WindowsVtInputDecoder);
+    }
+
+    [TestMethod]
+    public void FactoryPrefersTheTerminalsAnswerAndFallsBackToXenoAtom() {
         using var backend = new InMemoryTerminalBackend(new TerminalSize(80, 24));
         var options = new TerminalOptions { ImplicitStartInput = true };
+        options.Graphics.DisableProbing = true;
         options.Graphics.PreferredProtocol = TerminalGraphicsProtocol.Sixel;
         options.Graphics.ForcedPixelMetrics = new(800, 480, 10, 20, 80, 24);
         using var session = Terminal.Open(backend, options, force: true);
         using var fallback = Assert.IsInstanceOfType<SixelChartPresenter>(ChartPresenters.Create(session.Instance, cancellationToken: TestContext.CancellationToken));
         Assert.AreEqual(options.Graphics.ForcedPixelMetrics, fallback.Capabilities.PixelMetrics);
-        TerminalFeatureProbe.Record(session.Instance, TerminalProbeResult.Incomplete);
-        using var incomplete = Assert.IsInstanceOfType<SixelChartPresenter>(ChartPresenters.Create(session.Instance, cancellationToken: TestContext.CancellationToken));
-        Assert.IsTrue(incomplete.CanPresent(TerminalGraphicsCapabilities.None));
-        var positive = Observe(session.Instance, "\x1b[6;12;4t\x1b[?65;3;4c");
+        Assert.IsTrue(fallback.CanPresent(TerminalGraphicsCapabilities.None));
+        var positive = Observe(session.Instance, "\x1b[6;12;4t\x1b[8;24;80t\x1b[?65;3;4c");
         using var sixel = Assert.IsInstanceOfType<SixelChartPresenter>(ChartPresenters.Create(session.Instance, cancellationToken: TestContext.CancellationToken));
-        Assert.IsTrue(sixel.CanPresent(TerminalGraphicsCapabilities.None));
-        Assert.AreEqual(positive.Metrics, sixel.Capabilities.PixelMetrics);
+        Assert.IsNotNull(positive.PixelMetrics);
+        Assert.AreEqual(positive.PixelMetrics, sixel.Capabilities.PixelMetrics);
         using var regis = Assert.IsInstanceOfType<RegisChartPresenterPrototype>(ChartPresenters.Create(session.Instance, ChartRenderer.Regis, cancellationToken: TestContext.CancellationToken));
         Assert.IsTrue(regis.CanPresent(TerminalGraphicsCapabilities.None));
         Observe(session.Instance, "\x1b[?65;4c");
         Assert.IsNull(ChartPresenters.Create(session.Instance, ChartRenderer.Regis, cancellationToken: TestContext.CancellationToken), "Sixel does not imply ReGIS.");
         Observe(session.Instance, "\x1b[?65;1c");
-        Assert.IsNull(ChartPresenters.Create(session.Instance, cancellationToken: TestContext.CancellationToken));
+        Assert.IsNull(ChartPresenters.Create(session.Instance, cancellationToken: TestContext.CancellationToken), "A negative answer must override XenoAtom's guess.");
         Assert.IsNull(ChartPresenters.Create(session.Instance, ChartRenderer.Regis, cancellationToken: TestContext.CancellationToken));
     }
 

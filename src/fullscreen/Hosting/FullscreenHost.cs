@@ -127,10 +127,9 @@ public static class FullscreenHost {
         var options = new TerminalOptions {
             WindowsVtInputDecoder = TerminalWindowsVtInputDecoderMode.Enabled
         };
-        // The owned query batch includes pixel reports. Do not launch a second
-        // upstream query after a missing/late response.
-        options.Graphics.DisableProbing = true;
-        // Passive XenoAtom detection remains available when our VT probe is inconclusive.
+        // Remote and nested terminals can take longer than XenoAtom's default to answer the startup query.
+        options.Graphics.ProbeTimeout = TerminalFeatureProbe.Timeout;
+        // Passive XenoAtom detection remains available when the terminal does not answer.
         options.Graphics.AllowHeuristicEnablement = true;
         return options;
     }

@@ -47,11 +47,15 @@ The test checks the header and documentation links, the embedded renderer, copyi
 
 ## VS Code
 
-Build a VSIX under `artifacts/vscode-designer` with .NET 10, Node.js 24 and PowerShell 7.
+Build a VSIX under `artifacts/vscode-designer` with the .NET 11 SDK, Node.js 24 and PowerShell 7.
 
 ```powershell
 pwsh.exe -NoProfile -File src/fullscreen.Designer.VSCode/Build-Vsix.ps1 -PreRelease
 ```
+
+The extension ships a NetWasm build from `src/fullscreen.Designer.NetWasm`; the standalone Designer uses Blazor. Both compile the same sources, listed in `src/fullscreen.Designer.Web/Designer.Shared.props`. `Build-Designer.ps1` takes the C# that Razor generates from the Blazor project, and the `Blazor` folder supplies the parts of Blazor that C# calls. Optimizing the module takes a few minutes.
+
+When you update NetWasm, run the integration test below. `use-packaged-adapter.mjs` changes one import in NetWasm's output so that it passes the webview's security policy, and stops the build if that import is gone. NetWasm's compiler has its own [community license](https://github.com/zion-sati/netwasm), which allows unpaid open-source work like this; the runtime in the extension is MIT.
 
 For the integration test, have a built fullscreen module available. The test requires Windows and desktop VS Code with `code.cmd` on PATH or a portable installation.
 

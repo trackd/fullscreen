@@ -9,8 +9,11 @@ using XenoAtom.Terminal.UI.Collections;
 using XenoAtom.Terminal.UI.Commands;
 using XenoAtom.Terminal.UI.Controls;
 using XenoAtom.Terminal.UI.DataGrid;
+using XenoAtom.Terminal.UI.Design;
 using XenoAtom.Terminal.UI.Styling;
 using XenoAtom.Terminal.UI.Templating;
+
+#pragma warning disable XATUIEXP001 // The control catalog is experimental upstream; NativeCatalogTests pins what we use.
 
 namespace fullscreen.Custom;
 /// <summary>Describes a cell edit emitted by a custom TUI data grid.</summary>
@@ -199,14 +202,12 @@ internal static partial class NativeTuiControls {
                 });
                 break;
             default:
-                if (value is not null && visual.GetType().IsGenericType
-                    && visual.GetType().GetGenericTypeDefinition() == typeof(EnumSelect<>)) {
-                    var enumType = visual.GetType().GetGenericArguments()[0];
-                    visual.GetType().GetProperty("Value")!.SetValue(visual, Enum.Parse(enumType, Text(value), true));
+                if (value is not null && IsEnumSelect(visual)) {
+                    var property = ConfigurableProperties(visual.GetType()).Single(property => property.Name == "Value");
+                    property.SetValue(visual, Enum.Parse(property.PropertyType, Text(value), true));
                 }
-                else if (visual.GetType().GetProperty("Text") is { CanWrite: true, PropertyType: var textType } property
-                    && textType == typeof(string)) {
-                    property.SetValue(visual, value is null ? node.Text : Text(value));
+                else if (DesignerControlCatalog.Find(visual.GetType())?.FindProperty("Text") is DesignerProperty<string> text) {
+                    text.SetValue(visual, value is null ? node.Text : Text(value));
                 }
 
                 break;
@@ -255,7 +256,7 @@ internal static partial class NativeTuiControls {
             _ => GridColumn<object>(info, colors)
         };
     private static void SetCellColors<T>(DataGridColumn<T> column, TuiCellColor[] rules) {
-        var stops = rules.Select(rule => (rule.From, Color: (Color)ConvertValue(JsonSerializer.SerializeToElement(rule.Color), typeof(Color))!)).ToArray();
+        var stops = rules.Select(rule => (rule.From, Color: (Color)ConvertValue(JsonSerializer.SerializeToElement(rule.Color, TuiJson.Layout.String), typeof(Color))!)).ToArray();
         Visual Display(DataTemplateValue<T> value, in DataTemplateContext context) {
             var text = Convert.ToString(value.GetValue(), CultureInfo.InvariantCulture) ?? "";
             var cell = new TextBlock(text);
@@ -330,8 +331,7 @@ internal static partial class NativeTuiControls {
         or ContentSwitcher
         or TabControl
         or Collapsible
-        || visual.GetType().IsGenericType
-        && visual.GetType().GetGenericTypeDefinition() == typeof(EnumSelect<>);
+        || IsEnumSelect(visual);
     internal static object? Selection(Visual visual) =>
         visual switch {
             TreeView tree => tree.SelectedNode?.Data,
@@ -340,8 +340,11 @@ internal static partial class NativeTuiControls {
                 _,
                 index
             ) => index < list.Checked.Count && list.Checked[index]).ToArray(),
-            _ => visual.GetType().GetProperty("SelectedIndex")?.GetValue(visual) is int index
-                && visual.GetType().GetProperty("Items")?.GetValue(visual) is IEnumerable items ? items.Cast<object?>().ElementAtOrDefault(index) : null
+            ListBox<string> list => list.Items.ElementAtOrDefault(list.SelectedIndex),
+            OptionList<string> list => list.Items.ElementAtOrDefault(list.SelectedIndex),
+            RadioButtonList<string> list => list.Items.ElementAtOrDefault(list.SelectedIndex),
+            Select<string> select => select.Items.ElementAtOrDefault(select.SelectedIndex),
+            _ => IsEnumSelect(visual) ? EnumValue(visual) : null
         };
     private static object? SelectedGridRow(DataGridControl grid) {
         var view = grid.View?.CurrentSnapshot;
@@ -385,13 +388,11 @@ internal static partial class NativeTuiControls {
             Switch toggle => toggle.IsOn,
             RadioButton radio => radio.IsChecked,
             ColorPicker picker => (picker.Value.IsRgbLike ? picker.Value : picker.Value.ToRgb()).ToHexString(picker.Value.A != byte.MaxValue),
-            EnumSelect<DayOfWeek> select => select.Value.ToString(),
             HScrollBar scroll => scroll.Value,
             VScrollBar scroll => scroll.Value,
             TabControl tabs => tabs.SelectedIndex,
             ContentSwitcher content => content.SelectedIndex,
             Collapsible section => section.IsExpanded,
-            _ => visual.GetType().IsGenericType
-                && visual.GetType().GetGenericTypeDefinition() == typeof(EnumSelect<>) ? visual.GetType().GetProperty("Value")!.GetValue(visual)?.ToString() : null
+            _ => IsEnumSelect(visual) ? EnumValue(visual)?.ToString() : null
         };
 }

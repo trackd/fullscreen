@@ -1,7 +1,5 @@
 using System.Collections;
 using System.Globalization;
-using System.Reflection;
-using System.Text;
 using fullscreen.Custom;
 using fullscreen.Themes;
 using XenoAtom.Terminal;
@@ -10,7 +8,7 @@ using XenoAtom.Terminal.UI;
 using XenoAtom.Terminal.UI.Collections;
 using XenoAtom.Terminal.UI.Controls;
 using XenoAtom.Terminal.UI.Hosting;
-using XenoAtom.Terminal.UI.Rendering;
+using XenoAtom.Terminal.UI.Input;
 using XenoAtom.Terminal.UI.Styling;
 using XenoAtom.Terminal.UI.Testing;
 
@@ -25,22 +23,15 @@ internal sealed class TerminalPreviewSession : IDisposable {
         return comparison == 0 ? StringComparer.Ordinal.Compare(right, left) : comparison;
     });
 
-    // TerminalScreen excludes the cursor used by interactive text controls.
-    private delegate bool GetCursor(out int column, out int row);
-    private static readonly MethodInfo CursorMethod = typeof(TerminalApp)
-        .GetMethod("TryGetDesiredCursor", BindingFlags.Instance | BindingFlags.NonPublic)!;
     private readonly Dictionary<Visual, string> controlIds = [];
     private readonly Dictionary<string, Visual> visualIds = new(StringComparer.OrdinalIgnoreCase);
-    private readonly PreviewOutput output = new();
     private readonly VirtualTerminalBackend backend;
     private readonly TerminalSession terminalSession;
     private readonly TerminalApp app;
     private readonly TerminalAppDriver driver;
-    private readonly GetCursor getCursor;
     private readonly Visual root;
     private readonly TerminalCanvasFrame canvas;
-    private readonly Func<CellBuffer> readBuffer;
-    private long capturedVersion = -1;
+    private long capturedFrame = -1;
 
     internal TerminalPreviewSession(TuiDocument document, int columns, int rows, ThemePalette theme) {
         canvas = new TerminalCanvasFrame(theme.Foreground, theme.Background);
@@ -54,7 +45,7 @@ internal sealed class TerminalPreviewSession : IDisposable {
             TuiVisualFactory.ApplyColors(control, node, theme.Foreground, theme.Background);
         }
 
-        backend = new VirtualTerminalBackend(output, TextWriter.Null, new TerminalSize(columns, rows));
+        backend = new VirtualTerminalBackend(TextWriter.Null, TextWriter.Null, new TerminalSize(columns, rows));
         var terminal = Terminal.Open(backend, new TerminalOptions { ImplicitStartInput = true }, force: true);
         terminalSession = terminal;
         app = new TerminalApp(root, terminal.Instance, new TerminalAppOptions {
@@ -64,8 +55,6 @@ internal sealed class TerminalPreviewSession : IDisposable {
         });
         driver = new TerminalAppDriver(app);
         try {
-            getCursor = CursorMethod.CreateDelegate<GetCursor>(app);
-            readBuffer = TerminalCanvasFrame.ReadBuffer.CreateDelegate<Func<CellBuffer>>(app);
             driver.Start();
             Frame();
         }
@@ -238,11 +227,11 @@ internal sealed class TerminalPreviewSession : IDisposable {
 
     internal bool TryCapture(out TerminalCanvasFrame frame) {
         frame = canvas;
-        if (capturedVersion == output.Version) {
+        if (capturedFrame == app.FrameIndex) {
             return false;
         }
-        canvas.Update(readBuffer());
-        capturedVersion = output.Version;
+        canvas.Update(app.Screen);
+        capturedFrame = app.FrameIndex;
         return true;
     }
 
@@ -367,23 +356,14 @@ internal sealed class TerminalPreviewSession : IDisposable {
     internal bool FocusAcceptsText => app.FocusedElement is TextEditorBase;
 
     internal void Resize(int columns, int rows) {
-        capturedVersion = -1;
+        capturedFrame = -1;
         driver.Resize(columns, rows);
     }
 
     internal (int X, int Y)? Cursor() =>
-        getCursor(out int column, out int row) ? (column, row) : null;
+        app.FocusedElement is ICursorProvider provider && provider.TryGetCursorCell(out int column, out int row) ? (column, row) : null;
 
     internal void Frame() => driver.Tick();
-
-    // The preview reads cells from TerminalApp, so the ANSI output only signals a changed frame.
-    private sealed class PreviewOutput : TextWriter {
-        internal long Version { get; private set; }
-        public override Encoding Encoding => Encoding.UTF8;
-        public override void Write(char value) => Version++;
-        public override void Write(string? value) => Version++;
-        public override void Write(ReadOnlySpan<char> buffer) => Version++;
-    }
 
     public void Dispose() {
         try {

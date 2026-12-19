@@ -98,7 +98,7 @@ internal sealed partial class XenoAtomSource(TuiDocument document, ThemePalette 
     private string WriteImports() {
         var imports = new StringBuilder("""
             #:property TargetFramework=net10.0
-            #:package XenoAtom.Terminal.UI@3.12.0
+            #:package XenoAtom.Terminal.UI@3.13.0
 
             using XenoAtom.Terminal;
             using XenoAtom.Terminal.UI;
@@ -347,7 +347,7 @@ internal sealed partial class XenoAtomSource(TuiDocument document, ThemePalette 
 
     private void Line(string line) => source.Append("    ").AppendLine(line);
     private static string NodeTabTitle(TuiNode node) => node.TabTitle.Length > 0 ? node.TabTitle : node.Id;
-    private static string StringLiteral(string value) => JsonSerializer.Serialize(value);
+    private static string StringLiteral(string value) => JsonSerializer.Serialize(value, TuiJson.Layout.String);
     private static string Number(double value) => value.ToString("R", CultureInfo.InvariantCulture);
     private static string TypeName(Type type) => "global::" + type.FullName!.Replace('+', '.');
 

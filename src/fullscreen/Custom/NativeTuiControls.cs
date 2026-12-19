@@ -1,26 +1,22 @@
 using System.Globalization;
-using System.Reflection;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using XenoAtom.Terminal.UI;
 using XenoAtom.Terminal.UI.Controls;
+using XenoAtom.Terminal.UI.Design;
 using XenoAtom.Terminal.UI.Geometry;
 using System.Collections.Concurrent;
 
+#pragma warning disable XATUIEXP001 // The control catalog is experimental upstream; NativeCatalogTests pins what we use.
+
 namespace fullscreen.Custom;
+/// <summary>A native property that Options can set.</summary>
+internal sealed record NativeProperty(string Name, Type PropertyType, Action<Visual, object?> SetValue);
+
 /// <summary>Native widgets use the UI assembly already shipped by fullscreen.</summary>
 internal static partial class NativeTuiControls {
     private static readonly Dictionary<string, Type> Types = CreateTypes();
-    private static readonly Dictionary<string, Type> Enums = typeof(Visual).Assembly.GetExportedTypes().Where(type => type.IsEnum).Append(typeof(DayOfWeek)).Append(typeof(ConsoleColor)).GroupBy(type => type.Name, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
-    private static readonly ConcurrentDictionary<Type, PropertyInfo[]> Configurables = new();
-    private static readonly JsonSerializerOptions Options = new() {
-        Converters =
-        {
-            new JsonStringEnumConverter()
-        }
-    };
+    private static readonly ConcurrentDictionary<Type, NativeProperty[]> Configurables = new();
     public static IEnumerable<string> Names => Types.Keys.Order(StringComparer.Ordinal);
-    internal static string[] EnumNames => [.. Enums.Keys.Order(StringComparer.Ordinal)];
 
     public static bool Contains(string name) =>
         Types.ContainsKey(name);
@@ -57,32 +53,69 @@ internal static partial class NativeTuiControls {
     internal static Type TypeOf(string name) =>
         Types[name];
     internal static Type TypeOf(TuiNode node) =>
-        node.Type == "EnumSelect" ? Enums.TryGetValue(node.EnumType, out var type) ? typeof(EnumSelect<>).MakeGenericType(type) : throw new ArgumentException($"Unknown native EnumType '{node.EnumType}'.") : TypeOf(node.Type);
+        node.Type == "EnumSelect" ? EnumControls.TryGetValue(node.EnumType, out var type) ? type : throw new ArgumentException($"Unknown native EnumType '{node.EnumType}'.") : TypeOf(node.Type);
     private static Dictionary<string, Type> CreateTypes() {
         var result = new Dictionary<string, Type>(StringComparer.Ordinal);
-        foreach (var type in typeof(Visual).Assembly.GetExportedTypes().Where(type => type.Namespace == typeof(Button).Namespace && !type.IsAbstract
-            && typeof(Visual).IsAssignableFrom(type))) {
+        foreach (var type in DesignerControlCatalog.Controls.Select(control => control.VisualType)) {
+            if (type.Namespace != typeof(Button).Namespace || type.IsAbstract) {
+                continue;
+            }
             string name = type.Name.Split('`')[0];
-            var concrete = type.IsGenericTypeDefinition ? type.MakeGenericType(name switch {
+            // The catalog lists several closed variants of a generic control; definitions use one of them.
+            if (!type.IsGenericType || type.GenericTypeArguments[0] == (name switch {
                 "NumberBox" or "Slider" => typeof(double),
                 "EnumSelect" => typeof(DayOfWeek),
                 "DataPresenter" => typeof(object),
                 _ => typeof(string)
-            }) : type;
-            result.Add(name, concrete);
+            })) {
+                result.Add(name, type);
+            }
         }
 
         return result;
     }
 
-    internal static PropertyInfo[] ConfigurableProperties(string name) =>
+    internal static NativeProperty[] ConfigurableProperties(string name) =>
         ConfigurableProperties(TypeOf(name));
-    internal static PropertyInfo[] ConfigurableProperties(Type type) =>
-        Configurables.GetOrAdd(
-            type,
-            static type => [.. type.GetProperties().Where(property => property.SetMethod?.IsPublic == true && property.GetIndexParameters().Length == 0
-            && IsDataType(property.PropertyType))]
-        );
+    internal static NativeProperty[] ConfigurableProperties(Type type) =>
+        Configurables.GetOrAdd(type, static type => DesignerControlCatalog.Find(type) is { } control
+            ? [
+                .. control.Properties.Where(property => IsDataType(property.PropertyType))
+                    .Select(property => new NativeProperty(property.Name, property.PropertyType, property.SetValue)),
+                .. StateProperties(type)
+            ]
+            : UncatalogedControls.TryGetValue(type, out var selector)
+                ? [.. ConfigurableProperties(typeof(Visual)), .. selector.Properties]
+                : throw new ArgumentException($"'{type.Name}' has no configurable native properties."));
+
+    // Runtime state the catalog leaves out. Documents could already set it, so it stays configurable.
+    private static NativeProperty[] StateProperties(Type type) =>
+        type == typeof(Button) ? [new("IsPressed", typeof(bool), static (visual, value) => ((Button)visual).IsPressed = (bool)value!)]
+        : typeof(TextEditorBase).IsAssignableFrom(type) ? [new("CaretIndex", typeof(int), static (visual, value) => ((TextEditorBase)visual).CaretIndex = (int)value!)]
+        : type == typeof(ScrollViewer) ? [
+            new("HorizontalOffset", typeof(int), static (visual, value) => ((ScrollViewer)visual).HorizontalOffset = (int)value!),
+            new("VerticalOffset", typeof(int), static (visual, value) => ((ScrollViewer)visual).VerticalOffset = (int)value!)
+        ]
+        : type == typeof(TabControl) ? [new("FirstVisibleIndex", typeof(int), static (visual, value) => ((TabControl)visual).FirstVisibleIndex = (int)value!)]
+        : [];
+
+    private static Visual Create(Type type) =>
+        UncatalogedControls.TryGetValue(type, out var selector) ? selector.Create() : DesignerControlCatalog.Find(type)!.Create();
+
+    private static void AddChildren(Visual visual, Visual[] children, Func<Visual> content) {
+        if (DesignerControlCatalog.Find(visual.GetType())?.DefaultSlot is not { } slot) {
+            return;
+        }
+        if (slot.Kind == DesignerChildSlotKind.Single) {
+            slot.SetChild(visual, content());
+            return;
+        }
+        var target = slot.GetChildren(visual);
+        foreach (var child in children) {
+            target.Add(child);
+        }
+    }
+
     private static bool IsDataType(Type type) {
         type = Nullable.GetUnderlyingType(type) ?? type;
         return type.IsEnum || type == typeof(object) || type == typeof(string) || type == typeof(bool)
@@ -157,15 +190,13 @@ internal static partial class NativeTuiControls {
         }
     }
 
-    private static void ConfigureProperty(Visual visual, TuiNode node, PropertyInfo property, JsonElement value) {
+    private static void ConfigureProperty(Visual visual, TuiNode node, NativeProperty property, JsonElement value) {
+        object? converted = ConvertValue(value, property.PropertyType);
         try {
-            property.SetValue(visual, ConvertValue(value, property.PropertyType));
+            property.SetValue(visual, converted);
         }
-        catch (TargetInvocationException error) {
-            throw new ArgumentException(
-                $"Control '{node.Id}', native property '{property.Name}': {error.InnerException?.Message}",
-                error.InnerException
-            );
+        catch (Exception error) {
+            throw new ArgumentException($"Control '{node.Id}', native property '{property.Name}': {error.Message}", error);
         }
     }
 
@@ -215,8 +246,18 @@ internal static partial class NativeTuiControls {
             return text.Length == 9 ? Color.RgbA((byte)(rgb >> 24), (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb) : Color.Rgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
         }
 
+        if (type.IsEnum) {
+            string? text = value.ValueKind switch {
+                JsonValueKind.String => value.GetString(),
+                JsonValueKind.Number => value.GetRawText(),
+                _ => null
+            };
+            return Enum.TryParse(type, text, ignoreCase: true, out object? option) ? option
+                : throw new ArgumentException($"Invalid native {type.Name} value: {value}.");
+        }
+
         try {
-            return value.Deserialize(type, Options);
+            return value.Deserialize(TuiJson.For(type));
         }
         catch (JsonException error) {
             throw new ArgumentException($"Invalid native {type.Name} value: {value}.", error);

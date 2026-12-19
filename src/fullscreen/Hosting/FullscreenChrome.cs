@@ -33,9 +33,7 @@ internal sealed class FullscreenChrome : Visual {
         bool toggled = Charts.TerminalOverlayBounds.ConsumeDebugToggle(app);
         if (toggled) {
             _diagnostics.IsVisible = !_diagnostics.IsVisible;
-            if (!_diagnostics.IsVisible) {
-                Charts.TerminalOverlayBounds.StopDebugMetrics(app);
-            }
+            app.IsFrameDiagnosticsEnabled = _diagnostics.IsVisible;
             app.RequestFullRender();
         }
         if (!_diagnostics.IsVisible) {
@@ -84,8 +82,8 @@ internal sealed class FullscreenChrome : Visual {
             }
         }
         _diagnostics.ImageDetails = kitty + inline + sixelImages == 0 ? "none ready" : $"Kitty {kitty}  ·  Inline {inline}  ·  Sixel {sixelImages} ready";
-        if (graphics is Charts.SixelChartPresenter images && images.Kitty.Transmission == true) {
-            _diagnostics.ImageDetails += $" · placeholders {images.Kitty.GetSupport(KittyFeatures.UnicodePlaceholders).ToString().ToLowerInvariant()}";
+        if (graphics is Charts.SixelChartPresenter { Probe: { } probe } && probe.KittyTransfer() == true) {
+            _diagnostics.ImageDetails += $" · placeholders {probe.Supports(XenoAtom.Terminal.TerminalKittyGraphicsFeatures.UnicodePlaceholders) switch { true => "supported", false => "unsupported", null => "unknown" }}";
         }
         _diagnostics.GeometryDetails = geometry + (graphics is Charts.SixelChartPresenter { UsesFallbackMetrics: true } ? " (8x16 fallback)" : "");
         _diagnostics.Refresh();

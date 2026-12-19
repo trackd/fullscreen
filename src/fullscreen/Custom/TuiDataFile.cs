@@ -7,7 +7,7 @@ using System.Text.Json;
 namespace fullscreen.Custom;
 /// <summary>Portable PowerShell literal data. Parsing never invokes a script or a runspace.</summary>
 public static class TuiDataFile {
-    private static readonly JsonElement NodeDefaults = JsonSerializer.SerializeToElement(new TuiNode(), TuiDocument.JsonOptions);
+    private static readonly JsonElement NodeDefaults = JsonSerializer.SerializeToElement(new TuiNode(), TuiJson.Layout.TuiNode);
 #if !FULLSCREEN_BROWSER_DESIGNER
     /// <summary>Parses a PowerShell data-file layout without executing arbitrary script code.</summary>
     /// <param name="text">The source text to parse or display.</param>

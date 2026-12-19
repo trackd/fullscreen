@@ -219,7 +219,7 @@ test('installed VSIX edits and saves a layout that Show-TuiDesigner reopens', { 
         return manifest.match(/<PackageReference Include="XenoAtom\.Terminal\.UI" Version="([^"]+)"/)?.[1];
     };
     const [designerVersion, moduleVersion] = await Promise.all([
-        pinnedVersion('../../src/fullscreen.Designer.Web/fullscreen.Designer.Web.csproj'),
+        pinnedVersion('../../src/fullscreen.Designer.Web/Designer.Shared.props'),
         pinnedVersion('../../src/fullscreen/fullscreen.csproj')
     ]);
     assert.ok(designerVersion, 'The Designer should pin XenoAtom.Terminal.UI.');

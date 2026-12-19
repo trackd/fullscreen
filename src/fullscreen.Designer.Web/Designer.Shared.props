@@ -1,0 +1,17 @@
+<Project>
+  <!-- What the Blazor and NetWasm builds of the Designer have in common. -->
+  <PropertyGroup>
+    <DefineConstants>$(DefineConstants);FULLSCREEN_BROWSER_DESIGNER</DefineConstants>
+    <FullscreenSource>$(MSBuildThisFileDirectory)../fullscreen/</FullscreenSource>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)Templates/*.json" LogicalName="Templates/%(Filename)%(Extension)" />
+    <PackageReference Include="XenoAtom.Terminal.UI" Version="3.13.0" />
+    <Compile Include="$(FullscreenSource)Custom/TuiDocument*.cs" Exclude="$(FullscreenSource)Custom/TuiDocument.PowerShell.cs" LinkBase="fullscreen" />
+    <Compile Include="$(FullscreenSource)Custom/TuiCommand.cs;$(FullscreenSource)Custom/TuiControlCatalog.cs;$(FullscreenSource)Custom/TuiDataFile.cs;$(FullscreenSource)Custom/TuiEvent.cs;$(FullscreenSource)Custom/TuiJson.cs;$(FullscreenSource)Custom/TuiScriptExporter.cs;$(FullscreenSource)Custom/TuiVisualFactory.cs" LinkBase="fullscreen" />
+    <Compile Include="$(FullscreenSource)Custom/NativeTuiControls.cs;$(FullscreenSource)Custom/NativeTuiControls.Construction.cs;$(FullscreenSource)Custom/NativeTuiControls.Enums.cs;$(FullscreenSource)Custom/NativeTuiControls.Overlays.cs;$(FullscreenSource)Custom/NativeTuiControls.PortableState.cs;$(FullscreenSource)Custom/NativeTuiControls.Schema.cs" LinkBase="fullscreen" />
+    <Compile Include="$(FullscreenSource)Custom/CodeSyntax.cs;$(FullscreenSource)Custom/CodeEditorHighlighting.cs" LinkBase="fullscreen" />
+    <Compile Include="$(FullscreenSource)Charts/Data/GraphKind.cs;$(FullscreenSource)Charts/Data/*.Options.cs;$(FullscreenSource)Charts/Data/ChartLayoutOptions.cs;$(FullscreenSource)Media/ImageProtocol.cs;$(FullscreenSource)Monitoring/MonitorLayoutOptions.cs" LinkBase="fullscreen" />
+    <Compile Include="$(FullscreenSource)Themes/ThemePalette.cs;$(FullscreenSource)Themes/ThemePalette.Colors.cs;$(FullscreenSource)Themes/ThemeCatalog.cs;$(FullscreenSource)Themes/ThemeCatalog.BuiltIn.cs" LinkBase="fullscreen" />
+  </ItemGroup>
+</Project>

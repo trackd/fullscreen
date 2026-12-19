@@ -14,7 +14,7 @@ public partial class App {
         node.IsContainer && (node.Type is not ("Border" or "Button") || node.Children.Count == 0);
 
     private LayoutSnapshot Snapshot() =>
-        new(JsonSerializer.Serialize(document, TuiDocument.JsonOptions), selected.Id);
+        new(JsonSerializer.Serialize(document, TuiJson.Layout.TuiDocument), selected.Id);
 
     private void Remember() {
         PushHistory(undo, Snapshot());
@@ -43,7 +43,7 @@ public partial class App {
     }
 
     private void Restore(LayoutSnapshot snapshot) {
-        document = JsonSerializer.Deserialize<TuiDocument>(snapshot.Json, TuiDocument.JsonOptions)!;
+        document = JsonSerializer.Deserialize(snapshot.Json, TuiJson.Layout.TuiDocument)!;
         selected = Nodes(document.Root).FirstOrDefault(node => node.Id == snapshot.Selection) ?? document.Root;
     }
 
@@ -56,7 +56,7 @@ public partial class App {
             RememberChange(before);
             Refresh();
         }
-        catch (Exception error) when (error is ArgumentException or JsonException or System.Reflection.TargetInvocationException) {
+        catch (Exception error) when (error is ArgumentException or JsonException) {
             Restore(before);
             status = error.InnerException?.Message ?? error.Message;
         }
@@ -88,16 +88,16 @@ public partial class App {
                 selected.Options.Remove(key);
             }
             else {
-                selected.Options[key] = descriptor.Choices.Length > 0 ? JsonSerializer.SerializeToElement(text) : JsonSerializer.Deserialize<JsonElement>(text);
+                selected.Options[key] = descriptor.Choices.Length > 0 ? JsonSerializer.SerializeToElement(text, TuiJson.Layout.String) : JsonSerializer.Deserialize(text, TuiJson.Layout.JsonElement);
             }
             return;
         }
 
-        var property = typeof(TuiNode).GetProperty(descriptor.Name)!;
+        var property = TuiNodeProperty.Get(descriptor.Name);
         object? value = property.PropertyType == typeof(string) ? text
             : property.PropertyType == typeof(bool) ? change.Value
             : string.IsNullOrWhiteSpace(text) ? TuiControlCatalog.CopyDefault(descriptor.DefaultValue)
-            : JsonSerializer.Deserialize(text, property.PropertyType, TuiDocument.JsonOptions);
+            : JsonSerializer.Deserialize(text, TuiJson.For(property.PropertyType));
         if (descriptor.Name == nameof(TuiNode.Options) && value is null) {
             throw new ArgumentException("Options must be a JSON object.");
         }
@@ -200,7 +200,7 @@ public partial class App {
         if (!CanContain(parent)) {
             throw new ArgumentException("The parent has no room for another control.");
         }
-        var copy = JsonSerializer.Deserialize<TuiNode>(JsonSerializer.Serialize(selected, TuiDocument.JsonOptions), TuiDocument.JsonOptions)!;
+        var copy = JsonSerializer.Deserialize(JsonSerializer.Serialize(selected, TuiJson.Layout.TuiNode), TuiJson.Layout.TuiNode)!;
         var ids = Nodes(document.Root).Select(node => node.Id)
             .Concat(document.Commands.Select(command => command.Id)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var renames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

@@ -14,11 +14,11 @@ public sealed partial class TuiDocument {
             value = wrapper.BaseObject;
         }
 
-        return value is string json ? FromJson(json) : FromJson(JsonSerializer.Serialize(Normalize(value, 0), JsonOptions));
+        return value is string json ? FromJson(json) : FromJson(JsonSerializer.Serialize(Normalize(value, 0), TuiJson.Layout.Object));
     }
 
     internal static TuiDocument FromControl(object value) =>
-        ParseJson(JsonSerializer.Serialize(Normalize(value, 0), JsonOptions), validateTargets: false);
+        ParseJson(JsonSerializer.Serialize(Normalize(value, 0), TuiJson.Layout.Object), validateTargets: false);
     /// <summary>Reads and validates a layout from a file.</summary>
     /// <param name="path">The filesystem or resource path.</param>
     /// <returns>The loaded document.</returns>
@@ -66,7 +66,7 @@ public sealed partial class TuiDocument {
     /// <summary>Converts the document into objects suitable for PowerShell inspection.</summary>
     /// <returns>The PowerShell representation of the layout.</returns>
     public PSObject ToPowerShell() =>
-        Object(JsonSerializer.SerializeToElement(this, JsonOptions));
+        Object(JsonSerializer.SerializeToElement(this, TuiJson.Layout.TuiDocument));
     private static PSObject Object(JsonElement value) {
         var result = new PSObject();
         foreach (var property in value.EnumerateObject()) {

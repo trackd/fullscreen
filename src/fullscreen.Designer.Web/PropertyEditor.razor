@@ -36,14 +36,14 @@ else {
 
     private object? CurrentValue => Native
         ? Node.Options.FirstOrDefault(entry => entry.Key.Equals(Property.Name, StringComparison.OrdinalIgnoreCase)).Value
-        : typeof(TuiNode).GetProperty(Property.Name)!.GetValue(Node);
+        : TuiNodeProperty.Get(Property.Name).GetValue(Node);
 
     private string DisplayValue => CurrentValue switch {
         null or JsonElement { ValueKind: JsonValueKind.Undefined } => "",
         JsonElement element when Property.Choices.Length > 0 && element.ValueKind == JsonValueKind.String => element.GetString()!,
         JsonElement element => element.GetRawText(),
         string text => text,
-        _ => JsonSerializer.Serialize(CurrentValue, TuiDocument.JsonOptions)
+        _ => JsonSerializer.Serialize(CurrentValue, TuiJson.Layout.Object)
     };
 
     private Task OnChange(ChangeEventArgs args) => Change.InvokeAsync(new PropertyChange(Property, Native, args.Value));

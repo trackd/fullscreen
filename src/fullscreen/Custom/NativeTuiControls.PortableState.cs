@@ -58,7 +58,7 @@ internal static partial class NativeTuiControls {
                 return true;
             case ColorPicker picker:
                 if (value is not null) {
-                    picker.Value = value is Color color ? color : (Color)ConvertValue(JsonSerializer.SerializeToElement(Text(value)), typeof(Color))!;
+                    picker.Value = value is Color color ? color : (Color)ConvertValue(JsonSerializer.SerializeToElement(Text(value), TuiJson.Layout.String), typeof(Color))!;
                 }
 
                 return true;
