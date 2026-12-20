@@ -4,14 +4,29 @@ using XenoAtom.Terminal.UI;
 using XenoAtom.Terminal.UI.Commands;
 using XenoAtom.Terminal.UI.Controls;
 using XenoAtom.Terminal.UI.Input;
+using XenoAtom.Terminal.UI.Layout;
 
 namespace fullscreen.Editing;
 
 public sealed partial class CodeEditorApp {
+    private const int ChoiceVisibleRows = 12;
+    private const int QuickOpenIndexLifetimeMilliseconds = 10_000;
+    private (string Root, string[] Files, long Created)? _quickOpenIndex;
+
     private void Choose(string title, IEnumerable<string> values, Action<string> accept, int preferredWidth = 40) {
-        string[] choices = [.. values];
+        var choices = new EditorChoiceList(values);
         var input = new TextBox("") { HorizontalAlignment = Align.Stretch };
-        var list = new ListBox<string>(choices) { MinHeight = Math.Clamp(choices.Length, 1, preferredWidth > 40 ? 8 : 4), MaxHeight = 12, HorizontalAlignment = Align.Stretch };
+        int pageSize = Math.Clamp(Root.Bounds.Height - 8, 3, ChoiceVisibleRows);
+        var list = new ListBox<string>() { MinHeight = Math.Clamp(choices.Matches.Count, 1, pageSize), MaxHeight = pageSize, HorizontalAlignment = Align.Stretch };
+        var scrollbar = new VScrollBar { IsTabStop = false, ViewportSize = pageSize, LargeChange = pageSize };
+        int offset = 0;
+        bool updatingPage = false;
+        var results = new Grid { HorizontalAlignment = Align.Stretch };
+        results.ColumnDefinitions.Add(new() { Width = GridLength.Star(1) });
+        results.ColumnDefinitions.Add(new() { Width = GridLength.Fixed(1) });
+        results.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        results.Cells.Add(new(list) { Row = 0, Column = 0 });
+        results.Cells.Add(new(scrollbar) { Row = 0, Column = 1 });
         Dialog? dialog = null;
         void Close() { dialog!.Close(); Root.App?.Focus(Active.Editor); }
         void Apply() {
@@ -21,27 +36,53 @@ public sealed partial class CodeEditorApp {
             accept(value);
             RefreshStatusActions();
         }
-        void Filter() {
-            string query = input.Text ?? "";
-            list.Items.Clear();
-            foreach (string value in choices.Where(value => value.Contains(query, StringComparison.OrdinalIgnoreCase))) list.Items.Add(value);
-            list.SelectedIndex = list.Items.Count > 0 ? 0 : -1;
+        void ShowPage(int start, int selected) {
+            updatingPage = true;
+            try {
+                offset = start;
+                list.Items.Clear();
+                for (int index = start; index < Math.Min(start + pageSize, choices.Matches.Count); index++) list.Items.Add(choices.Matches[index]);
+                list.SelectedIndex = selected - start;
+                scrollbar.Maximum = Math.Max(0, choices.Matches.Count - pageSize);
+                scrollbar.IsVisible = scrollbar.Maximum > 0;
+                results.ColumnDefinitions[1].Width = GridLength.Fixed(scrollbar.IsVisible ? 1 : 0);
+                if (scrollbar.Value != start) scrollbar.Value = start;
+            }
+            finally { updatingPage = false; }
         }
+        void SelectChoice(int index) {
+            if (choices.Matches.Count == 0) return;
+            index = Math.Clamp(index, 0, choices.Matches.Count - 1);
+            int start = Math.Clamp(offset, Math.Max(0, index - pageSize + 1), index);
+            if (start != offset) ShowPage(start, index);
+            else list.SelectedIndex = index - offset;
+        }
+        void Filter() {
+            if (dialog?.App is not null && choices.Filter(input.Text ?? "")) ShowPage(0, 0);
+        }
+        ShowPage(0, 0);
+        scrollbar.ValueChangedRouted += (_, _) => { if (!updatingPage && scrollbar.Value != offset) ShowPage(scrollbar.Value, scrollbar.Value); };
+        results.PointerWheel((_, e) => {
+            if (e.RoutingPhase != RoutingPhase.Preview || e.WheelDelta == 0) return;
+            SelectChoice(offset + list.SelectedIndex + (e.WheelDelta > 0 ? -3 : 3));
+            e.Handled = true;
+        });
         input.TextInput((_, e) => { if (e.RoutingPhase != RoutingPhase.Preview) _completed.Enqueue(Filter); });
         input.KeyDown((_, e) => {
             if (e.RoutingPhase != RoutingPhase.Preview && e.Key is TerminalKey.Backspace or TerminalKey.Delete) _completed.Enqueue(Filter);
         });
         dialog = new Dialog {
             Title = new TextBlock(title), IsModal = true, Width = Math.Min(preferredWidth, Math.Max(12, Root.Bounds.Width - 4)),
-            Content = new VStack(input, list, new HStack(new Button("Select").Click(Apply), new Button("Cancel").Click(Close)))
+            Content = new VStack(input, results, new HStack(new Button("Select").Click(Apply), new Button("Cancel").Click(Close)))
         };
         void Move(int direction) {
-            if (list.Items.Count > 0) list.SelectedIndex = Math.Clamp(list.SelectedIndex + direction, 0, list.Items.Count - 1);
+            SelectChoice(offset + list.SelectedIndex + direction);
         }
         foreach (var target in new Visual[] { input, list }) {
             foreach (var (key, label, action) in new (TerminalKey, string, Action)[] {
                 (TerminalKey.Enter, "Select", Apply), (TerminalKey.Escape, "Cancel", Close),
-                (TerminalKey.Up, "Previous item", () => Move(-1)), (TerminalKey.Down, "Next item", () => Move(1))
+                (TerminalKey.Up, "Previous item", () => Move(-1)), (TerminalKey.Down, "Next item", () => Move(1)),
+                (TerminalKey.PageUp, "Previous page", () => Move(-pageSize)), (TerminalKey.PageDown, "Next page", () => Move(pageSize))
             }) {
                 target.AddCommand(new Command { Id = "fullscreen.editor.choose." + key, LabelMarkup = label, Gesture = new KeyGesture(key), Execute = _ => action() });
             }
@@ -52,6 +93,10 @@ public sealed partial class CodeEditorApp {
     private void QuickOpen() {
         if (Busy) return;
         string root = _workspaceDirectory;
+        if (_quickOpenIndex is { } cached && cached.Root == root && Environment.TickCount64 - cached.Created < QuickOpenIndexLifetimeMilliseconds) {
+            Choose("Quick Open", cached.Files, path => OpenFile(Path.Combine(root, path)), preferredWidth: 72);
+            return;
+        }
         RunIo(() => {
             var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint | FileAttributes.Hidden | FileAttributes.System };
             var files = new List<string>();
@@ -67,7 +112,10 @@ public sealed partial class CodeEditorApp {
             }
             string[] sorted = [.. files.OrderBy(path => path.Count(character => character == Path.DirectorySeparatorChar))
                 .ThenBy(path => path, StringComparer.OrdinalIgnoreCase)];
-            return Task.FromResult<Action>(() => Choose("Quick Open", sorted, path => OpenFile(Path.Combine(root, path)), preferredWidth: 72));
+            return Task.FromResult<Action>(() => {
+                _quickOpenIndex = (root, sorted, Environment.TickCount64);
+                Choose("Quick Open", sorted, path => OpenFile(Path.Combine(root, path)), preferredWidth: 72);
+            });
         });
     }
 

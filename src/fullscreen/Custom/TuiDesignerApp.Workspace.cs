@@ -16,6 +16,9 @@ public sealed partial class TuiDesignerApp {
     private readonly TextBlock _layerHeading = new("LAYERS");
     private readonly HashSet<string> _collapsedLayers = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<int> _visibleLayers = [];
+    private readonly HashSet<TuiNode> _matchingLayers = [];
+    private List<Row>? _layerRows;
+    private bool _layerStructureChanged;
     private int _layerSelection = -1;
     private string _layerQuery = "";
     private Visual _controlsPanel = null!;
@@ -139,12 +142,32 @@ public sealed partial class TuiDesignerApp {
     }
 
     private void RefreshLayers(bool revealSelection = false) {
-        _layerQuery = _layerSearch.Text?.Trim() ?? "";
+        string query = _layerSearch.Text?.Trim() ?? "";
+        bool rebuild = _layerStructureChanged || query != _layerQuery || !SameLayerRows(_layerRows, _rows, query.Length > 0);
         var selected = _rows[_selection].Node;
         if (revealSelection) {
-            if (_layerQuery.Length != 0 && !LayerMatches(selected, _layerQuery)) _layerSearch.Text = _layerQuery = "";
+            if (query.Length != 0 && !LayerMatches(selected, query)) {
+                _layerSearch.Text = query = "";
+                rebuild = true;
+            }
             for (var parent = _rows[_selection].Parent; parent is not null; parent = _rows.First(row => row.Node == parent).Parent) {
-                _collapsedLayers.Remove(parent.Id);
+                rebuild |= _collapsedLayers.Remove(parent.Id);
+            }
+        }
+        _layerRows = _rows;
+        _layerQuery = query;
+        if (!rebuild) {
+            SyncLayerSelection();
+            return;
+        }
+        _layerStructureChanged = false;
+        _matchingLayers.Clear();
+        if (query.Length > 0) {
+            for (int index = _rows.Count - 1; index >= 0; index--) {
+                var row = _rows[index];
+                if (!_matchingLayers.Contains(row.Node) && !LayerMatches(row.Node, query)) continue;
+                _matchingLayers.Add(row.Node);
+                if (row.Parent is not null) _matchingLayers.Add(row.Parent);
             }
         }
         _visibleLayers.Clear();
@@ -154,7 +177,7 @@ public sealed partial class TuiDesignerApp {
             var row = _rows[index];
             if (row.Depth > hiddenDepth) continue;
             hiddenDepth = int.MaxValue;
-            if (_layerQuery.Length > 0 && row.Parent is not null && !BranchMatches(row.Node, _layerQuery)) continue;
+            if (query.Length > 0 && row.Parent is not null && !_matchingLayers.Contains(row.Node)) continue;
             bool collapsed = _layerQuery.Length == 0 && _collapsedLayers.Contains(row.Node.Id);
             string marker = row.Node.Children.Count == 0 ? "  " : collapsed ? "▸ " : "▾ ";
             _visibleLayers.Add(index);
@@ -162,22 +185,35 @@ public sealed partial class TuiDesignerApp {
             if (collapsed) hiddenDepth = row.Depth;
         }
         _layerHeading.Text = $"LAYERS · {_visibleLayers.Count}/{_rows.Count}";
+        SyncLayerSelection();
+        _collapsedLayers.IntersectWith(_rows.Select(row => row.Node.Id));
+    }
+
+    private void SyncLayerSelection() {
         _layerList.SelectedIndex = _visibleLayers.IndexOf(_selection);
         _layerSelection = _layerList.SelectedIndex;
-        _collapsedLayers.IntersectWith(_rows.Select(row => row.Node.Id));
+    }
+
+    private static bool SameLayerRows(List<Row>? oldRows, List<Row> newRows, bool searching) {
+        if (ReferenceEquals(oldRows, newRows)) return true;
+        if (oldRows is null || oldRows.Count != newRows.Count) return false;
+        for (int index = 0; index < newRows.Count; index++) {
+            var old = oldRows[index];
+            var next = newRows[index];
+            if (old.Depth != next.Depth || old.Node.Id != next.Node.Id || old.Node.Type != next.Node.Type
+                || old.Node.Children.Count != next.Node.Children.Count || searching && old.Node.Text != next.Node.Text) return false;
+        }
+        return true;
     }
 
     private static bool LayerMatches(TuiNode node, string query) =>
         node.Id.Contains(query, StringComparison.OrdinalIgnoreCase) || node.Type.Contains(query, StringComparison.OrdinalIgnoreCase)
         || (node.Type is not ("TextBox" or "TextArea") && node.Text.Contains(query, StringComparison.OrdinalIgnoreCase));
 
-    private static bool BranchMatches(TuiNode node, string query) => LayerMatches(node, query) || node.Children.Any(child => BranchMatches(child, query));
-
     private void SetLayerCollapsed(bool collapse) {
         if (_layerQuery.Length != 0 || _rows[_selection].Node.Children.Count == 0) return;
         string id = _rows[_selection].Node.Id;
-        if (collapse) _collapsedLayers.Add(id);
-        else _collapsedLayers.Remove(id);
+        _layerStructureChanged |= collapse ? _collapsedLayers.Add(id) : _collapsedLayers.Remove(id);
         RefreshLayers();
     }
 

@@ -118,15 +118,8 @@ public partial class App {
         AdvancePractice();
         try {
             json = document.ToJson();
-            script = TuiScriptExporter.Generate(document, null, previewTheme);
-            RefreshNativeSource();
             valid = true;
-            status = InVsCode ? "Use VS Code Save to write the layout."
-                : showJson ? "Paste this JSON into the designer to reopen the layout."
-                : "Copy into a .ps1 file and run it with fullscreen installed.";
-            if (InPractice) {
-                status = "Practice edits are temporary.";
-            }
+            RefreshOutput();
         }
         catch (ArgumentException error) {
             valid = false;
@@ -136,7 +129,33 @@ public partial class App {
 
     private void ShowFormat(bool layoutJson) {
         showJson = layoutJson;
-        Refresh();
+        RefreshOutput();
+    }
+
+    private (int Version, string Theme)? powerShellSourceKey;
+
+    private void EnsurePowerShellSource() {
+        var key = (layoutVersion.Peek(), previewTheme);
+        if (powerShellSourceKey == key) return;
+        script = TuiScriptExporter.Generate(current, null, previewTheme);
+        powerShellSourceKey = key;
+    }
+
+    private void RefreshOutput() {
+        if (!valid) return;
+        checkProblems = showProblems;
+        try {
+            if ((!showJson && !NativeOnly) || (InVsCode && previewOpened)) EnsurePowerShellSource();
+            RefreshNativeSource();
+            status = InPractice ? "Practice edits are temporary." : InVsCode ? "Use VS Code Save to write the layout."
+                : showJson ? "Paste this JSON into the designer to reopen the layout."
+                : NativeOnly ? "Copy into a .cs file and run it with .NET."
+                : "Copy into a .ps1 file and run it with fullscreen installed.";
+        }
+        catch (ArgumentException error) {
+            status = error.Message;
+            valid = false;
+        }
     }
 
     private async Task Copy() {
@@ -166,6 +185,7 @@ public partial class App {
     }
 
     private async Task PreviewPowerShell() {
+        EnsurePowerShellSource();
         previewOpened = true;
         previewSource = script;
         await Browser.InvokeVoidAsync("fullscreenEditor.powerShell", "previewPowerShell", script);

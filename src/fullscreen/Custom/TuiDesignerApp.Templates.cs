@@ -92,6 +92,7 @@ public sealed partial class TuiDesignerApp {
         Remember();
         Document = document;
         _collapsedLayers.Clear();
+        _layerStructureChanged = true;
         _layerSearch.Text = "";
         Rebuild(0);
     }

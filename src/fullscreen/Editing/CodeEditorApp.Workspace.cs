@@ -225,14 +225,26 @@ public sealed partial class CodeEditorApp {
         return (buffer.Modified ? "● " : "") + FileReader.Sanitize(name);
     }
 
+    private readonly List<(string? Path, bool Modified)> _observedTabs = [];
+    private string? _observedTabWorkspace;
     private void RefreshTabLabels() {
         bool labelsChanged = false;
-        foreach (var page in _tabs.Tabs) {
-            if (page.Data is Buffer buffer && page.Header is TextBlock header) {
-                string label = TabLabel(buffer);
-                if (header.Text != label) {
-                    page.Header = new TextBlock(label);
-                    labelsChanged = true;
+        bool changed = _observedTabs.Count != _buffers.Count || _observedTabWorkspace != _workspaceDirectory;
+        for (int i = 0; i < _buffers.Count && !changed; i++) {
+            var buffer = _buffers[i];
+            changed = _observedTabs[i] != (buffer.Document.Path, buffer.Modified);
+        }
+        if (changed) {
+            _observedTabs.Clear();
+            _observedTabWorkspace = _workspaceDirectory;
+            foreach (var buffer in _buffers) _observedTabs.Add((buffer.Document.Path, buffer.Modified));
+            foreach (var page in _tabs.Tabs) {
+                if (page.Data is Buffer buffer && page.Header is TextBlock header) {
+                    string label = TabLabel(buffer);
+                    if (header.Text != label) {
+                        page.Header = new TextBlock(label);
+                        labelsChanged = true;
+                    }
                 }
             }
         }
@@ -262,6 +274,7 @@ public sealed partial class CodeEditorApp {
 
     private void SetWorkspaceDirectory(string directory) {
         _workspaceDirectory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
+        _quickOpenIndex = null;
         _unloadedDirectories.Clear();
         _workspaceNodes.Clear();
         _workspaceTree.Roots.Clear();

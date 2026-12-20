@@ -201,10 +201,22 @@ public sealed partial class TuiDesignerApp {
             Select<string> select => select.SelectedIndex >= 0 && select.SelectedIndex < select.Items.Count ? select.Items[select.SelectedIndex] : "",
             _ => ""
         };
-    private string Fields() =>
-        _title.Text +
-        "\0" + string.Join('\0', _editors.Select(pair => pair.Key +
-        "=" + EditorText(pair.Value)));
+    private string[] Fields(string[]? previous = null) {
+        string title = _title.Text ?? "";
+        if (previous is not null && previous.Length == _editors.Count + 1 && previous[0] == title) {
+            bool same = true;
+            int index = 1;
+            foreach (var editor in _editors.Values) {
+                if (previous[index++] != EditorText(editor)) { same = false; break; }
+            }
+            if (same) return previous;
+        }
+        var values = new string[_editors.Count + 1];
+        values[0] = title;
+        int next = 1;
+        foreach (var editor in _editors.Values) values[next++] = EditorText(editor);
+        return values;
+    }
     private void UpdateInspector(string type) {
         var allowed = TuiControlCatalog.GetProperties(type);
         foreach (var row in _propertyRows) {
@@ -288,13 +300,14 @@ public sealed partial class TuiDesignerApp {
     /// true.</param>
     /// <returns>True when the edited properties are valid.</returns>
     public bool ApplyProperties(bool revealError = true) {
-        if (_rows.Count == 0 || _fields == Fields()) {
+        if (_rows.Count == 0 || ReferenceEquals(_fields, Fields(_fields))) {
             return true;
         }
 
         string? invalidProperty = null;
         try {
-            var candidate = TuiDocument.FromJson(Document.ToJson());
+            string before = Document.ToJson();
+            var candidate = TuiDocument.FromJson(before);
             var node = Flatten(candidate.Root)[_selection].Node;
             candidate.Title = _title.Text ?? "";
             node.Type = EditorText(_editors["Type"]);
@@ -329,7 +342,7 @@ public sealed partial class TuiDesignerApp {
                 throw new ArgumentException($"Control '{node.Id}' ({node.Type}): {error.Message}", error);
             }
 
-            Remember();
+            Remember(before);
             Document = candidate;
             _dirty = true;
             _rows = Flatten(Document.Root);

@@ -29,6 +29,10 @@ public sealed class DesignerLayoutTests {
         ui.App.Focus(layers);
         ui.Key(TerminalKey.Left, () => layers.Items.Count == 1);
         ui.Key(TerminalKey.Right, () => layers.Items.Count == 4);
+        string firstRow = layers.Items[0];
+        layers.SelectedIndex = 2;
+        ui.Tick();
+        Assert.AreSame(firstRow, layers.Items[0]);
         search.Text = "submit";
         ui.Tick();
         Assert.HasCount(2, layers.Items);

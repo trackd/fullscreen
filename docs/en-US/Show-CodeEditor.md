@@ -44,6 +44,8 @@ Open up to 16 files or start with an empty editor. The workspace sidebar browses
 
 PowerShell, C# and JSON have built-in syntax highlighting. Install the optional TextMate module for more languages. The editor detects the language from each filename. Press F6 to change it, or F8 to toggle the rendered preview for a Markdown file.
 
+Quick Open displays a scrollable list of matching files. Type to filter the list and use the arrow keys or Page Up and Page Down to move through the results. Markdown preview refreshes after a short pause while you type. Undo and redo include ordinary edits and accepted completions.
+
 PowerShell completion suggests commands, parameters, argument values, variables and paths, including functions declared in the editor and available commands and argument completers from your PowerShell session. After a short typing pause, suggestions appear automatically. Ctrl+Space or Tab after a partial token requests suggestions immediately. Use Up, Down, Page Up, Page Down, Home, End, the mouse wheel or scrollbar to browse the list. Tab or Enter inserts the selected suggestion, and Escape dismisses the list. Click a suggestion to select it or double-click to insert it. Suggestions display their kind and available descriptions or parameter types. Relative paths complete from the current file's directory, or from the workspace for untitled text. Completions that depend on live session state may be unavailable.
 
 Common shortcuts and actions:

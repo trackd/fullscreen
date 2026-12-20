@@ -279,6 +279,7 @@ public partial class App {
 
     private async Task OpenHandler() {
         string key = $"{selected.Id}:{handlerEvent}";
+        EnsurePowerShellSource();
         previewOpened = true;
         previewSource = script;
         await Browser.InvokeVoidAsync("fullscreenEditor.openHandler", key, script);

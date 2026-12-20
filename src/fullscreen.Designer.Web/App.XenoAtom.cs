@@ -10,17 +10,21 @@ public partial class App {
     [Reactive] private partial string? nativeExportError { get; set; }
 
     private bool ShowNativeCode => NativeOnly && !showJson;
+    private (int Version, string Theme)? nativeSourceKey;
 
     private void RefreshNativeSource() {
-        nativeSource = null;
-        nativeExportError = null;
         if (ShowNativeCode || (NativeOnly && showProblems)) {
+            var key = (layoutVersion.Peek(), previewTheme);
+            if (nativeSourceKey == key) return;
+            nativeSource = null;
+            nativeExportError = null;
             try {
-                nativeSource = XenoAtomSource.Generate(document, fullscreen.Themes.ThemeCatalog.Load(previewTheme));
+                nativeSource = XenoAtomSource.Generate(current, fullscreen.Themes.ThemeCatalog.Load(previewTheme));
             }
             catch (ArgumentException error) {
                 nativeExportError = error.Message;
             }
+            nativeSourceKey = key;
         }
     }
 

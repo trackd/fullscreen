@@ -19,7 +19,16 @@ public partial class LayerTree {
     private string Id => Current.Id;
     private string NodeType => Current.Type;
     private string Label => Current is { Text.Length: > 0, Type: not ("TextBox" or "TextArea") } ? Node.Text : Node.Id;
-    private IReadOnlyList<TuiNode> Children => [.. Current.Children];
+    private TuiNode[] cachedChildren = [];
+    private IReadOnlyList<TuiNode> Children {
+        get {
+            var children = Current.Children;
+            bool changed = cachedChildren.Length != children.Count;
+            for (int i = 0; i < children.Count && !changed; i++) changed = !ReferenceEquals(cachedChildren[i], children[i]);
+            if (changed) cachedChildren = [.. children];
+            return cachedChildren;
+        }
+    }
     private bool IsRoot => Node == Owner.document.Root;
     private bool Shown => IsRoot || MatchesBranch(Current, Owner.layerSearch);
     private bool IsCollapsed => Owner.Collapsed(Id);

@@ -82,10 +82,14 @@ public sealed partial class CodeEditorApp {
         return _statusBar;
     }
 
+    private (Buffer? Buffer, string Mode, int Line, int Column, CodeEditorIndentationStyle Style, int Indentation, string Encoding, string LineEnding, string? Language, bool Wrap, int Width) _observedStatus;
     private void RefreshStatusActions() {
         var buffer = Active;
         var editor = buffer.Editor;
         string mode = buffer.Vim?.Mode ?? "Text";
+        var state = (buffer, mode, editor.Line, editor.Column, editor.IndentationStyle, editor.IndentationSize, buffer.EncodingName, buffer.LineEndingName, buffer.EffectiveLanguage, editor.WordWrap, Root.Bounds.Width);
+        if (_observedStatus == state) return;
+        _observedStatus = state;
         _vimMode.Text = mode == "Text" ? "Vim off" : mode;
         _position.Text = $"Ln {editor.Line}, Col {editor.Column}";
         _indentation.Text = $"{(editor.IndentationStyle == CodeEditorIndentationStyle.Tabs ? "Tabs" : "Spaces")}: {editor.IndentationSize}";
@@ -119,7 +123,7 @@ public sealed partial class CodeEditorApp {
     private void SelectLineEnding() => Choose("Line endings", ["LF", "CRLF"], choice => {
         var buffer = Active;
         string text = (buffer.Editor.Text ?? "").ReplaceLineEndings(choice == "LF" ? "\n" : "\r\n");
-        buffer.Editor.TextDocument.Replace(0, buffer.Editor.TextDocument.CurrentSnapshot.Length, text);
+        buffer.Vim!.ApplyCompletionEdit(0, buffer.Editor.TextDocument.CurrentSnapshot.Length, text);
         buffer.LineEndingName = choice;
     });
 }

@@ -94,9 +94,21 @@ public partial class App {
     private TuiNode[] SelectedNodes() => [selected];
     private TuiNode[] HandlerNodes() => !NativeOnly && valid && SelectedEvents.Length > 0 ? [selected] : [];
     private TuiNode[] Roots() => [document.Root];
-    private IEnumerable<TuiControlInfo> ShownControls => Controls.Where(control => (!NativeOnly || NativeTuiControls.Contains(control.Name)) && MatchesSearch(control));
-    private string[] Categories() => [.. ShownControls.Select(control => control.Category).Distinct()];
-    private TuiControlInfo[] ControlsIn(string category) => [.. ShownControls.Where(control => control.Category == category)];
+    private (string Search, bool Native)? controlSearchKey;
+    private string[] shownCategories = [];
+    private Dictionary<string, TuiControlInfo[]> shownByCategory = [];
+
+    private void RefreshControlSearch() {
+        var key = (search, NativeOnly);
+        if (controlSearchKey == key) return;
+        shownByCategory = Controls.Where(control => (!key.NativeOnly || NativeTuiControls.Contains(control.Name)) && MatchesSearch(control))
+            .GroupBy(control => control.Category).ToDictionary(group => group.Key, group => (TuiControlInfo[])[.. group]);
+        shownCategories = [.. shownByCategory.Keys];
+        controlSearchKey = key;
+    }
+
+    private string[] Categories() { RefreshControlSearch(); return shownCategories; }
+    private TuiControlInfo[] ControlsIn(string category) { RefreshControlSearch(); return shownByCategory.GetValueOrDefault(category) ?? []; }
     private string TypeOf(TuiNode node) { _ = layoutVersion.Value; return node.Type; }
     private string[] PropertyGroups(TuiNode node) => [.. TuiControlCatalog.GetProperties(TypeOf(node)).Select(property => property.Group).Distinct()];
     private TuiPropertyInfo[] PropertiesIn(TuiNode node, string group) => [.. TuiControlCatalog.GetProperties(TypeOf(node)).Where(property => property.Group == group)];

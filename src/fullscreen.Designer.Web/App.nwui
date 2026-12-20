@@ -99,7 +99,7 @@
                     <summary title="Expand or collapse Controls"><h2>Controls</h2></summary>
                     <div class="dock-content">
                         @if (InVsCode) {
-                            <label><input type="checkbox" checked="@NativeOnly" @onchange="e => { NativeOnly = e.Checked; Refresh(); }"> XenoAtom native only</label>
+                            <label><input type="checkbox" checked="@NativeOnly" @onchange="e => { NativeOnly = e.Checked; RefreshOutput(); }"> XenoAtom native only</label>
                         }
                         <input type="search" aria-label="Search controls" placeholder="Search controls" value="@search" @oninput="e => search = e.Value">
                         <div class="catalog">
@@ -155,7 +155,7 @@
                 </button>
                 <div class="preview-size" data-workspace-preview-setting>
                     <label>Terminal theme
-                        <select value="@previewTheme" @onchange="e => { previewTheme = e.Value; Refresh(); }">
+                        <select value="@previewTheme" @onchange="e => { previewTheme = e.Value; RefreshOutput(); }">
                             @foreach (string name in PreviewThemes) {
                                 <option value="@name" selected="@(name == previewTheme)">@name</option>
                             }

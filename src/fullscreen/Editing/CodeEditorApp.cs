@@ -20,7 +20,9 @@ public sealed partial class CodeEditorApp : IFullscreenApp {
         public CodeEditor Editor { get; } = editor;
         internal string? Language { get; set; } = language;
         internal string? EffectiveLanguage { get; private set; } = CodeEditorFactory.ResolveLanguage(document.Path, language);
-        internal bool IsMarkdown => EffectiveLanguage?.TrimStart('.').ToLowerInvariant() is "md" or "markdown";
+        internal bool IsMarkdown => LanguageIs("md") || LanguageIs("markdown");
+        internal bool IsPowerShell => LanguageIs("powershell") || LanguageIs("ps1") || LanguageIs("psm1") || LanguageIs("psd1") || LanguageIs("pwsh");
+        private bool LanguageIs(string name) => EffectiveLanguage.AsSpan().TrimStart('.').Equals(name, StringComparison.OrdinalIgnoreCase);
         internal bool PreviewEnabled { get; set; }
         internal VimEditorBindings? Vim { get; set; }
         private bool _usesTextMate = CodeEditorHighlighting.UsesTextMate(CodeEditorFactory.ResolveLanguage(document.Path, language));
@@ -57,11 +59,26 @@ public sealed partial class CodeEditorApp : IFullscreenApp {
             }
         }
 
-        public string Baseline { get; internal set; } = editor.Text ?? "";
+        private string _baseline = editor.Text ?? "";
+        private int _comparedVersion = -1;
+        private bool _textModified;
+        public string Baseline {
+            get => _baseline;
+            internal set { _baseline = value; _comparedVersion = -1; }
+        }
         public bool WasSaved { get; internal set; }
         internal string EncodingName { get; set; } = document.EncodingName;
         internal string LineEndingName { get; set; } = document.LineEndingName;
-        public bool Modified => (Editor.Text ?? "") != Baseline || EncodingName != Document.EncodingName || LineEndingName != Document.LineEndingName;
+        public bool Modified {
+            get {
+                int version = Editor.TextDocument.Version;
+                if (_comparedVersion != version) {
+                    _textModified = (Editor.Text ?? "") != Baseline;
+                    _comparedVersion = version;
+                }
+                return _textModified || EncodingName != Document.EncodingName || LineEndingName != Document.LineEndingName;
+            }
+        }
     }
     private readonly List<Buffer> _buffers = [];
     public IReadOnlyList<Buffer> Buffers => _buffers;
@@ -70,7 +87,12 @@ public sealed partial class CodeEditorApp : IFullscreenApp {
     private readonly GridCell _host = new() { Row = 1, Column = 0, HorizontalAlignment = Align.Stretch, VerticalAlignment = Align.Stretch };
     private readonly Grid _editorLayout = new() { HorizontalAlignment = Align.Stretch, VerticalAlignment = Align.Stretch };
     private readonly Border _previewPane;
-    private (Buffer? Buffer, long Version, string? Path) _previewKey;
+    private (Buffer? Buffer, long Version, string? Path, string Workspace) _previewKey;
+    private (Buffer? Buffer, long Version, string? Path, string Workspace) _pendingPreview;
+    private long _previewDue;
+    private fullscreen.Media.MarkdownView? _markdownView;
+    private ScrollViewer? _markdownScroll;
+    internal const int PreviewIdleMilliseconds = 250;
     private MenuItem _previewMenu = null!;
     private readonly TextBlock _status = new("");
     private readonly TextBlock _title = new("");
@@ -237,11 +259,12 @@ public sealed partial class CodeEditorApp : IFullscreenApp {
             editor.Commands.Remove(native);
         }
         foreach (var (id, character, execute) in new (string, char, Action)[] {
-            ("undo", '\u001a', buffer.Vim.Undo), ("redo", '\u0019', buffer.Vim.Redo), ("vim-redo", '\u0012', buffer.Vim.Redo)
+            ("undo", '\u001a', buffer.Vim.Undo), ("redo", '\u0019', buffer.Vim.Redo), ("vim-redo", '\u0012', buffer.Vim.Redo),
+            ("undo", 'Z', buffer.Vim.Undo), ("redo", 'Y', buffer.Vim.Redo), ("vim-redo", 'R', buffer.Vim.Redo)
         }) {
             editor.AddCommand(new Command {
-                Id = "fullscreen.editor." + id, LabelMarkup = id, Gesture = new KeyGesture(character, TerminalModifiers.Ctrl),
-                CanExecute = _ => id == "undo" ? buffer.Vim.CanUndo : buffer.Vim.CanRedo,
+                Id = "fullscreen.editor." + id + "." + (int)character, LabelMarkup = id, Gesture = new KeyGesture(character, TerminalModifiers.Ctrl),
+                CanExecute = _ => id == "undo" ? buffer.Vim.CanUndo : buffer.Vim.CanRedo && (id != "vim-redo" || buffer.Vim.Enabled),
                 Execute = _ => { execute(); _completionObserved = (buffer, editor.TextDocument.CurrentSnapshot.Version, editor.CaretIndex); CancelCompletion(); }
             });
         }
@@ -339,7 +362,7 @@ public sealed partial class CodeEditorApp : IFullscreenApp {
             }
 
             int caret = buffer.Editor.CaretIndex;
-            buffer.Editor.TextDocument.Replace(0, buffer.Editor.TextDocument.CurrentSnapshot.Length, formatted);
+            buffer.Vim!.ApplyCompletionEdit(0, buffer.Editor.TextDocument.CurrentSnapshot.Length, formatted);
             buffer.Editor.CaretIndex = Math.Min(caret, buffer.Editor.TextDocument.CurrentSnapshot.Length);
             Root.App?.Focus(buffer.Editor);
             SetMessage("Formatted PowerShell. Save to write the changes.");
@@ -363,24 +386,38 @@ public sealed partial class CodeEditorApp : IFullscreenApp {
         var buffer = Active;
         _previewMenu.IsEnabled = buffer.IsMarkdown;
         bool visible = buffer.IsMarkdown && buffer.PreviewEnabled;
-        if (_previewPane.IsVisible != visible) {
+        bool visibilityChanged = _previewPane.IsVisible != visible;
+        if (visibilityChanged) {
             _previewPane.IsVisible = visible;
             _editorLayout.ColumnGap = visible ? 1 : 0;
             _editorLayout.ColumnDefinitions[1].Width = visible ? GridLength.Star(1) : GridLength.Fixed(0);
         }
         if (!visible) return;
-        var key = (buffer, buffer.Editor.TextDocument.CurrentSnapshot.Version, buffer.Document.Path);
+        var key = (buffer, buffer.Editor.TextDocument.CurrentSnapshot.Version, buffer.Document.Path, _workspaceDirectory);
         if (key == _previewKey) {
             return;
         }
-
-        _previewKey = key;
+        bool sameDocument = ReferenceEquals(buffer, _previewKey.Buffer) && buffer.Document.Path == _previewKey.Path && _workspaceDirectory == _previewKey.Workspace;
+        if (sameDocument && !visibilityChanged) {
+            if (key != _pendingPreview) {
+                _pendingPreview = key;
+                _previewDue = Environment.TickCount64 + PreviewIdleMilliseconds;
+                return;
+            }
+            if (Environment.TickCount64 < _previewDue) return;
+        }
+        _previewKey = _pendingPreview = key;
         string baseDirectory = buffer.Document.Path is { } path ? Path.GetDirectoryName(Path.GetFullPath(path, _workspaceDirectory)) ?? _workspaceDirectory : _workspaceDirectory;
-        var visual = new fullscreen.Media.MarkdownView(buffer.Editor.Text ?? "", baseDirectory: baseDirectory);
-        _previewPane.Content = new VStack(
-            new TextBlock("Markdown preview"),
-            new ScrollViewer(visual) { HorizontalScrollEnabled = false, VerticalAlignment = Align.Stretch }
-        );
+        if (_markdownView is null) {
+            _markdownView = new fullscreen.Media.MarkdownView(buffer.Editor.Text ?? "", baseDirectory: baseDirectory);
+            _markdownScroll = new ScrollViewer(_markdownView) { HorizontalScrollEnabled = false, VerticalAlignment = Align.Stretch };
+            _previewPane.Content = new VStack(new TextBlock("Markdown preview"), _markdownScroll);
+        }
+        else {
+            _markdownView.BaseDirectory = baseDirectory;
+            _markdownView.Text = buffer.Editor.Text ?? "";
+            if (!sameDocument) _markdownScroll!.VerticalOffset = 0;
+        }
     }
 
     private void ToggleWrap() {
@@ -472,10 +509,10 @@ public sealed partial class CodeEditorApp : IFullscreenApp {
     }
     public void RequestClose() { if (Busy) { _status.Text = "Wait for the file operation to finish."; return; } if (_buffers.Any(buffer => buffer.Modified)) ConfirmClose(() => _exit = true); else _exit = true; }
     public void Accept() { if (!_passThru || Busy) return; Accepted = true; _exit = true; }
-    private (int Index, string Text, string? Path, int Line, int Column, bool Busy, bool Modified, int Count, string? Language) _last;
+    private (int Index, string? Path, int Line, int Column, bool Busy, bool Modified, int Count, string? Language) _last;
     private void UpdateStatus() {
         var editor = Active.Editor;
-        var state = (ActiveIndex, editor.Text ?? "", Active.Document.Path, editor.Line, editor.Column, Busy, Active.Modified, _buffers.Count, Active.EffectiveLanguage);
+        var state = (ActiveIndex, Active.Document.Path, editor.Line, editor.Column, Busy, Active.Modified, _buffers.Count, Active.EffectiveLanguage);
         if (_last == state) return; _last = state;
         string title = Active.Document.Path is { } path ? Path.GetRelativePath(_workspaceDirectory, Path.GetFullPath(path, _workspaceDirectory)) : "Untitled";
         string breadcrumb = FileReader.Sanitize(title).Replace(Path.DirectorySeparatorChar.ToString(), " › ", StringComparison.Ordinal);

@@ -297,6 +297,29 @@ public sealed class CodeEditorTests {
 
     [TestMethod]
     [DoNotParallelize]
+    public async Task QuickOpenPagesThroughLargeResults() {
+        string directory = Directory.CreateTempSubdirectory("fullscreen-quick-open-page-").FullName;
+        try {
+            for (int index = 0; index < 30; index++) {
+                await File.WriteAllTextAsync(Path.Combine(directory, $"file-{index:D2}.txt"), index.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            }
+            using var app = new CodeEditorApp([new("")], directory);
+            var chrome = new fullscreen.Hosting.FullscreenChrome(app, fullscreen.Themes.ThemePalette.Default);
+            await using var ui = new DesignerUxTests.UiSession(chrome, () => app.Tick());
+            Assert.IsTrue(SpinWait.SpinUntil(() => { ui.Tick(); return !app.Busy; }, 3000));
+            ListBox<string>? Choices() => ui.App.Root.EnumerateVisualsDepthFirst().OfType<ListBox<string>>().SingleOrDefault();
+            ui.Key(TerminalKey.Unknown, () => Choices() is not null, TerminalModifiers.Ctrl, TerminalChar.CtrlP);
+            Assert.HasCount(12, Choices()!.Items);
+            ui.Key(TerminalKey.PageDown, () => Choices()?.Items.Contains("file-12.txt") == true);
+            ui.Text("file-29", () => Choices()?.Items.Count == 1);
+            ui.Key(TerminalKey.Enter, () => app.Active.Document.Path == Path.Combine(directory, "file-29.txt"));
+            Assert.AreEqual("29", app.Active.Editor.Text);
+        }
+        finally { Directory.Delete(directory, recursive: true); }
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
     public async Task ResizingKeepsTheActiveTabVisible() {
         using var app = new CodeEditorApp([
             new("", "Get-WorkspaceProcess.ps1"), new("", "README.md"), new("{}", "settings.json")
@@ -335,12 +358,118 @@ public sealed class CodeEditorTests {
         var bindings = new VimEditorBindings(editor, false);
         bindings.ApplyCompletionEdit(0, 7, "Get-ChildItem");
         Assert.AreEqual("Get-ChildItem", editor.Text);
-        Assert.IsTrue(bindings.HasCompletionUndo);
+        Assert.IsTrue(bindings.CanUndo);
         bindings.Undo();
         Assert.AreEqual("Get-Chi", editor.Text);
-        Assert.IsTrue(bindings.HasCompletionRedo);
+        Assert.IsTrue(bindings.CanRedo);
         bindings.Redo();
         Assert.AreEqual("Get-ChildItem", editor.Text);
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    public async Task UndoAndRedoPreserveTypingAcrossCompletionAndDiscardRedoOnNewEdit() {
+        using var app = new CodeEditorApp([new("Get-")], Environment.CurrentDirectory, language: "plaintext", column: 5);
+        var chrome = new fullscreen.Hosting.FullscreenChrome(app, fullscreen.Themes.ThemePalette.Default);
+        using var backend = new VirtualTerminalBackend(TextWriter.Null, TextWriter.Null, new TerminalSize(100, 24));
+        using var session = Terminal.Open(backend, new TerminalOptions { ImplicitStartInput = true }, force: true);
+        await using var terminal = new TerminalApp(chrome, session.Instance, new TerminalAppOptions { HostKind = TerminalHostKind.Fullscreen });
+        using var driver = new TerminalAppDriver(terminal);
+        void Tick() { app.Tick(); driver.Tick(TimeSpan.FromMilliseconds(20)); }
+        void Key(char key, string expected) {
+            driver.SendKey(key, TerminalModifiers.Ctrl);
+            Tick();
+            Assert.AreEqual(expected, app.Active.Editor.Text);
+        }
+        driver.Start();
+        try {
+            Tick(); Tick();
+            driver.SendText("C"); Tick();
+            driver.SendText("hi"); Tick();
+            Assert.AreEqual("Get-Chi", app.Active.Editor.Text);
+            app.Active.Vim!.ApplyCompletionEdit(0, 7, "Get-ChildItem");
+            driver.SendText(" -Name"); Tick();
+            Assert.AreEqual("Get-ChildItem -Name", app.Active.Editor.Text);
+            Key('\u001a', "Get-ChildItem");
+            Key('\u001a', "Get-Chi");
+            Key('\u001a', "Get-");
+            Key('\u0019', "Get-Chi");
+            Key('\u0019', "Get-ChildItem");
+            Key('\u0019', "Get-ChildItem -Name");
+            Key('\u001a', "Get-ChildItem");
+            driver.SendText(" -Path"); Tick();
+            Assert.AreEqual("Get-ChildItem -Path", app.Active.Editor.Text);
+            Assert.IsFalse(app.Active.Vim.CanRedo);
+            driver.SendKey(TerminalKey.Backspace); Tick();
+            Assert.AreEqual("Get-ChildItem -Pat", app.Active.Editor.Text);
+            Key('\u001a', "Get-ChildItem -Path");
+            Key('\u0019', "Get-ChildItem -Pat");
+        }
+        finally { driver.Stop(); }
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    public async Task VimNormalMovementDoesNotEditTheDocumentAndInsertModeIsOneUndoGroup() {
+        using var app = new CodeEditorApp([new("alpha beta")], null, 4, false, false, false, 1, 1,
+            Environment.CurrentDirectory, vim: true);
+        var chrome = new fullscreen.Hosting.FullscreenChrome(app, fullscreen.Themes.ThemePalette.Default);
+        using var backend = new VirtualTerminalBackend(TextWriter.Null, TextWriter.Null, new TerminalSize(100, 24));
+        using var session = Terminal.Open(backend, new TerminalOptions { ImplicitStartInput = true }, force: true);
+        await using var terminal = new TerminalApp(chrome, session.Instance, new TerminalAppOptions { HostKind = TerminalHostKind.Fullscreen });
+        using var driver = new TerminalAppDriver(terminal);
+        void Tick() { app.Tick(); driver.Tick(TimeSpan.FromMilliseconds(20)); }
+        driver.Start();
+        try {
+            Tick(); Tick();
+            var editor = app.Active.Editor;
+            int version = editor.TextDocument.Version;
+            driver.SendText("w"); Tick();
+            Assert.AreEqual(version, editor.TextDocument.Version);
+            Assert.AreEqual(6, editor.CaretIndex);
+            Assert.IsFalse(app.Active.Vim!.CanUndo);
+            driver.SendText("i"); Tick();
+            driver.SendText("new "); Tick();
+            app.Active.Vim.ApplyCompletionEdit(6, 3, "newer");
+            driver.SendKey(TerminalKey.Escape); Tick();
+            Assert.AreEqual("alpha newer beta", editor.Text);
+            driver.SendText("u"); Tick();
+            Assert.AreEqual("alpha beta", editor.Text);
+            driver.SendKey('\u0012', TerminalModifiers.Ctrl); Tick();
+            Assert.AreEqual("alpha newer beta", editor.Text);
+        }
+        finally { driver.Stop(); }
+    }
+
+    [TestMethod]
+    public void ChoiceSearchNarrowsAndWidensWithoutLosingResults() {
+        string[] paths = ["src/Editor.cs", "src/EditorTests.cs", "docs/Editor.md", "README.md"];
+        var choices = new EditorChoiceList(paths);
+        CollectionAssert.AreEqual(paths, choices.Matches.ToList());
+        Assert.IsTrue(choices.Filter("editor"));
+        Assert.HasCount(3, choices.Matches);
+        Assert.IsTrue(choices.Filter("EDITORT"));
+        CollectionAssert.AreEqual(new[] { "src/EditorTests.cs" }, choices.Matches.ToList());
+        Assert.IsFalse(choices.Filter("EDITORT"));
+        Assert.IsTrue(choices.Filter("editor"));
+        Assert.HasCount(3, choices.Matches);
+        Assert.IsTrue(choices.Filter("missing"));
+        Assert.IsEmpty(choices.Matches);
+        Assert.IsTrue(choices.Filter(""));
+        CollectionAssert.AreEqual(paths, choices.Matches.ToList());
+    }
+
+    [TestMethod]
+    public void UndoToBaselineRecalculatesModifiedState() {
+        using var app = new CodeEditorApp([new("alpha")], Environment.CurrentDirectory);
+        var buffer = app.Active;
+        Assert.IsFalse(buffer.Modified);
+        buffer.Vim!.ApplyCompletionEdit(0, 5, "beta");
+        Assert.IsTrue(buffer.Modified);
+        buffer.Vim.Undo();
+        Assert.IsFalse(buffer.Modified);
+        buffer.Vim.Redo();
+        Assert.IsTrue(buffer.Modified);
     }
     [TestMethod]
     public async Task PowerShellCompletionUsesNativeReplacementRanges() {

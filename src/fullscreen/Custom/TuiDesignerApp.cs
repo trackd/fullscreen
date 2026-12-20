@@ -42,8 +42,8 @@ public sealed partial class TuiDesignerApp : IFullscreenApp {
     private readonly Dictionary<Visual, bool> _tabStops = [];
     private List<Row> _rows = [];
     private int _selection;
-    private string _fields = "";
-    private string _pending = "";
+    private string[] _fields = [];
+    private string[] _pending = [];
     private long _changed;
     private CustomTuiApp _preview = null!;
     private bool _exit;
@@ -74,7 +74,7 @@ public sealed partial class TuiDesignerApp : IFullscreenApp {
     public string? Path { get; private set; }
     /// <summary>Gets whether the document has changes not yet saved.</summary>
     public bool Dirty => _dirty || HasPendingFields;
-    private bool HasPendingFields => _rows.Count > 0 && _fields != Fields();
+    private bool HasPendingFields => _rows.Count > 0 && !ReferenceEquals(_fields, Fields(_fields));
     /// <summary>Gets the root visual whose descendants are inspected.</summary>
     public Visual Root { get; }
     /// <summary>Gets the complete layout selection list used by the designer.</summary>
@@ -286,7 +286,7 @@ public sealed partial class TuiDesignerApp : IFullscreenApp {
         _heading.Text = !routine && status.Length > 0 && Stopwatch.GetElapsedTime(_statusChanged).TotalSeconds < 4 ? status : "TUI · " + (Path is null ? Document.Title : IOPath.GetFileName(Path)) + (Dirty ? " · Unsaved" : !_savedToDisk ? " · Not saved" : " · Saved");
     }
 
-    private void Remember() {
+    private void Remember(string? snapshot = null) {
         if (_undo.Count >= 50) {
             string[] keep = [.. _undo.Take(49).Reverse()];
             _undo.Clear();
@@ -295,7 +295,7 @@ public sealed partial class TuiDesignerApp : IFullscreenApp {
             }
         }
 
-        _undo.Push(Document.ToJson());
+        _undo.Push(snapshot ?? Document.ToJson());
         _redo.Clear();
     }
 
@@ -661,12 +661,12 @@ public sealed partial class TuiDesignerApp : IFullscreenApp {
             UpdateInspector(requestedType);
         }
 
-        string fields = Fields();
+        string[] fields = Fields(_pending);
         if (fields != _pending) {
             _pending = fields;
             _changed = Stopwatch.GetTimestamp();
         }
-        else if (fields != _fields && Stopwatch.GetElapsedTime(_changed).TotalMilliseconds >= 150) {
+        else if (!fields.AsSpan().SequenceEqual(_fields) && Stopwatch.GetElapsedTime(_changed).TotalMilliseconds >= 150) {
             ApplyProperties(revealError: false);
         }
 

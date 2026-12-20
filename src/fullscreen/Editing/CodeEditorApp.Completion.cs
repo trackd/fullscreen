@@ -35,7 +35,7 @@ public sealed partial class CodeEditorApp {
     }
 
     private bool CanComplete(Buffer buffer) => ReferenceEquals(buffer, Active) &&
-        buffer.EffectiveLanguage?.TrimStart('.').ToLowerInvariant() is "powershell" or "ps1" or "psm1" or "psd1" or "pwsh" &&
+        buffer.IsPowerShell &&
         buffer.Vim?.Mode != "NORMAL";
 
     private void AddCompletionCommands(Buffer buffer) {
@@ -254,10 +254,17 @@ public sealed partial class CodeEditorApp {
     }
 
     internal static string CompletionDetail(CompletionResult match, int width) {
-        string? line = match.ToolTip.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .FirstOrDefault(line => line != match.ListItemText && line != match.CompletionText);
-        if (string.IsNullOrWhiteSpace(line)) return "";
-        return FitCompletionText(FileReader.Sanitize(line.Replace('\t', ' ')), width);
+        ReadOnlySpan<char> remaining = match.ToolTip.AsSpan();
+        while (!remaining.IsEmpty) {
+            int end = remaining.IndexOfAny('\r', '\n');
+            var line = (end < 0 ? remaining : remaining[..end]).Trim();
+            if (!line.IsEmpty && !line.SequenceEqual(match.ListItemText) && !line.SequenceEqual(match.CompletionText)) {
+                return FitCompletionText(FileReader.Sanitize(line.ToString().Replace('\t', ' ')), width);
+            }
+            if (end < 0) break;
+            remaining = remaining[(end + 1)..];
+        }
+        return "";
     }
 
     private static string FitCompletionText(string text, int width) {

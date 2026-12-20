@@ -10,7 +10,7 @@ public sealed class EditorDocument {
     public string? RecoveryPath { get; private set; }
     private readonly FileEditSnapshot? _snapshot;
     internal string EncodingName => _snapshot?.EncodingName ?? "UTF-8";
-    internal string LineEndingName => Text.Contains("\r\n", StringComparison.Ordinal) ? "CRLF" : "LF";
+    internal string LineEndingName { get; }
     internal static string[] EncodingNames => ["UTF-8", "UTF-8 BOM", "UTF-16 LE", "UTF-16 BE"];
     private static Encoding GetEncoding(string name) => name switch {
         "UTF-8 BOM" => new UTF8Encoding(true, true),
@@ -18,7 +18,10 @@ public sealed class EditorDocument {
         "UTF-16 BE" => new UnicodeEncoding(true, true, true),
         _ => new UTF8Encoding(false, true)
     };
-    public EditorDocument(string text, string? path = null, FileEditSnapshot? snapshot = null) { Text = text; Path = path; _snapshot = snapshot; }
+    public EditorDocument(string text, string? path = null, FileEditSnapshot? snapshot = null) {
+        Text = text; Path = path; _snapshot = snapshot;
+        LineEndingName = text.Contains("\r\n", StringComparison.Ordinal) ? "CRLF" : "LF";
+    }
     public static async Task<EditorDocument> OpenAsync(string path, CancellationToken token) {
         path = System.IO.Path.GetFullPath(path);
         if (!Directory.Exists(System.IO.Path.GetDirectoryName(path))) throw new DirectoryNotFoundException("The parent directory must exist.");
