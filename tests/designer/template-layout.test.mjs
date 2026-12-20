@@ -4,7 +4,7 @@ import test from 'node:test';
 import { openBrowser, readFrame, repo, serve } from './browser.mjs';
 
 test('templates keep table borders clear of records and support nested navigation in Design mode', { timeout: 60000 }, async t => {
-    const root = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net10.0/publish/wwwroot');
+    const root = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net10.0-netwasm/publish/wwwroot');
     const origin = await serve(t, root);
     const page = await openBrowser(t, origin);
     await page.goto(origin);

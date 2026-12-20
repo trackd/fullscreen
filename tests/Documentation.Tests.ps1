@@ -39,7 +39,8 @@ Describe 'Repository documentation' {
     It 'Keeps documentation in the public guide, help and maintainer locations' {
         $files = @(git -C $projectRoot ls-files --cached --others --exclude-standard '*.md')
         $unexpected = @($files | Where-Object {
-            $_ -notin @('README.md', 'AGENTS.md', 'docs/README.md', 'examples/README.md') -and
+            # The editor sample includes a Markdown file for its live preview.
+            $_ -notin @('README.md', 'AGENTS.md', 'docs/README.md', 'examples/README.md', 'examples/CodeEditor/README.md') -and
             $_ -notlike 'docs/en-US/*' -and $_ -notlike 'docs/guides/*' -and
             $_ -notlike 'docs/maintainers/*' -and
             (Test-Path -LiteralPath (Join-Path $projectRoot $_))

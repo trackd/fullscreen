@@ -144,6 +144,7 @@ public sealed partial class TuiDesignerApp {
         };
         _title.SetStyle(textBox);
         _paletteSearch.SetStyle(textBox);
+        _layerSearch.SetStyle(textBox);
         foreach (var editor in _editors.Values) {
             if (editor is TextBox input) {
                 input.SetStyle(textBox);
@@ -200,10 +201,22 @@ public sealed partial class TuiDesignerApp {
             Select<string> select => select.SelectedIndex >= 0 && select.SelectedIndex < select.Items.Count ? select.Items[select.SelectedIndex] : "",
             _ => ""
         };
-    private string Fields() =>
-        _title.Text +
-        "\0" + string.Join('\0', _editors.Select(pair => pair.Key +
-        "=" + EditorText(pair.Value)));
+    private string[] Fields(string[]? previous = null) {
+        string title = _title.Text ?? "";
+        if (previous is not null && previous.Length == _editors.Count + 1 && previous[0] == title) {
+            bool same = true;
+            int index = 1;
+            foreach (var editor in _editors.Values) {
+                if (previous[index++] != EditorText(editor)) { same = false; break; }
+            }
+            if (same) return previous;
+        }
+        var values = new string[_editors.Count + 1];
+        values[0] = title;
+        int next = 1;
+        foreach (var editor in _editors.Values) values[next++] = EditorText(editor);
+        return values;
+    }
     private void UpdateInspector(string type) {
         var allowed = TuiControlCatalog.GetProperties(type);
         foreach (var row in _propertyRows) {
@@ -241,10 +254,10 @@ public sealed partial class TuiDesignerApp {
         _title.Text = Document.Title;
         UpdateInspector(node.Type);
         foreach (var (name, editor) in _editors) {
-            object? value = typeof(TuiNode).GetProperty(name)!.GetValue(node);
+            object? value = TuiNodeProperty.Get(name).GetValue(node);
             string text = value switch {
                 string[] items => string.Join('\n', items),
-                int[] or TuiPlotBand[] or TuiCellColor[] or Dictionary<string, JsonElement> => JsonSerializer.Serialize(value, TuiDocument.JsonOptions),
+                int[] or TuiPlotBand[] or TuiCellColor[] or Dictionary<string, JsonElement> => JsonSerializer.Serialize(value, TuiJson.Layout.Object),
                 _ => Convert.ToString(value, CultureInfo.InvariantCulture) ?? ""
             };
             switch (editor) {
@@ -287,28 +300,29 @@ public sealed partial class TuiDesignerApp {
     /// true.</param>
     /// <returns>True when the edited properties are valid.</returns>
     public bool ApplyProperties(bool revealError = true) {
-        if (_rows.Count == 0 || _fields == Fields()) {
+        if (_rows.Count == 0 || ReferenceEquals(_fields, Fields(_fields))) {
             return true;
         }
 
         string? invalidProperty = null;
         try {
-            var candidate = TuiDocument.FromJson(Document.ToJson());
+            string before = Document.ToJson();
+            var candidate = TuiDocument.FromJson(before);
             var node = Flatten(candidate.Root)[_selection].Node;
             candidate.Title = _title.Text ?? "";
             node.Type = EditorText(_editors["Type"]);
             TuiControlCatalog.ResetUnsupported(node);
             foreach (var metadata in TuiControlCatalog.GetProperties(node.Type)) {
-                var property = typeof(TuiNode).GetProperty(metadata.Name)!;
+                var property = TuiNodeProperty.Get(metadata.Name);
                 string text = EditorText(_editors[metadata.Name]);
                 try {
                     object? value = property.PropertyType == typeof(string[]) ? text.Length == 0 ? Array.Empty<string>() : text.Replace("\r\n", "\n", StringComparison.Ordinal).Split(
                         '\n',
                         metadata.Name == "Columns" ? StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries : StringSplitOptions.None
-                    ) : property.PropertyType == typeof(int[]) ? string.IsNullOrWhiteSpace(text) ? [] : JsonSerializer.Deserialize<int[]>(text) ?? []
-                    : property.PropertyType == typeof(TuiPlotBand[]) ? string.IsNullOrWhiteSpace(text) ? [] : JsonSerializer.Deserialize<TuiPlotBand[]>(text, TuiDocument.JsonOptions) ?? []
-                    : property.PropertyType == typeof(TuiCellColor[]) ? string.IsNullOrWhiteSpace(text) ? [] : JsonSerializer.Deserialize<TuiCellColor[]>(text, TuiDocument.JsonOptions) ?? []
-                    : property.PropertyType == typeof(bool) ? bool.Parse(text) : property.PropertyType == typeof(int?) ? string.IsNullOrWhiteSpace(text) ? null : int.Parse(text, CultureInfo.InvariantCulture) : property.PropertyType == typeof(double?) ? string.IsNullOrWhiteSpace(text) ? null : double.Parse(text, CultureInfo.InvariantCulture) : property.PropertyType == typeof(int) ? int.Parse(text, CultureInfo.InvariantCulture) : property.PropertyType == typeof(double) ? double.Parse(text, CultureInfo.InvariantCulture) : property.PropertyType == typeof(Dictionary<string, JsonElement>) ? JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(text, TuiDocument.JsonOptions) ?? [] : text;
+                    ) : property.PropertyType == typeof(int[]) ? string.IsNullOrWhiteSpace(text) ? [] : JsonSerializer.Deserialize(text, TuiJson.Layout.Int32Array) ?? []
+                    : property.PropertyType == typeof(TuiPlotBand[]) ? string.IsNullOrWhiteSpace(text) ? [] : JsonSerializer.Deserialize(text, TuiJson.Layout.TuiPlotBandArray) ?? []
+                    : property.PropertyType == typeof(TuiCellColor[]) ? string.IsNullOrWhiteSpace(text) ? [] : JsonSerializer.Deserialize(text, TuiJson.Layout.TuiCellColorArray) ?? []
+                    : property.PropertyType == typeof(bool) ? bool.Parse(text) : property.PropertyType == typeof(int?) ? string.IsNullOrWhiteSpace(text) ? null : int.Parse(text, CultureInfo.InvariantCulture) : property.PropertyType == typeof(double?) ? string.IsNullOrWhiteSpace(text) ? null : double.Parse(text, CultureInfo.InvariantCulture) : property.PropertyType == typeof(int) ? int.Parse(text, CultureInfo.InvariantCulture) : property.PropertyType == typeof(double) ? double.Parse(text, CultureInfo.InvariantCulture) : property.PropertyType == typeof(Dictionary<string, JsonElement>) ? JsonSerializer.Deserialize(text, TuiJson.Layout.DictionaryStringJsonElement) ?? [] : text;
                     property.SetValue(node, value);
                 }
                 catch (Exception error) when (error is FormatException or OverflowException or ArgumentException or JsonException) {
@@ -328,11 +342,12 @@ public sealed partial class TuiDesignerApp {
                 throw new ArgumentException($"Control '{node.Id}' ({node.Type}): {error.Message}", error);
             }
 
-            Remember();
+            Remember(before);
             Document = candidate;
             _dirty = true;
             _rows = Flatten(Document.Root);
             _tree.Items[_selection] = new string(' ', _rows[_selection].Depth * 2) + node.Type + " · " + node.Id;
+            RefreshLayers(revealSelection: true);
             LoadFields();
             RefreshPreview();
             UpdateHeading();
@@ -362,19 +377,19 @@ public sealed partial class TuiDesignerApp {
     }
 
     private void TogglePane(bool inspector) {
-        if (inspector) {
-            _inspectorOpen = true;
+        if (!inspector) {
+            ShowControls();
+            return;
         }
-        else {
-            _paletteOpen = true;
-        }
+        _focusPreview = false;
+        _inspectorOpen = true;
 
         UpdatePanes();
         if (_minimal) {
             return;
         }
 
-        Visual target = inspector ? _propertyGroup == "Document" ? _title : _propertyGroup == "Content" ? _editors["Id"] : _editors.First(pair => _propertyRows[pair.Key].IsVisible).Value : _paletteSearch;
+        Visual target = _propertyGroup == "Document" ? _title : _propertyGroup == "Content" ? _editors["Id"] : _editors.FirstOrDefault(pair => _propertyRows[pair.Key].IsVisible).Value ?? _groupButtons[_propertyGroup];
         Root.App?.Focus(target);
     }
 
@@ -387,6 +402,7 @@ public sealed partial class TuiDesignerApp {
         }
 
         _propertyViewport.VerticalOffset = 0;
+        RefreshLayers(revealSelection: true);
         UpdatePanes();
     }
 
@@ -394,8 +410,6 @@ public sealed partial class TuiDesignerApp {
         _inspectorOpen = false;
         UpdatePanes();
         if (!_minimal) {
-            _paletteOpen = true;
-            UpdatePanes();
             Root.App?.Focus(_previewHost);
         }
     }
@@ -413,6 +427,7 @@ public sealed partial class TuiDesignerApp {
         }
 
         var layout = (Grid)Root;
+        if (_paneWidth != width) UpdateToolbar(width);
         _inspectorExtent = _propertyViewport.Content!.DesiredSize.Height;
         _inspectorChrome = 1 + Math.Max(1, _propertyGroups.DesiredSize.Height);
         int minimumHeight = _inspectorChrome + 2;
@@ -427,14 +442,14 @@ public sealed partial class TuiDesignerApp {
         }
 
         for (int i = 0; i < 3; i++) {
-            bool visible = i == 1 || !_minimal && (i != 2 || _inspectorOpen);
+            bool visible = i == 1 || !_minimal && (i != 2 || _inspectorOpen && !_focusPreview);
             layout.Cells[i].Content!.IsVisible = visible;
             layout.RowDefinitions[i].Height = !visible ? GridLength.Fixed(0) : i == 1 ? GridLength.Star(1) : GridLength.Fixed(i == 2 ? inspectorHeight : 1);
         }
 
-        bool palette = !_minimal && _paletteOpen;
+        bool palette = !_minimal && !_focusPreview && _paletteOpen;
         _sidebar.IsVisible = palette;
-        _panes.ColumnDefinitions[1].Width = GridLength.Fixed(palette ? 20 : 0);
+        _panes.ColumnDefinitions[1].Width = GridLength.Fixed(palette ? Math.Min(_preferences.SidebarWidth, Math.Max(20, width / 2)) : 0);
         _panes.ColumnGap = palette ? 1 : 0;
         _paneWidth = width;
         _paneHeight = Root.Bounds.Height;

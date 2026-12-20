@@ -17,6 +17,13 @@ $requiredModules = @{
     PSReadLine = '2.4.5'
     'Microsoft.PowerShell.PSResourceGet' = '1.3.1'
 }
+if ($SkipTests.IsPresent) {
+    $requiredModules.Remove('Pester')
+    $requiredModules.Remove('PSReadLine')
+}
+if ($SkipHelp.IsPresent -and $Task -ne 'UpdateHelp') {
+    $requiredModules.Remove('Microsoft.PowerShell.PlatyPS')
+}
 $modulePath = Join-Path $PSScriptRoot '.tools' 'Modules'
 $env:PSModulePath = $modulePath + [IO.Path]::PathSeparator + $env:PSModulePath
 # PowerShell 7.6 includes PSResourceGet; use it to restore build tools at or above the minimum versions.

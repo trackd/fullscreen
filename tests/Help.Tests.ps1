@@ -11,18 +11,52 @@ BeforeAll {
 }
 
 Describe 'Cmdlet help' {
-    It 'Documents individual color overrides on every Theme parameter' {
+    It 'Documents color overrides relevant to each cmdlet on every Theme parameter' {
+        $examples = @{
+            'Invoke-Tui' = @('Accent', 'Panel')
+            'Out-Chart' = @('ChartBlue', 'ChartGrid')
+            'Show-AzureDevOpsManager' = @('Warning', 'ChartBlue')
+            'Show-CodeEditor' = @('Keyword', 'String')
+            'Show-Commander' = @('Background', 'Selection')
+            'Show-FileManager' = @('Accent', 'Selection')
+            'Show-GitHubManager' = @('Success', 'Error')
+            'Show-GitManager' = @('Success', 'Error')
+            'Show-LogViewer' = @('Warning', 'Error')
+            'Show-ObjectTable' = @('Selection', 'SelectedText')
+            'Show-SystemMonitor' = @('Accent', 'Success', 'Purple')
+            'Show-TuiDesigner' = @('Accent', 'Panel')
+        }
+        $noChartPalette = @(
+            'Show-CodeEditor', 'Show-Commander', 'Show-FileManager', 'Show-GitHubManager',
+            'Show-GitManager', 'Show-LogViewer', 'Show-ObjectTable', 'Show-SystemMonitor'
+        )
         foreach ($path in Get-ChildItem (Join-Path $PSScriptRoot '../docs/en-US') -Filter '*.md' -File) {
             $text = Get-Content $path.FullName -Raw
             $section = [regex]::Match($text, '(?ms)^### -Theme\s*\r?\n(.*?)(?=^### |^## |\z)')
             if ($section.Success) {
-                $section.Groups[1].Value | Should -Match 'Base'
-                $section.Groups[1].Value | Should -Match 'ChartBlue'
-                $section.Groups[1].Value | Should -Match 'Get-FullscreenTheme'
-                $section.Groups[1].Value | Should -Match '(?i)inherit'
+                $description = $section.Groups[1].Value
+                $description | Should -Match 'Base'
+                $description | Should -Match 'Get-FullscreenTheme'
+                $description | Should -Match '(?i)inherit'
                 $help = Get-Help -Name $path.BaseName -Parameter Theme
-                ($help.Description.Text -join '') | Should -Match 'ChartBlue'
-                ($help.Description.Text -join '') | Should -Match '(?i)inherit'
+                $helpText = $help.Description.Text -join ''
+                $helpText | Should -Match '(?i)inherit'
+                $examples.ContainsKey($path.BaseName) | Should -BeTrue
+                foreach ($role in $examples[$path.BaseName]) {
+                    $pattern = '\b' + [regex]::Escape($role) + '\s*='
+                    $description | Should -Match $pattern -Because "$($path.BaseName) uses $role"
+                    $helpText | Should -Match $pattern
+                }
+                if ($path.BaseName -in $noChartPalette) {
+                    $description | Should -Not -Match '\bChart(?:Blue|Orange|Purple|Green|Cyan|Red|Yellow|Pink|Grid|Axis|Label|SequentialLow|SequentialHigh|Negative|Neutral|Positive)\b'
+                    $helpText | Should -Not -Match '\bChart(?:Blue|Orange|Purple|Green|Cyan|Red|Yellow|Pink|Grid|Axis|Label|SequentialLow|SequentialHigh|Negative|Neutral|Positive)\b'
+                }
+                if ($path.BaseName -eq 'Out-Chart') {
+                    $paletteType = (Get-Command Out-Chart).ImplementingType.Assembly.GetType('fullscreen.Themes.ThemePalette')
+                    $stepCount = $paletteType.GetField('GaugeColorCount', [System.Reflection.BindingFlags]'Static, NonPublic').GetRawConstantValue()
+                    $description | Should -Match "\b$stepCount color steps"
+                    $helpText | Should -Match "\b$stepCount color steps"
+                }
             }
         }
     }

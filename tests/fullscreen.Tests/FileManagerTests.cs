@@ -64,7 +64,8 @@ public sealed class FileManagerTests {
         }
         void Send(TerminalEvent ev, Func<bool>? condition = null) {
             backend.PushEvent(ev);
-            Assert.IsTrue(SpinWait.SpinUntil(() => { Tick(); return condition?.Invoke() ?? true; }, 5000));
+            Assert.IsTrue(SpinWait.SpinUntil(() => { Tick(); return condition?.Invoke() ?? true; }, 5000),
+                $"Input {ev}: path={surface.Model.CurrentPath}, selected={surface.Model.Selected?.Name}, busy={surface.Busy}, focus={terminal.FocusedElement?.GetType().Name}, status={surface.Status}");
         }
         typeof(TerminalApp).GetMethod("BeginRun", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(terminal, null);
         terminal.Focus(surface);
@@ -269,6 +270,26 @@ public sealed class FileManagerTests {
         app.Tick();
         Assert.IsNull(surface.Preview);
     }
+    [TestMethod]
+    public void ParentPaneRefreshPreservesSelectionMadeWhileLoading() {
+        using var fixture = new Fixture();
+        fixture.Directory("folder");
+        fixture.File("a.txt");
+        using var app = new FileManagerApp(fixture.Root);
+        var surface = app.Surface;
+        VisualSnapshotRenderer.Render(surface, 120, 30);
+        Assert.IsTrue(SpinWait.SpinUntil(() => { app.Tick(); return !surface.Busy && surface.Model.CurrentPath == fixture.Root; }, 5000));
+        Assert.AreEqual("folder", surface.Model.Selected?.Name);
+        surface.SetParentPaneCollapsed(true);
+        app.Tick();
+        Assert.IsTrue(surface.Busy);
+        surface.Model.Move(1, 10);
+        surface.SelectionChanged();
+        Assert.AreEqual("a.txt", surface.Model.Selected?.Name);
+        Assert.IsTrue(SpinWait.SpinUntil(() => { app.Tick(); return !surface.Busy; }, 5000));
+        Assert.AreEqual("a.txt", surface.Model.Selected?.Name);
+    }
+
     [TestMethod]
     public async Task WorkerLoadsDirectoryAndLatestPreviewAndShutsDown() {
         using var fixture = new Fixture();

@@ -33,9 +33,7 @@ internal sealed class FullscreenChrome : Visual {
         bool toggled = Charts.TerminalOverlayBounds.ConsumeDebugToggle(app);
         if (toggled) {
             _diagnostics.IsVisible = !_diagnostics.IsVisible;
-            if (!_diagnostics.IsVisible) {
-                Charts.TerminalOverlayBounds.StopDebugMetrics(app);
-            }
+            app.IsFrameDiagnosticsEnabled = _diagnostics.IsVisible;
             app.RequestFullRender();
         }
         if (!_diagnostics.IsVisible) {
@@ -84,8 +82,8 @@ internal sealed class FullscreenChrome : Visual {
             }
         }
         _diagnostics.ImageDetails = kitty + inline + sixelImages == 0 ? "none ready" : $"Kitty {kitty}  ·  Inline {inline}  ·  Sixel {sixelImages} ready";
-        if (graphics is Charts.SixelChartPresenter images && images.Kitty.Transmission == true) {
-            _diagnostics.ImageDetails += $" · placeholders {images.Kitty.GetSupport(KittyFeatures.UnicodePlaceholders).ToString().ToLowerInvariant()}";
+        if (graphics is Charts.SixelChartPresenter { Probe: { } probe } && probe.KittyTransfer() == true) {
+            _diagnostics.ImageDetails += $" · placeholders {probe.Supports(XenoAtom.Terminal.TerminalKittyGraphicsFeatures.UnicodePlaceholders) switch { true => "supported", false => "unsupported", null => "unknown" }}";
         }
         _diagnostics.GeometryDetails = geometry + (graphics is Charts.SixelChartPresenter { UsesFallbackMetrics: true } ? " (8x16 fallback)" : "");
         _diagnostics.Refresh();
@@ -120,6 +118,10 @@ internal sealed class FullscreenChrome : Visual {
         VerticalAlignment = Align.Stretch;
         AttachChild(_content);
         AttachChild(_close);
+        if (app is Editing.CodeEditorApp editor) {
+            AddHandler(TextInputEvent, (_, e) => editor.OnEditorTextInput(e), true);
+            AddHandler(KeyDownEvent, (_, e) => { if (e.Key != TerminalKey.Escape) editor.OnEditorKeyDown(e); }, true);
+        }
     }
 
     // Modal windows live in the app window layer (our parent) and scope hit-testing
@@ -211,6 +213,7 @@ internal sealed class FullscreenChrome : Visual {
     protected override int ChildrenCount => 2;
 
     protected override void OnKeyDown(KeyEventArgs e) {
+        if (e.Key == TerminalKey.Escape && _app is Editing.CodeEditorApp editor) editor.OnEditorKeyDown(e);
         if (!e.Handled && e.RoutingPhase != RoutingPhase.Preview && e.Key == TerminalKey.Escape) {
             e.Handled = true;
             _app.RequestClose();

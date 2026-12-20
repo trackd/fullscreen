@@ -85,7 +85,7 @@ HelpMessage: ''
 
 ### -PassThru
 
-After closing, emit marked literal paths or the current selected path as strings.
+After closing, return the marked literal paths from the active pane, or its currently selected path, as strings.
 
 ```yaml
 Type: System.Management.Automation.SwitchParameter
@@ -149,8 +149,7 @@ HelpMessage: ''
 
 ### -SetLocation
 
-After closing, change the caller location to the currently displayed directory.
-Omitted by default.
+After closing, change the caller location to the directory displayed in the active pane. Defaults to leaving the caller location where it was.
 
 ```yaml
 Type: System.Management.Automation.SwitchParameter
@@ -193,16 +192,11 @@ HelpMessage: ''
 
 ### -Theme
 
-Built-in theme name or hashtable of palette colors.
-Tab completes built-in names.
-Omitting Theme selects the classic blue Commander palette. Explicit Default uses the normal fullscreen colors.
-Hashtable keys: Base (built-in name, default Default), Name, Background, Foreground, Panel, Muted, Accent, Selection, SelectedText, Success, Warning, Error and Purple.
-Individual syntax and chart colors can also be overridden; unspecified colors inherit from Base.
-For example: `-Theme @{ Base = 'Monokai'; Keyword = '#ff79c6'; ChartBlue = '#58d5e6' }`.
-Use `(Get-FullscreenTheme Monokai).Colors` to discover all editable keys. See Get-FullscreenTheme for the syntax, series, grid/axis/label and ramp roles.
-Colors accept #RGB or #RRGGBB.
-Get-FullscreenTheme returns editable Colors hashtables.
-Theme files are not supported.
+Choose a built-in theme or customize the two-pane file browser with a color hashtable. Tab completes built-in names. Omitting Theme selects the classic blue Commander palette. Explicit Default uses the normal fullscreen colors.
+
+For example, `-Theme @{ Base = 'Monokai'; Background = '#272822'; Selection = '#49483e' }` changes the pane background and selected file highlight.
+
+Unspecified colors inherit from Base (Default when omitted). Overrides accept #RGB or #RRGGBB. Use `(Get-FullscreenTheme Monokai).Colors` to discover the editable color names.
 
 ```yaml
 Type: System.Object

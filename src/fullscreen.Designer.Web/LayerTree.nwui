@@ -1,0 +1,35 @@
+<div style="display: contents">
+    @if (Shown) {
+        <div style="display: contents">
+            <div class="layer-row">
+                @if (Children.Count > 0) {
+                    <button type="button" class="layer-toggle" aria-label="@(IsCollapsed ? $"Expand {Id}" : $"Collapse {Id}")"
+                            aria-expanded="@(IsCollapsed ? "false" : "true")" @onclick="() => Owner.ToggleLayer(Node)">@(IsCollapsed ? "▸" : "▾")</button>
+                }
+                <button class="layer" @ref="row" aria-pressed="@(Node == Owner.selected ? "true" : "false")" draggable="@(IsRoot ? "false" : "true")"
+                        data-layer-id="@Id" data-drop-position="@(Owner.DragActive ? dropPosition?.ToString() : null)"
+                        @onclick="() => Owner.Select(Node)" @ondragstart="() => Owner.BeginLayoutDrag(Node.Id)"
+                        @onkeydown="key => Owner.OnLayerKey(Node, key)"
+                        @oncontextmenu="() => Owner.OpenLayerActions(Node)" @oncontextmenu:preventDefault
+                        @ondragend="() => Owner.EndLayoutDrag()" @ondragover="PreviewDrop" @ondragover:preventDefault
+                        @ondragleave="() => dropPosition = null" @ondrop="DropOnLayer" @ondrop:preventDefault>
+                    <span aria-hidden="true">@(Children.Count == 0 ? "·" : "")</span>
+                    <span>@Label</span>
+                    <small>@NodeType</small>
+                </button>
+                <button type="button" class="layer-options" aria-label="@($"Actions for {Id}")"
+                        aria-expanded="@(Owner.layerActionsId == Id ? "true" : "false")" @onclick="() => Owner.OpenLayerActions(Node)">…</button>
+            </div>
+            @if (Owner.layerActionsId == Id) {
+                <LayerActions Owner="@Owner" />
+            }
+            @if (Children.Count > 0 && !IsCollapsed) {
+                <div class="layer-children">
+                    @foreach (var child in Children) {
+                        <LayerTree @key="child" Node="@child" Owner="@Owner" />
+                    }
+                </div>
+            }
+        </div>
+    }
+</div>

@@ -1,29 +1,28 @@
+using System.Runtime.InteropServices.JavaScript;
+using NetWasm.UI;
+using NetWasm.UI.Reactive;
 using fullscreen.Custom;
-using Microsoft.JSInterop;
 
 namespace fullscreen.Designer.Web;
 
 public partial class App {
     private const string DraftKey = "fullscreen-designer.layout-draft.v1";
-    private TuiDocument? recoverableDraft;
-    private string? draftNotice;
-#if !FULLSCREEN_VSCODE_DESIGNER
+    [Reactive] private partial TuiDocument? recoverableDraft { get; set; }
+    [Reactive] private partial string? draftNotice { get; set; }
     private string? lastStoredLayout;
     private bool draftStorageUnavailable;
 
-    protected override async Task OnAfterRenderAsync(bool firstRender) {
-        await AfterDesignerRender(firstRender);
-        if (draftStorageUnavailable || InPractice) {
+    private async Task StoreDraft(bool firstRender) {
+        if (draftStorageUnavailable) {
             return;
         }
 
         try {
             if (firstRender) {
                 lastStoredLayout = json;
-                string? draft = await Browser.InvokeAsync<string?>("localStorage.getItem", DraftKey);
+                string? draft = await Browser.Get("localStorage.getItem", DraftKey);
                 if (!string.IsNullOrEmpty(draft) && draft != lastStoredLayout) {
                     recoverableDraft = TuiDocument.FromJson(draft);
-                    StateHasChanged();
                 }
             }
             else if (recoverableDraft is null && valid && lastStoredLayout != json) {
@@ -35,14 +34,11 @@ public partial class App {
         catch (ArgumentException) {
             await DiscardDraft();
             draftNotice = "The saved draft could not be opened.";
-            StateHasChanged();
         }
         catch (JSException) {
             ReportUnavailableDraftStorage();
-            StateHasChanged();
         }
     }
-#endif
 
     private void RestoreDraft() {
         if (recoverableDraft is { } layout) {
@@ -62,9 +58,7 @@ public partial class App {
     }
 
     private void ReportUnavailableDraftStorage() {
-#if !FULLSCREEN_VSCODE_DESIGNER
         draftStorageUnavailable = true;
-#endif
         draftNotice = "Browser draft recovery is unavailable. Copy the layout JSON to keep your work.";
     }
 }

@@ -1,11 +1,9 @@
-#if FULLSCREEN_VSCODE_DESIGNER
 using System.Collections;
 using System.Globalization;
-using fullscreen.Custom;
 using XenoAtom.Terminal.UI.Controls;
 using XenoAtom.Terminal.UI.Styling;
 
-namespace fullscreen.Designer.Web;
+namespace fullscreen.Custom;
 
 internal sealed partial class XenoAtomSource {
     private static void AddInitialProperties(TuiNode node, Type type, ControlInitializer initializer, object? state) {
@@ -38,8 +36,8 @@ internal sealed partial class XenoAtomSource {
             _ => null
         };
         if (property is not null) {
-            Type propertyType = type.GetProperty(property)!.PropertyType;
-            var json = System.Text.Json.JsonSerializer.SerializeToElement(state);
+            Type propertyType = NativeTuiControls.ConfigurableProperties(type).First(candidate => candidate.Name == property).PropertyType;
+            var json = System.Text.Json.JsonSerializer.SerializeToElement(state, TuiJson.Layout.Object);
             initializer.Set(property, Literal(NativeTuiControls.ConvertValue(json, propertyType)));
         }
     }
@@ -128,7 +126,7 @@ internal sealed partial class XenoAtomSource {
 
     private void WriteRows(TuiNode node, string name, object?[] rows) {
         string[] columns = node.Columns.Length > 0 ? node.Columns
-            : rows.OfType<IDictionary>().FirstOrDefault() is { } fields ? FieldNames(fields).ToArray() : ["Value"];
+            : rows.OfType<IDictionary>().FirstOrDefault() is { } fields ? [.. FieldNames(fields)] : ["Value"];
         string gridData = name + "Data";
         if (node.Type == "DataGridControl") {
             usesDataGrid = true;
@@ -237,12 +235,11 @@ internal sealed partial class XenoAtomSource {
             .AppendLine("{")
             .AppendLine("    return new()")
             .AppendLine("    {");
-        foreach (var property in typeof(Theme).GetProperties()) {
-            if (property.GetValue(palette.Controls) is XenoAtom.Terminal.UI.Color color) {
-                Line($"    {property.Name} = {Literal(color)},");
+        foreach (var (name, value) in ThemeColors.Of(palette.Controls)) {
+            if (value is { } color) {
+                Line($"    {name} = {Literal(color)},");
             }
         }
         source.AppendLine("    };").AppendLine("}").AppendLine();
     }
 }
-#endif

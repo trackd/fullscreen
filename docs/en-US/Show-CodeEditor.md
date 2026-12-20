@@ -13,7 +13,7 @@ title: Show-CodeEditor
 
 ## SYNOPSIS
 
-Opens a fullscreen code editor with syntax highlighting and native PowerShell output.
+Edit files and text in a fullscreen terminal editor with workspace browsing, tabs and PowerShell completion.
 
 ## SYNTAX
 
@@ -21,7 +21,7 @@ Opens a fullscreen code editor with syntax highlighting and native PowerShell ou
 
 ```
 Show-CodeEditor [-InputObject <string>] [-Language <string>] [-IndentationSize <int>] [-UseTab]
- [-NoLineNumber] [-Line <int>] [-Column <int>] [-PassThru] [-Theme <Object>] [-Minimal]
+ [-NoLineNumber] [-Vim] [-KeyBindings <Hashtable>] [-Line <int>] [-Column <int>] [-Workspace <string>] [-PassThru] [-Theme <Object>] [-Minimal]
  [<CommonParameters>]
 ```
 
@@ -29,7 +29,7 @@ Show-CodeEditor [-InputObject <string>] [-Language <string>] [-IndentationSize <
 
 ```
 Show-CodeEditor [-Path] <string[]> [-Language <string>] [-IndentationSize <int>] [-UseTab]
- [-NoLineNumber] [-Line <int>] [-Column <int>] [-PassThru] [-Theme <Object>] [-Minimal]
+ [-NoLineNumber] [-Vim] [-KeyBindings <Hashtable>] [-Line <int>] [-Column <int>] [-Workspace <string>] [-PassThru] [-Theme <Object>] [-Minimal]
  [<CommonParameters>]
 ```
 
@@ -40,7 +40,40 @@ This cmdlet has the following aliases,
 
 ## DESCRIPTION
 
-Edit up to 16 file or in-memory buffers with built-in PowerShell, C# and JSON highlighting. The file extension selects the initial language unless you supply Language. Press F6 or choose Language to switch the current buffer between automatic detection, plain text, or a language of your choice. Install the optional TextMate module for other languages. TextMate highlights the active buffer after a short typing pause. The editor reserves one row for menus and one for status. Press F10 to open the menu bar, or right-click the buffer or press Shift+F10 for its context menu. The preview starts closed. Choose View → Toggle preview or press F8 to open a read-only pane for Markdown or source. It reuses the current TextMate document when available. PowerShell, C# and JSON previews use built-in highlighting. Markdown has a built-in renderer, and other files fall back to plain text. Includes line numbers, undo/redo, Find/Replace, Go To Line, configurable indentation and mouse support. Saves are explicit, cancellable worker operations; unsaved closing asks for confirmation. Files up to 1 MiB are supported. New files are created only on Save, and Save As never overwrites another existing file. With PassThru, Done or Ctrl+Enter returns native objects containing Path, Text, Modified, WasSaved and RecoveryPath without implicitly writing files. Choose Wrap or press Alt+Z to toggle visual line wrapping without changing the file. With the optional PSScriptAnalyzer module installed, choose Format or press F7 to format the current PowerShell buffer. Formatting updates the buffer. Save writes the changes to disk.
+Open up to 16 files or start with an empty editor. The workspace sidebar browses the current directory or the directory supplied with Workspace. Open files from the tree or use Ctrl+P or Alt+O to find them by name. Switch between tabs with the mouse or Ctrl+PageUp and Ctrl+PageDown. Tabs show unsaved changes. Press F9 or click the workspace collapse control to reclaim screen space.
+
+PowerShell, C# and JSON have built-in syntax highlighting. Install the optional TextMate module for more languages. The editor detects the language from each filename. Press F6 to change it, or F8 to toggle the rendered preview for a Markdown file.
+
+Quick Open displays a scrollable list of matching files. Type to filter the list and use the arrow keys or Page Up and Page Down to move through the results. Markdown preview refreshes after a short pause while you type. Undo and redo include ordinary edits and accepted completions.
+
+PowerShell completion suggests commands, parameters, argument values, variables and paths, including functions declared in the editor and available commands and argument completers from your PowerShell session. After a short typing pause, suggestions appear automatically. Ctrl+Space or Tab after a partial token requests suggestions immediately. Use Up, Down, Page Up, Page Down, Home, End, the mouse wheel or scrollbar to browse the list. Tab or Enter inserts the selected suggestion, and Escape dismisses the list. Click a suggestion to select it or double-click to insert it. Suggestions display their kind and available descriptions or parameter types. Relative paths complete from the current file's directory, or from the workspace for untitled text. Completions that depend on live session state may be unavailable.
+
+Common shortcuts and actions:
+
+| Shortcut | Action |
+| --- | --- |
+| Ctrl+S | Save the current file |
+| Ctrl+Shift+S | Save as a new file |
+| Ctrl+Q | Close the editor |
+| Ctrl+W | Close the active tab |
+| Ctrl+P / Alt+O | Quick Open |
+| F1 / Alt+P / Ctrl+Shift+P | Command palette |
+| Ctrl+F / Ctrl+H | Find / Replace |
+| Ctrl+G | Go to line |
+| Ctrl+Z / Ctrl+Y | Undo / Redo |
+| Alt+Z | Toggle word wrap |
+| F4 | Toggle minimal view |
+| F7 | Format PowerShell with optional PSScriptAnalyzer |
+| F8 | Toggle Markdown preview |
+| F9 | Toggle workspace sidebar |
+
+Click Actions in the editor header to open the command palette. Click the status bar to go to a line, change indentation, save encoding, line endings, language or word wrap. Menus are also accessible with F10 or by right-clicking the editor.
+
+Terminal hosts can intercept shortcuts. VS Code may handle F1, Ctrl+Shift+P, Ctrl+P, Ctrl+F, Ctrl+G, Ctrl+Space and other keys itself. Contour also uses Ctrl+Shift+P for its command palette. Ctrl+W and Ctrl+PageUp or Ctrl+PageDown can conflict with terminal tab actions, and Ctrl+S or Ctrl+Q may be used for terminal flow control. Use Actions, the menus, or KeyBindings to choose shortcuts that your terminal forwards. In VS Code, the terminal.integrated.commandsToSkipShell setting controls which VS Code commands take priority.
+
+Use the Vim switch to start in Normal mode, or click the mode indicator to toggle Vim editing. In Normal mode, i enters Insert mode and Escape returns to Normal mode. Movement, editing and undo bindings include h/j/k/l, w/b, gg/G, x, dd, yy, p and u. PowerShell suggestions are available in Insert mode.
+
+Changes are saved explicitly. Closing with unsaved edits asks for confirmation. Files up to 1 MiB are supported, and Save As creates a new file. Use PassThru and Ctrl+Enter (or Done / return) to return edited text and file information for use in another PowerShell command without saving.
 
 ## EXAMPLES
 
@@ -52,13 +85,15 @@ Open a file at a specific line. Ctrl+S saves; Ctrl+Q closes.
 Show-CodeEditor -Path ./build.ps1 -Line 10
 ```
 
-### Example 2: Open multiple buffers
+### Example 2: Work with a script and its documentation
 
-Switch with Previous/Next or Ctrl+PageUp/PageDown.
+In a directory containing a PowerShell script and its README, open both in the same workspace. Use Ctrl+P to open additional files, Ctrl+PageDown to switch tabs and F8 to preview Markdown.
 
 ```powershell
-fedit -Path ./build.ps1, ./README.md -Theme 'Dark Modern'
+Show-CodeEditor -Path ./Get-DeploymentReport.ps1, ./README.md -Workspace . -Theme 'Dark Modern'
 ```
+
+To open an empty buffer in the current directory, run `Show-CodeEditor -Workspace .` and choose files from the sidebar.
 
 ### Example 3: Return edited text without saving a file
 
@@ -69,11 +104,108 @@ $result = 'Get-Process | Select-Object -First 5' | Show-CodeEditor -Language pow
 $result.Text
 ```
 
+### Example 4: Open files from the pipeline
+
+Open the selected files in one editor session, with one buffer per unique path.
+
+```powershell
+Get-ChildItem -File -Filter '*.ps1' | Select-Object -First 16 | Show-CodeEditor
+```
+
+### Example 5: Complete a PowerShell parameter
+
+Start with a partial parameter name. Press Tab to request completion if the suggestions have not appeared. Select LiteralPath and press Tab again to insert it. Ctrl+Enter returns the edited text.
+
+```powershell
+$result = Show-CodeEditor -InputObject 'Get-ChildItem -Li' -Language powershell -Line 1 -Column 18 -PassThru
+$result.Text
+```
+
+### Example 6: Complete custom command arguments
+
+Define a command with a set of allowed service names. Use Ctrl+Space to browse the available values in the editor. Navigate the list and press Tab to insert the selected service.
+
+```powershell
+function Get-DeploymentReport {
+    param([ValidateSet('Api', 'Billing', 'Inventory', 'Shipping')][string]$Service)
+    $Service
+}
+$result = Show-CodeEditor -InputObject 'Get-DeploymentReport -Service ' -Language powershell -Line 1 -Column 31 -PassThru
+$result.Text
+```
+
+### Example 7: Opt into Vim editing
+
+```powershell
+Show-CodeEditor -Path ./build.ps1 -Vim
+```
+
+### Example 8: Customize shortcuts for your terminal
+
+Replace the command palette and Quick Open shortcuts for this session. Keep the same choices across invocations by assigning the hashtable to `$PSDefaultParameterValues['Show-CodeEditor:KeyBindings']` in your PowerShell profile.
+
+```powershell
+$bindings = @{
+    CommandPalette = @('Alt+P', 'F2')
+    QuickOpen = 'Alt+O'
+    Find = 'Alt+F'
+    Quit = 'Alt+Q'
+}
+Show-CodeEditor -Workspace . -KeyBindings $bindings
+```
+
 ## PARAMETERS
+
+### -KeyBindings
+
+Override the default editor shortcuts with a hashtable of action names and key combinations. A value can be a single string or an array of strings for alternative shortcuts. An empty string, empty array or null disables an action's shortcut. The Minimal action must retain a shortcut so the full interface can be restored. Actions remain accessible through the menus or command palette.
+
+Supported action names are CommandPalette, QuickOpen, New, Open, Save, SaveAs, CloseBuffer, Quit, PreviousBuffer, NextBuffer, Return, Completion, Find, Replace, GoToLine, Language, Format, MarkdownPreview, Workspace, WordWrap, Menu, ContextMenu and Minimal. Return applies when PassThru is set. Menu and ContextMenu open the menu bar and editor context menu.
+
+Use F1–F11, modified letters or digits, Ctrl+Space, Ctrl+Enter, Ctrl+PageUp or Ctrl+PageDown. Shortcut names and action names are case-insensitive. Duplicate and reserved shortcuts produce an error. Standard text editing keys, Vim navigation, completion navigation and F12 diagnostics keep their usual behavior.
+
+```yaml
+Type: System.Collections.Hashtable
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
+```
+
+### -Vim
+
+Starts the editor in Vim Normal mode. The status bar mode control toggles modal editing.
+
+```yaml
+Type: System.Management.Automation.SwitchParameter
+DefaultValue: False
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
+```
+
 
 ### -Column
 
-Initial one-based column on the requested line; clamped to the document.
+Initial one-based column on the requested line. Defaults to 1.
 
 ```yaml
 Type: System.Int32
@@ -94,7 +226,7 @@ HelpMessage: ''
 
 ### -IndentationSize
 
-Spaces inserted by Tab, or the rendered tab width with UseTab. Range 1 through 16; default 4.
+Number of spaces per indentation level, or the displayed tab width when UseTab is specified. Range 1 through 16. Defaults to 4.
 
 ```yaml
 Type: System.Int32
@@ -178,7 +310,7 @@ HelpMessage: ''
 
 ### -Minimal
 
-Hide title, toolbar and status/help rows so the editor fills the terminal. F4 toggles this view.
+Hide the workspace sidebar, tabs, menus and status row so the editor fills the terminal. F4 toggles this view by default. Change the Minimal shortcut with KeyBindings.
 
 ```yaml
 Type: System.Management.Automation.SwitchParameter
@@ -199,7 +331,7 @@ HelpMessage: ''
 
 ### -NoLineNumber
 
-Hide the adaptive line-number gutter.
+Hide line numbers.
 
 ```yaml
 Type: System.Management.Automation.SwitchParameter
@@ -241,7 +373,7 @@ HelpMessage: ''
 
 ### -Path
 
-One to sixteen literal FileSystem file paths. Native FileInfo and PathInfo values are accepted. Missing files start empty buffers if their parent directory exists; opening never creates a file. Duplicate paths are opened once. LiteralPath and FullName are aliases.
+One to sixteen literal FileSystem file paths. Native FileInfo and PathInfo values are accepted. Pipe files or objects with a Path, FullName, LiteralPath or PSPath property to open their unique paths in one editor session. Piped strings are editor text. Missing files start empty buffers if their parent directory exists; opening never creates a file. Duplicate paths are opened once. LiteralPath, FullName and PSPath are aliases.
 
 ```yaml
 Type: System.String[]
@@ -250,12 +382,13 @@ SupportsWildcards: false
 Aliases:
 - LiteralPath
 - FullName
+- PSPath
 ParameterSets:
 - Name: Path
   Position: 0
   IsRequired: true
   ValueFromPipeline: false
-  ValueFromPipelineByPropertyName: false
+  ValueFromPipelineByPropertyName: true
   ValueFromRemainingArguments: false
 DontShow: false
 AcceptedValues: []
@@ -264,16 +397,11 @@ HelpMessage: ''
 
 ### -Theme
 
-Built-in theme name or hashtable of palette colors.
-Tab completes built-in names.
-Default preserves the current fullscreen colors.
-Hashtable keys: Base (built-in name, default Default), Name, Background, Foreground, Panel, Muted, Accent, Selection, SelectedText, Success, Warning, Error and Purple.
-Individual syntax and chart colors can also be overridden; unspecified colors inherit from Base.
-For example: `-Theme @{ Base = 'Monokai'; Keyword = '#ff79c6'; ChartBlue = '#58d5e6' }`.
-Use `(Get-FullscreenTheme Monokai).Colors` to discover all editable keys. See Get-FullscreenTheme for the syntax, series, grid/axis/label and ramp roles.
-Colors accept #RGB or #RRGGBB.
-Get-FullscreenTheme returns editable Colors hashtables.
-Theme files are not supported.
+Choose a built-in theme or customize its colors with a hashtable. Tab completes built-in names. Defaults to the current fullscreen colors.
+
+For example, `-Theme @{ Base = 'Monokai'; Keyword = '#ff79c6'; String = '#f1fa8c' }` changes syntax highlighting for keywords and string literals. Unspecified colors inherit from Base (Default when omitted). Overrides accept #RGB or #RRGGBB.
+
+Use `(Get-FullscreenTheme Monokai).Colors` to discover the editable color names.
 
 ```yaml
 Type: System.Object
@@ -313,6 +441,27 @@ AcceptedValues: []
 HelpMessage: ''
 ```
 
+### -Workspace
+
+Existing literal FileSystem directory to browse in the workspace sidebar. Defaults to the current filesystem location. The workspace can also be changed from the View menu.
+
+```yaml
+Type: System.String
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
+```
+
 ### CommonParameters
 
 This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable,
@@ -326,6 +475,10 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 
 One complete text value for an in-memory buffer.
 
+### System.IO.FileInfo
+
+Files from the pipeline bind by path property. Up to 16 unique files open in one editor session.
+
 ## OUTPUTS
 
 ### System.Management.Automation.PSObject
@@ -334,9 +487,8 @@ With PassThru and acceptance, native buffer objects containing Path, Text, Modif
 
 ## NOTES
 
-File saves preserve supported encodings and reject stale content. Save As creates a new UTF-8 file. This is a source editor, not a PowerShell execution host. Clipboard access follows the terminal and framework capabilities.
+File saves preserve supported encodings and detect changes made to the file outside the editor. Use the status bar to choose a different encoding. Code is edited as text and is never executed by the editor. Clipboard support depends on the terminal.
 
 ## RELATED LINKS
 
 - [Fullscreen documentation](https://github.com/trackd/fullscreen)
-- [XenoAtom CodeEditor](https://xenoatom.github.io/terminal/docs/controls/codeeditor/)

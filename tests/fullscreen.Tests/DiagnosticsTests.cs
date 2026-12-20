@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Text.Json;
 using fullscreen.Charts;
 using fullscreen.Custom;
@@ -111,9 +110,8 @@ public sealed class DiagnosticsTests {
         if (focus is not null) {
             ui.App.Focus(focus);
         }
-        var visible = typeof(TerminalApp).GetField("_debugOverlayVisible", BindingFlags.Instance | BindingFlags.NonPublic)!;
         bool IsVisible() =>
-            (bool)visible.GetValue(ui.App)!;
+            ui.App.IsDebugOverlayVisible;
         Assert.IsFalse(IsVisible());
         ui.Key(TerminalKey.F12, IsVisible);
         Assert.AreSame(focus, ui.App.FocusedElement);

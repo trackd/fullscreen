@@ -13,7 +13,7 @@ internal enum ThemeRole {
 public sealed partial class ThemePalette {
     internal static readonly string[] RoleNames = Enum.GetNames<ThemeRole>();
     internal const int SeriesColorCount = 8;
-    internal const int GaugeColorCount = 16;
+    internal const int GaugeColorCount = 64;
     private readonly Color[] _gaugeColors = new Color[GaugeColorCount];
     private readonly Color[] _colors;
     /// <summary>Gets the syntax keyword color.</summary>

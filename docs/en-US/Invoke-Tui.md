@@ -217,7 +217,7 @@ HelpMessage: ''
 ### -OnTick
 
 Optional periodic script block receiving param($tuiEvent, $state), with Kind Tick.
-Same response contract as OnEvent; runs on the PowerShell/UI thread, without a background runspace.
+Uses the same response contract as OnEvent. Keep the script short so the display remains responsive.
 
 ```yaml
 Type: System.Management.Automation.ScriptBlock
@@ -284,16 +284,11 @@ HelpMessage: ''
 
 ### -Theme
 
-Built-in theme name or hashtable of palette colors.
-Tab completes built-in names.
-Default preserves the current fullscreen colors.
-Hashtable keys: Base (built-in name, default Default), Name, Background, Foreground, Panel, Muted, Accent, Selection, SelectedText, Success, Warning, Error and Purple.
-Individual syntax and chart colors can also be overridden; unspecified colors inherit from Base.
-For example: `-Theme @{ Base = 'Monokai'; Keyword = '#ff79c6'; ChartBlue = '#58d5e6' }`.
-Use `(Get-FullscreenTheme Monokai).Colors` to discover all editable keys. See Get-FullscreenTheme for the syntax, series, grid/axis/label and ramp roles.
-Colors accept #RGB or #RRGGBB.
-Get-FullscreenTheme returns editable Colors hashtables.
-Theme files are not supported.
+Choose a built-in theme or customize the controls in your layout with a color hashtable. Tab completes built-in names. Defaults to the current fullscreen colors.
+
+For example, `-Theme @{ Base = 'Monokai'; Accent = '#58d5e6'; Panel = '#272822' }` changes the accent and panel colors in the TUI.
+
+Unspecified colors inherit from Base (Default when omitted). Overrides accept #RGB or #RRGGBB. Use `(Get-FullscreenTheme Monokai).Colors` to discover the editable color names.
 
 ```yaml
 Type: System.Object

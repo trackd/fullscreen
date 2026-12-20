@@ -38,11 +38,9 @@ Property supplies control-specific options listed by Get-TuiControl and cannot
 override named base parameters. See the control cookbook for styling, charts,
 composite widgets and specialized input formats.
 
-TextMate highlights source supplied through Text or Bind. Code is a compatibility
-name for the same control. TextMate versions earlier than 0.4.0 use the Spectre
-bridge; 0.4.0 and newer provide native XenoAtom output. The native API is still
-under development. Markdown remains a separate built-in control, and Spectre
-continues to accept runtime IRenderable objects from the caller.
+Use the TextMate control to highlight source supplied through Text or Bind with
+the optional TextMate module. Code is its compatibility name. Use Markdown to
+render Markdown content and Spectre to display Spectre.Console renderable objects.
 
 ## EXAMPLES
 
@@ -80,7 +78,7 @@ Supply samples through Invoke-Tui State. Get-TuiControl Chart lists its properti
 
 ### -Bind
 
-State key for the control value. FTable and FLogView read a collection; text controls read strings; Chart reads a numeric collection. Scalar Chart bindings use the timestamped-history adapter. Defaults to no binding.
+State key for the control value. FTable and FLogView read a collection, text controls read strings, and Chart reads a numeric collection or tracks a numeric value over time. Defaults to no binding.
 
 ```yaml
 Type: System.String

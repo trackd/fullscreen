@@ -1,10 +1,22 @@
 using System.Text.Json;
+using XenoAtom.Terminal;
 using XenoAtom.Terminal.UI.Controls;
+using XenoAtom.Terminal.UI.Commands;
+using XenoAtom.Terminal.UI.Input;
 
 namespace fullscreen.Custom;
 
 public sealed partial class TuiDesignerApp {
-    private void ShowViewMenu() =>
+    private static readonly string[] PreviewThemes = ["Application theme", .. Themes.ThemeCatalog.Names];
+    private void ShowViewMenu() {
+        var sizes = new MenuItem("Preview size");
+        foreach (var (name, columns, rows) in new (string, int, int)[] {
+            ("Fit workspace", 0, 0), ("Compact · 60 × 20", 60, 20), ("Standard · 80 × 24", 80, 24), ("Wide · 120 × 40", 120, 40)
+        }) sizes.Items.Add(new MenuItem(name + (_previewColumns == columns && _previewRows == rows ? " ✓" : ""), () => SetPreviewSize(columns, rows)));
+        var themes = new MenuItem("Preview theme");
+        foreach (string name in PreviewThemes) {
+            themes.Items.Add(new MenuItem(name + (_previewThemeName == name ? " ✓" : ""), () => SetPreviewTheme(name)));
+        }
         ContextMenuService.Show(Root, [new MenuItem(
             "Properties · always visible" + (_preferences.Properties == DesignerPropertiesMode.Always ? " ✓" : ""),
             () => SetPropertiesMode(DesignerPropertiesMode.Always)
@@ -14,14 +26,54 @@ public sealed partial class TuiDesignerApp {
         ), new MenuItem(
             "Properties · hidden" + (_preferences.Properties == DesignerPropertiesMode.Hidden ? " ✓" : ""),
             () => SetPropertiesMode(DesignerPropertiesMode.Hidden)
-        ), MenuItem.Separator(), new MenuItem("Shorter properties panel", () => ResizeInspector(-1)), new MenuItem("Taller properties panel", () => ResizeInspector(1)), new MenuItem(_paletteOpen ? "Hide control list" : "Show control list", () =>
-    {
-        _paletteOpen = !_paletteOpen;
-        UpdatePanes();
-    })], Root.Bounds.X + 2, Root.Bounds.Y + 1);
+        ), MenuItem.Separator(), new MenuItem("Shorter properties panel", () => ResizeInspector(-1)), new MenuItem("Taller properties panel", () => ResizeInspector(1)),
+            new MenuItem(_paletteOpen ? "Hide sidebar" : "Show sidebar", ToggleSidebar),
+            new MenuItem("Narrower sidebar", () => ResizeSidebar(-4)), new MenuItem("Wider sidebar", () => ResizeSidebar(4)),
+            new MenuItem(_focusPreview ? "Restore workspace panels" : "Focus preview", ToggleFocusPreview),
+            new MenuItem("Reset workspace layout", ResetWorkspace), MenuItem.Separator(), sizes, themes,
+            new MenuItem(_nativeOnly ? "Show all controls" : "Show XenoAtom controls only", ToggleNativeControls),
+            new MenuItem("Blank layout", NewBlankLayout),
+            new MenuItem("Generated PowerShell", () => ShowGeneratedSource("PowerShell")),
+            new MenuItem("Generated XenoAtom C#", () => ShowGeneratedSource("C#")),
+            new MenuItem("Layout JSON", () => ShowGeneratedSource("JSON")),
+            new MenuItem(_interactPreview ? "Return to design" : "Interact with preview", ToggleInteraction)
+        ], Root.Bounds.X + 2, Root.Bounds.Y + 1);
+    }
+
+    private void ShowGeneratedSource(string kind) {
+        if (!ApplyProperties()) return;
+        string source;
+        try {
+            source = kind switch {
+                "JSON" => Document.ToJson(),
+                "C#" => XenoAtomSource.Generate(Document, _previewTheme ?? _theme),
+                _ => TuiScriptExporter.Generate(Document)
+            };
+        }
+        catch (ArgumentException error) {
+            _status.Text = error.Message;
+            return;
+        }
+        var viewport = new ScrollViewer(new TextBlock(source)) {
+            HorizontalScrollEnabled = true, VerticalScrollEnabled = true,
+            MaxHeight = Math.Max(5, Root.Bounds.Height - 8)
+        };
+        Dialog? dialog = null;
+        dialog = new Dialog {
+            Title = new TextBlock(kind == "JSON" ? "Layout JSON" : "Generated " + kind), IsModal = true,
+            Width = Math.Min(100, Math.Max(20, Root.Bounds.Width - 4)),
+            Content = new VStack(viewport, new HStack(new Button("Copy").Click(() => {
+                if (Root.App?.Terminal.Clipboard.TrySetText(source) == true) _status.Text = "Generated source copied";
+                else _status.Text = "Clipboard unavailable";
+            }), new Button("Close").Click(() => dialog!.Close())))
+        };
+        dialog.AddCommand(new Command { Id = "fullscreen.designer.source.close", LabelMarkup = "Close", Gesture = new KeyGesture(TerminalKey.Escape), Execute = _ => dialog.Close() });
+        dialog.Show();
+    }
     internal void SetPropertiesMode(DesignerPropertiesMode mode) {
         _preferences.Properties = mode;
         _inspectorOpen = mode == DesignerPropertiesMode.Always;
+        _focusPreview = false;
         UpdatePanes();
         SavePreferences();
     }
@@ -103,9 +155,9 @@ public sealed partial class TuiDesignerApp {
         var candidate = TuiDocument.FromJson(Document.ToJson());
         var rows = Flatten(candidate.Root);
         var selected = rows[_selection];
-        var clone = JsonSerializer.Deserialize<TuiNode>(
-            JsonSerializer.Serialize(selected.Node, TuiDocument.JsonOptions),
-            TuiDocument.JsonOptions
+        var clone = JsonSerializer.Deserialize(
+            JsonSerializer.Serialize(selected.Node, TuiJson.Layout.TuiNode),
+            TuiJson.Layout.TuiNode
         )!;
         var ids = rows.Select(row => row.Node.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var renamed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

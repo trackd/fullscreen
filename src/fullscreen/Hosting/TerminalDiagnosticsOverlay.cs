@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using XenoAtom.Terminal.UI;
@@ -11,7 +10,7 @@ using XenoAtom.Terminal.UI.Styling;
 namespace fullscreen.Hosting;
 
 /// <summary>Compact F12 inspector; section clicks preserve the application's input focus.</summary>
-internal sealed partial class TerminalDiagnosticsOverlay : Visual {
+internal sealed partial class TerminalDiagnosticsOverlay : Visual, IPaintedBoundsProvider {
     [Bindable]
     public partial string TerminalDetails { get; set; }
     [Bindable]
@@ -28,7 +27,6 @@ internal sealed partial class TerminalDiagnosticsOverlay : Visual {
     private bool _graphics = true, _timing, _layout;
     private int _graphicsRow, _timingRow, _layoutRow;
     private readonly List<(string Label, string Value, bool Heading)> _rows = [];
-    private static double Milliseconds(long ticks) => ticks * 1000d / Stopwatch.Frequency;
 
     internal void Refresh() {
         _rows.Clear();
@@ -36,8 +34,8 @@ internal sealed partial class TerminalDiagnosticsOverlay : Visual {
             OverlayBounds = default;
             return;
         }
-        var metrics = TerminalDiagnosticsMetrics.Read(app);
-        _rows.Add(("Diagnostics", string.Create(CultureInfo.InvariantCulture, $"{metrics.Fps:0.0} FPS  ·  #{metrics.Frame}  ×"), true));
+        var metrics = app.GetFrameDiagnostics();
+        _rows.Add(("Diagnostics", string.Create(CultureInfo.InvariantCulture, $"{metrics.FramesPerSecond:0.0} FPS  ·  #{metrics.FrameIndex}  ×"), true));
         _graphicsRow = _rows.Count;
         _rows.Add((_graphics ? "▾ Graphics" : "▸ Graphics", "", true));
         if (_graphics) {
@@ -49,14 +47,14 @@ internal sealed partial class TerminalDiagnosticsOverlay : Visual {
         _timingRow = _rows.Count;
         _rows.Add((_timing ? "▾ Timing" : "▸ Timing", "", true));
         if (_timing) {
-            _rows.Add(("Layout", string.Create(CultureInfo.InvariantCulture, $"measure {Milliseconds(metrics.Measure):0.00} ms   arrange {Milliseconds(metrics.Arrange):0.00} ms"), false));
-            _rows.Add(("Paint", string.Create(CultureInfo.InvariantCulture, $"tree {Milliseconds(metrics.Render):0.00} ms   host {Milliseconds(metrics.Host):0.00} ms"), false));
+            _rows.Add(("Layout", string.Create(CultureInfo.InvariantCulture, $"measure {metrics.MeasureDuration.TotalMilliseconds:0.00} ms   arrange {metrics.ArrangeDuration.TotalMilliseconds:0.00} ms"), false));
+            _rows.Add(("Paint", string.Create(CultureInfo.InvariantCulture, $"tree {metrics.RenderDuration.TotalMilliseconds:0.00} ms   host {metrics.HostDuration.TotalMilliseconds:0.00} ms"), false));
         }
         _layoutRow = _rows.Count;
         _rows.Add((_layout ? "▾ Layout / output" : "▸ Layout / output", "", true));
         if (_layout) {
-            _rows.Add(("Cache hits", $"measure {metrics.MeasureHits}   arrange {metrics.ArrangeHits}", false));
-            _rows.Add(("Output", $"{metrics.Cells} cells   {metrics.Characters} chars   {metrics.ClipSkips} clip skips", false));
+            _rows.Add(("Cache hits", $"measure {metrics.MeasureCacheHits}   arrange {metrics.ArrangeCacheHits}", false));
+            _rows.Add(("Output", $"{metrics.DiffCellsTouched} cells   {metrics.DiffOutputChars} chars   {metrics.RenderClipSkips} clip skips", false));
         }
         _rows.Add(("", "Click sections · Shift+F12 details · F12 closes", false));
         int width = Math.Min(78, Math.Max(0, app.Terminal.Size.Columns - 2));
@@ -65,7 +63,7 @@ internal sealed partial class TerminalDiagnosticsOverlay : Visual {
         Revision++;
     }
 
-    internal Rectangle PaintedBounds => IsVisible ? OverlayBounds : default;
+    public Rectangle PaintedBounds => IsVisible ? OverlayBounds : default;
 
     internal void ToggleDetails() {
         _timing = _layout = !(_timing && _layout);
@@ -80,7 +78,7 @@ internal sealed partial class TerminalDiagnosticsOverlay : Visual {
         if (row == 0 && e.UiX >= PaintedBounds.Right - 4) {
             IsVisible = false;
             if (App is { } app) {
-                Charts.TerminalOverlayBounds.StopDebugMetrics(app);
+                app.IsFrameDiagnosticsEnabled = false;
             }
         }
         else if (row == _graphicsRow) {

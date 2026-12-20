@@ -1,8 +1,6 @@
 using System.Management.Automation;
-using System.Reflection;
 using fullscreen.Files;
 using XenoAtom.Terminal.UI;
-using XenoAtom.Terminal.UI.Controls;
 using XenoAtom.Terminal.UI.Text;
 
 namespace fullscreen.Custom;
@@ -54,28 +52,4 @@ internal static partial class CodeEditorHighlighting {
         return [.. runs];
     }
 
-    internal static Visual CreatePreview(string source, string? language, PSObject? document, string? path) {
-        try {
-            // The visual owns width-dependent layout. TextMate's document already contains the tokens.
-            if (document?.BaseObject is { } native
-                && native.GetType().GetMethod("ToFullscreen", Type.EmptyTypes)?.Invoke(native, null) is Visual visual) {
-                return visual;
-            }
-        }
-        catch (TargetInvocationException) {
-            // Older or incompatible optional adapters can still use the local preview.
-        }
-
-        if (language?.TrimStart('.').ToLowerInvariant() is "md" or "markdown") {
-            return new fullscreen.Media.MarkdownView(source, baseDirectory: Path.GetDirectoryName(path) ?? "");
-        }
-
-        string safeSource = FileReader.Sanitize(source, preserveLines: true);
-        return new Paragraph(safeSource) {
-            Wrap = true,
-            Runs = safeSource.Length <= HighlightLimit && CodeSyntax.ForLanguage(language) is { } lexer
-                ? Tokenize(safeSource, lexer)
-                : []
-        };
-    }
 }

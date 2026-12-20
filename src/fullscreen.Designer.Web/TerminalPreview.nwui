@@ -1,0 +1,33 @@
+<div style="display: contents">
+    @if (shown.Value) {
+        <div class="terminal-frame" role="region" aria-label="@Title" tabindex="@(Interactive ? 0 : -1)"
+             draggable="@(Interactive ? "false" : "true")" data-drag-label="@dragLabel"
+             style="@($"width: {Columns * CellWidth}px; height: {Rows * CellHeight}px")">
+            <canvas aria-hidden="true"></canvas>
+            <pre class="terminal-frame-text"></pre>
+            @if (Hover is not null) {
+                <span class="terminal-hover" aria-hidden="true" style="@Place(Hover)"></span>
+            }
+            @foreach (var id in Guides()) {
+                <span class="terminal-guide" aria-hidden="true" style="@Place(Layout?.FindControlBounds(id))"></span>
+            }
+            @if (Selection is not null) {
+                <span class="terminal-selection" aria-hidden="true" style="@Place(Selection)">
+                    <span class="terminal-selection-size">@(Selection?.Width.ToString() ?? "") × @(Selection?.Height.ToString() ?? "")</span>
+                </span>
+            }
+            @if (DropBounds is not null) {
+                <span class="terminal-drop-marker" aria-hidden="true" data-position="@(dropPreview?.Position.ToString())"
+                      data-horizontal="@(dropPreview?.Horizontal == true ? "true" : "false")" style="@Place(DropBounds)">
+                    <span>@(dropPreview?.Position.ToString() ?? "")</span>
+                </span>
+            }
+        </div>
+    }
+    @if (CaretStyle is not null) {
+        <span class="terminal-caret" aria-hidden="true" style="@CaretStyle"></span>
+    }
+    @if (error is not null) {
+        <p role="status">@(error ?? "")</p>
+    }
+</div>

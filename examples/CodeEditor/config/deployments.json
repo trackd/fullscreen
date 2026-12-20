@@ -1,0 +1,12 @@
+[
+  { "Service": "Api", "Environment": "Production", "Version": "2.8.1", "Status": "Healthy" },
+  { "Service": "Billing", "Environment": "Production", "Version": "4.1.0", "Status": "Healthy" },
+  { "Service": "Catalog", "Environment": "Staging", "Version": "3.4.0", "Status": "Review" },
+  { "Service": "Identity", "Environment": "Production", "Version": "1.9.2", "Status": "Healthy" },
+  { "Service": "Inventory", "Environment": "Production", "Version": "2.3.0", "Status": "Healthy" },
+  { "Service": "Notifications", "Environment": "Development", "Version": "1.7.0", "Status": "Testing" },
+  { "Service": "Orders", "Environment": "Staging", "Version": "5.2.0", "Status": "Review" },
+  { "Service": "Search", "Environment": "Production", "Version": "3.0.1", "Status": "Healthy" },
+  { "Service": "Shipping", "Environment": "Staging", "Version": "2.6.1", "Status": "Review" },
+  { "Service": "Workers", "Environment": "Development", "Version": "1.8.0", "Status": "Testing" }
+]

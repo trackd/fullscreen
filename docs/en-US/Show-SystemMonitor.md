@@ -517,16 +517,11 @@ HelpMessage: ''
 
 ### -Theme
 
-Built-in theme name or hashtable of palette colors.
-Tab completes built-in names.
-Default preserves the current fullscreen colors.
-Hashtable keys: Base (built-in name, default Default), Name, Background, Foreground, Panel, Muted, Accent, Selection, SelectedText, Success, Warning, Error and Purple.
-Individual syntax and chart colors can also be overridden; unspecified colors inherit from Base.
-For example: `-Theme @{ Base = 'Monokai'; Keyword = '#ff79c6'; ChartBlue = '#58d5e6' }`.
-Use `(Get-FullscreenTheme Monokai).Colors` to discover all editable keys. See Get-FullscreenTheme for the syntax, series, grid/axis/label and ramp roles.
-Colors accept #RGB or #RRGGBB.
-Get-FullscreenTheme returns editable Colors hashtables.
-Theme files are not supported.
+Choose a built-in theme or customize the dashboard and history traces with a color hashtable. Tab completes built-in names. Defaults to the current fullscreen colors.
+
+For example, `-Theme @{ Base = 'Monokai'; Accent = '#58d5e6'; Success = '#a6e22e'; Purple = '#bd93f9' }` changes the monitor's colored metric traces and indicators.
+
+Unspecified colors inherit from Base (Default when omitted). Overrides accept #RGB or #RRGGBB. Use `(Get-FullscreenTheme Monokai).Colors` to discover the editable color names.
 
 ```yaml
 Type: System.Object
@@ -626,9 +621,7 @@ HelpMessage: ''
 Selects Line, Area (default), Bars, Step, Scatter or Stem for all monitor histories.
 Press G to cycle these styles while the monitor is open. Applies to local and remote
 monitoring, dashboard panels and detail/header graphs. Sixel is selected automatically
-when supported; other terminals use native XenoAtom line/sparkline controls.
-Histogram and BoxPlot summarize distributions and are available on reusable Chart
-controls rather than monitor panels with time axes.
+when supported. Other terminals display text-mode history graphs.
 
 ```yaml
 Type: fullscreen.Charts.GraphKind

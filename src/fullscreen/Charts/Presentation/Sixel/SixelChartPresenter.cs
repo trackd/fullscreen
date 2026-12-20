@@ -18,7 +18,7 @@ internal sealed class SixelChartPresenter(
     internal bool HasPresented => _diagnostics.PresentationCount > 0;
     internal bool ImagesOnly { get; init; }
     internal bool AllowUndetectedImages { get; init; }
-    internal KittyCapabilities Kitty { get; set; }
+    internal TerminalGraphicsProbeResult? Probe { get; set; }
     internal TerminalInstance? OutputTerminal { get; set; }
     internal TerminalPixelMetrics PixelMetrics => metrics;
     internal bool UsesFallbackMetrics { get; init; }
@@ -76,6 +76,7 @@ internal sealed class SixelChartPresenter(
     private readonly List<Rectangle> _windows = [];
     private readonly List<(Visual? Owner, Rectangle Bounds)> _overlays = [];
     private bool _screenClearPending;
+    private bool _debugVisible;
     private readonly Dictionary<uint, Upload> _uploads = [];
     private readonly List<uint> _staleUploads = [];
     private readonly HashSet<uint> _invalidatedImages = [];
@@ -154,9 +155,9 @@ internal sealed class SixelChartPresenter(
         placement.Windows.AsSpan().SequenceEqual(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_windows));
     private bool UsePlaceholders(Files.ImagePreview? image, Rectangle bounds) =>
         image?.ActualProtocol == TerminalGraphicsProtocol.Kitty && image.SourceIdentity is not null
-        && image.ImageId != 0 && !Capabilities.IsMultiplexer && TerminalScreenClear.CanInvalidate
-        && Kitty.Transmission != false
-        && Kitty.GetSupport(KittyFeatures.UnicodePlaceholders) == CapabilitySupport.Supported
+        && image.ImageId != 0 && !Capabilities.IsMultiplexer
+        && Probe is { } probe && probe.KittyTransfer() != false
+        && probe.Supports(TerminalKittyGraphicsFeatures.UnicodePlaceholders) == true
         && image.FitsPlaceholderGrid(bounds.Width, bounds.Height, metrics.CellPixelWidth, metrics.CellPixelHeight)
         && bounds.Width is > 0 && bounds.Height is > 0
         && bounds.Width <= KittyPlaceholder.MaximumCells && bounds.Height <= KittyPlaceholder.MaximumCells;
@@ -164,11 +165,11 @@ internal sealed class SixelChartPresenter(
     private bool PendingOutput(TerminalGraphicsPresentContext context) {
         if (!_screenClearPending) {
             foreach (var placement in _previous.Values) {
-                if (placement.Virtual && (placement.ImageSource is not { } image || TerminalOverlayBounds.NativeDebugVisible(context.App)
+                if (placement.Virtual && (placement.ImageSource is not { } image || context.App.IsDebugOverlayVisible
                     || context.TextFrameKind != TerminalGraphicsTextFrameKind.None && placement.Clip.Intersects(context.TextRepaintBounds)
                     || image.App != context.App || image.ImageBounds != placement.Bounds
                     || !ReferenceEquals(image.Payload, placement.ImagePayload))) {
-                    TerminalScreenClear.Invalidate(context.App, placement.Clip, context.ViewportBounds.Width, context.ViewportBounds.Height);
+                    context.TryInvalidateText(placement.Clip);
                     _invalidatedImages.Add(placement.ImageId);
                 }
             }
@@ -180,13 +181,18 @@ internal sealed class SixelChartPresenter(
         // This runs before the text renderer. By PresentAsync its diff state has
         // already been reset, so retain the clear decision for the entire frame.
         _screenClearPending = context.TextFrameKind == TerminalGraphicsTextFrameKind.Full
-            && TerminalScreenClear.Pending(context.App, context.ViewportBounds.Width, context.ViewportBounds.Height);
+            && (context.HostKind == XenoAtom.Terminal.UI.Hosting.TerminalHostKind.Inline || context.WillClearTextScreen);
         foreach (var upload in _uploads.Values) {
             if (Stale(upload, context.App)) { return PendingOutput(context); }
         }
-        // XenoAtom computes the F12 rectangle after this query. Enter presentation
-        // so the final rectangle can mask graphics; unchanged payloads stay cached.
-        if (TerminalOverlayBounds.NativeDebugVisible(context.App)) {
+        // XenoAtom reports the F12 rectangle once its frame is complete. Draw one more
+        // frame when it opens, so an idle app masks graphics; unchanged payloads stay cached.
+        bool debugVisible = context.App.IsDebugOverlayVisible;
+        if (debugVisible && !_debugVisible) {
+            context.App.RequestFullRender();
+        }
+        _debugVisible = debugVisible;
+        if (debugVisible) {
             return PendingOutput(context);
         }
         if (current.Count == 0) {

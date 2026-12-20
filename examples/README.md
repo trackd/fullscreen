@@ -25,6 +25,7 @@ $layout | Export-TuiDefinition -Path ./settings.tui.psd1
 | [ContactForm.ps1](ContactForm.ps1) | Bound inputs, validation and object results |
 | [ReusableControls.ps1](ReusableControls.ps1) | Deployment workbench with tables, code, charts and multiline input |
 | [Workspace.ps1](Workspace.ps1) | Files, telemetry and logs in tabs |
+| [CodeEditor](CodeEditor/README.md) | Multi-file editing, workspace navigation, Markdown preview and PowerShell argument completion |
 | [HandlerMap.ps1](HandlerMap.ps1) | Direct event handlers and shared state |
 | [DesignerStarter.ps1](DesignerStarter.ps1) | A styled form and chart for the designer |
 | [GraphGallery.ps1](GraphGallery.ps1) | The original twelve graph styles in tabs |

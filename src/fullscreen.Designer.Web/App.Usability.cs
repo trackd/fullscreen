@@ -1,8 +1,8 @@
-using fullscreen.Custom;
+using System.Runtime.InteropServices.JavaScript;
 using System.Text.Json;
-using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
-using Microsoft.JSInterop;
+using NetWasm.UI;
+using NetWasm.UI.Reactive;
+using fullscreen.Custom;
 
 namespace fullscreen.Designer.Web;
 
@@ -13,19 +13,18 @@ public partial class App {
         int Columns, int Rows, int CellWidth, int CellHeight, bool Native, bool ShowJson, bool Interact, bool Guides,
         string Theme, string Search, string LayerSearch, string[] Collapsed);
 
-    private TerminalPreview? terminalPreview;
-    private string layerSearch = "";
+    [Reactive] internal partial string layerSearch { get; set; }
     private readonly HashSet<string> collapsedLayers = new(StringComparer.OrdinalIgnoreCase);
-    private string? layerActionsId;
+    [Reactive] internal partial string? layerActionsId { get; set; }
     private bool revealLayer;
     private string? focusProperty;
-    private bool showProblems;
+    [Reactive] internal partial bool showProblems { get; set; }
     private bool checkProblems;
-    private bool resultsCoverPresets;
+    [Reactive] private partial bool resultsCoverPresets { get; set; }
     private readonly List<DesignerProblem> problems = [];
-    private PracticeSession? practice;
-    private int practiceStep;
-    private string handlerEvent = "";
+    [Reactive] private partial PracticeSession? practice { get; set; }
+    [Reactive] private partial int practiceStep { get; set; }
+    [Reactive] private partial string handlerEvent { get; set; }
 
     private static readonly (string Name, int Columns, int Rows)[] TerminalSizes = [
         ("Compact", 60, 20), ("Standard", 80, 24), ("Wide", 120, 40)
@@ -33,7 +32,7 @@ public partial class App {
 
     private bool InPractice => practice is not null;
 
-    private void Select(TuiNode node) {
+    internal void Select(TuiNode node) {
         if (selected != node) {
             handlerEvent = "";
         }
@@ -44,32 +43,34 @@ public partial class App {
         foreach (var ancestor in SelectionAncestors()) {
             collapsedLayers.Remove(ancestor.Id);
         }
+        Touch(collapsedVersion);
         layerActionsId = null;
         revealLayer = true;
         checkProblems = showProblems;
     }
 
-    private void ToggleLayer(TuiNode node) {
+    internal void ToggleLayer(TuiNode node) {
         if (!collapsedLayers.Add(node.Id)) {
             collapsedLayers.Remove(node.Id);
         }
+        Touch(collapsedVersion);
     }
 
-    private void OpenLayerActions(TuiNode node) {
+    internal void OpenLayerActions(TuiNode node) {
         bool alreadyOpen = layerActionsId == node.Id;
         Select(node);
         layerActionsId = alreadyOpen ? null : node.Id;
     }
 
-    private void OnLayerKey(TuiNode node, KeyboardEventArgs key) {
-        if (key.Key == "ContextMenu" || (key.ShiftKey && key.Key == "F10")) {
+    internal void OnLayerKey(TuiNode node, DomEvent key) {
+        if (key.Key == "ContextMenu" || (key.Shift && key.Key == "F10")) {
             OpenLayerActions(node);
         }
         else if (node != document.Root && key.Key == "Delete") {
             Select(node);
             Remove();
         }
-        else if (node != document.Root && key.ShiftKey && key.Key is ("ArrowUp" or "ArrowDown")) {
+        else if (node != document.Root && key.Shift && key.Key is ("ArrowUp" or "ArrowDown")) {
             Select(node);
             Move(key.Key == "ArrowUp" ? -1 : 1);
         }
@@ -84,13 +85,11 @@ public partial class App {
         }
     }
 
-    private void PreviewLayoutChanged() => checkProblems = showProblems;
-
-    private ElementReference workspace;
+    internal void PreviewLayoutChanged() => checkProblems = showProblems;
 
     private async Task AfterDesignerRender(bool firstRender) {
         if (firstRender) {
-            await Browser.InvokeVoidAsync("fullscreenWorkspace", workspace);
+            Browser.StartWorkspace();
         }
 
         if (revealLayer) {
@@ -107,10 +106,10 @@ public partial class App {
         checkProblems = false;
         resultsCoverPresets = false;
         CollectProblems();
-        StateHasChanged();
     }
 
     private void CheckPresets() {
+        Touch(problemsVersion);
         checkProblems = false;
         CollectProblems(includeClipping: false);
         resultsCoverPresets = true;
@@ -129,6 +128,7 @@ public partial class App {
 
     private void CollectProblems(bool includeClipping = true) {
         problems.Clear();
+        Touch(problemsVersion);
         if (!valid) {
             problems.Add(new(status, Nodes(document.Root).FirstOrDefault(node =>
                 status.Contains($"'{node.Id}'", StringComparison.OrdinalIgnoreCase))?.Id));
@@ -167,7 +167,7 @@ public partial class App {
         if (InPractice || WorkspaceBlocked || workspaceConflict is not null) {
             return;
         }
-        practice = new(document, selected, undo.ToArray(), redo.ToArray(), columns, rows, cellWidth, cellHeight, NativeOnly,
+        practice = new(document, selected, [.. undo], [.. redo], columns, rows, cellWidth, cellHeight, NativeOnly,
             showJson, interactWithPreview, showLayoutGuides, previewTheme, search, layerSearch, [.. collapsedLayers]);
         document = ReadTemplate(Templates[0]);
         document.Title = "Practice contact form";
@@ -179,6 +179,7 @@ public partial class App {
         layerSearch = "";
         search = "";
         collapsedLayers.Clear();
+        Touch(collapsedVersion);
         layerActionsId = null;
         handlerEvent = "";
         undo.Clear();
@@ -205,6 +206,7 @@ public partial class App {
         cellHeight = saved.CellHeight;
         layerSearch = saved.LayerSearch;
         collapsedLayers.Clear();
+        Touch(collapsedVersion);
         collapsedLayers.UnionWith(saved.Collapsed);
         layerActionsId = null;
         handlerEvent = "";
@@ -214,7 +216,6 @@ public partial class App {
         redo.AddRange(saved.Redo);
         ResizePreview(saved.Columns, saved.Rows);
         Refresh();
-#if FULLSCREEN_VSCODE_DESIGNER
         if (pendingPracticeDocument is { } changed) {
             pendingPracticeDocument = null;
             LoadWorkspaceDocument(changed);
@@ -223,7 +224,6 @@ public partial class App {
             pendingPracticeConflict = null;
             ShowWorkspaceConflict(conflict);
         }
-#endif
     }
 
     private void AdvancePractice() {
@@ -279,10 +279,9 @@ public partial class App {
 
     private async Task OpenHandler() {
         string key = $"{selected.Id}:{handlerEvent}";
-#if FULLSCREEN_VSCODE_DESIGNER
+        EnsurePowerShellSource();
         previewOpened = true;
         previewSource = script;
-#endif
         await Browser.InvokeVoidAsync("fullscreenEditor.openHandler", key, script);
     }
 }

@@ -330,7 +330,7 @@ public sealed partial class MediaRenderingTests {
         options.Graphics.PreferredProtocol = TerminalGraphicsProtocol.Kitty;
         options.Graphics.DisableProbing = true;
         using var session = Terminal.Open(backend, options, force: true);
-        TerminalFeatureProbe.Record(session.Instance, new(true, true, false, false, null));
+        TerminalProbeTests.Observe(session.Instance, "\x1b[?65;1c");
         var metrics = new TerminalPixelMetrics(800, 480, 10, 20, 80, 24);
         using var presenter = Assert.IsInstanceOfType<SixelChartPresenter>(ChartPresenters.Create(session.Instance, metrics: metrics));
         Assert.IsTrue(presenter.ImagesOnly);

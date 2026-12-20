@@ -91,6 +91,7 @@ resharper_csharp_place_simple_anonymousmethod_on_single_line = false
 # Existing language preferences; no duplicate keys or unrecognized aliases.
 csharp_style_namespace_declarations = file_scoped
 csharp_style_implicit_object_creation_when_type_is_apparent = true:suggestion
+dotnet_style_prefer_collection_expression = when_types_exactly_match:suggestion
 csharp_style_var_when_type_is_apparent = true:suggestion
 csharp_style_pattern_matching_over_is_with_cast_check = true
 csharp_style_prefer_not_pattern = true

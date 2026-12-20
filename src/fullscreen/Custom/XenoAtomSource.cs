@@ -1,16 +1,14 @@
-#if FULLSCREEN_VSCODE_DESIGNER
 using System.Collections;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
-using fullscreen.Custom;
 using fullscreen.Themes;
 using XenoAtom.Terminal.UI;
 using XenoAtom.Terminal.UI.Controls;
 using XenoAtom.Terminal.UI.Geometry;
 using XenoAtom.Terminal.UI.Styling;
 
-namespace fullscreen.Designer.Web;
+namespace fullscreen.Custom;
 
 internal sealed partial class XenoAtomSource(TuiDocument document, ThemePalette palette) {
     private readonly StringBuilder source = new();
@@ -98,7 +96,7 @@ internal sealed partial class XenoAtomSource(TuiDocument document, ThemePalette 
     private string WriteImports() {
         var imports = new StringBuilder("""
             #:property TargetFramework=net10.0
-            #:package XenoAtom.Terminal.UI@3.12.0
+            #:package XenoAtom.Terminal.UI@3.13.0
 
             using XenoAtom.Terminal;
             using XenoAtom.Terminal.UI;
@@ -141,7 +139,7 @@ internal sealed partial class XenoAtomSource(TuiDocument document, ThemePalette 
         string typeName = type.IsGenericType
             ? $"{node.Type}<{TypeName(type.GetGenericArguments()[0])}>"
             : node.Type;
-        var children = node.Children.Select(WriteNode).ToArray();
+        string[] children = [.. node.Children.Select(WriteNode)];
         object? state = node.Bind.Length > 0 && document.State.TryGetValue(node.Bind, out var bound)
             ? TuiDocument.Plain(bound) : null;
         string text = StringLiteral(node.Type switch {
@@ -347,7 +345,7 @@ internal sealed partial class XenoAtomSource(TuiDocument document, ThemePalette 
 
     private void Line(string line) => source.Append("    ").AppendLine(line);
     private static string NodeTabTitle(TuiNode node) => node.TabTitle.Length > 0 ? node.TabTitle : node.Id;
-    private static string StringLiteral(string value) => JsonSerializer.Serialize(value);
+    private static string StringLiteral(string value) => JsonSerializer.Serialize(value, TuiJson.Layout.String);
     private static string Number(double value) => value.ToString("R", CultureInfo.InvariantCulture);
     private static string TypeName(Type type) => "global::" + type.FullName!.Replace('+', '.');
 
@@ -421,4 +419,3 @@ internal sealed partial class XenoAtomSource(TuiDocument document, ThemePalette 
         }
         """;
 }
-#endif

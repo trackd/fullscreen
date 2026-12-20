@@ -282,7 +282,7 @@ public sealed class FileManagerApp : IFullscreenApp {
             }
 
             if (parent != _parentVisible && _surface.Model.CurrentPath.Length != 0) {
-                Navigate(_surface.Model.CurrentPath, false, _surface.Model.Selected?.FullPath);
+                Navigate(_surface.Model.CurrentPath, false, null);
             }
             else if (preview && !_previewVisible && _surface.Model.Selected is { } selected) {
                 Preview(selected);

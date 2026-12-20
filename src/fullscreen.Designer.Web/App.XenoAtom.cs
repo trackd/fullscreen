@@ -1,28 +1,31 @@
+using NetWasm.UI;
+using NetWasm.UI.Reactive;
 using fullscreen.Custom;
-using Microsoft.JSInterop;
 
 namespace fullscreen.Designer.Web;
 
 public partial class App {
-    private bool NativeOnly { get; set; }
-    private string? nativeSource;
-    private string? nativeExportError;
+    [Reactive] internal partial bool NativeOnly { get; set; }
+    [Reactive] private partial string? nativeSource { get; set; }
+    [Reactive] private partial string? nativeExportError { get; set; }
 
     private bool ShowNativeCode => NativeOnly && !showJson;
+    private (int Version, string Theme)? nativeSourceKey;
 
     private void RefreshNativeSource() {
-        nativeSource = null;
-        nativeExportError = null;
-#if FULLSCREEN_VSCODE_DESIGNER
         if (ShowNativeCode || (NativeOnly && showProblems)) {
+            var key = (layoutVersion.Peek(), previewTheme);
+            if (nativeSourceKey == key) return;
+            nativeSource = null;
+            nativeExportError = null;
             try {
-                nativeSource = XenoAtomSource.Generate(document, fullscreen.Themes.ThemeCatalog.Load(previewTheme));
+                nativeSource = XenoAtomSource.Generate(current, fullscreen.Themes.ThemeCatalog.Load(previewTheme));
             }
             catch (ArgumentException error) {
                 nativeExportError = error.Message;
             }
+            nativeSourceKey = key;
         }
-#endif
     }
 
     private async Task OpenNativeSource() {

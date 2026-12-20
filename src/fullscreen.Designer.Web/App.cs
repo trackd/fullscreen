@@ -1,12 +1,13 @@
+using System.Runtime.InteropServices.JavaScript;
+using NetWasm.UI;
+using NetWasm.UI.Reactive;
 using fullscreen.Custom;
-using Microsoft.AspNetCore.Components.Forms;
-using Microsoft.AspNetCore.Components.Web;
-using Microsoft.JSInterop;
 
 namespace fullscreen.Designer.Web;
 
 public partial class App {
     private static IReadOnlyList<TuiControlInfo> Controls => TuiControlCatalog.Sorted;
+    private static string[] PreviewThemes { get; } = [.. fullscreen.Themes.ThemeCatalog.Names];
     private const int MaxPreviewDimension = 512;
     private const int MaxPreviewCells = 65_536;
     private const int DefaultCellWidth = 10;
@@ -15,36 +16,27 @@ public partial class App {
     private const int MinCellHeight = 8;
     private const int MaxCellSize = 64;
 
-    private TuiDocument document = null!;
-    private TuiNode selected = null!;
-    private string search = "";
-    private int columns = 60;
-    private int rows = 24;
-    private int cellWidth = DefaultCellWidth;
-    private int cellHeight = DefaultCellHeight;
-    private string previewTheme = "Default";
-    private string? previewSizeError;
-    private bool interactWithPreview;
-    private bool showLayoutGuides;
-    private bool showJson;
-    private bool valid;
-    private string json = "";
-    private string script = "";
-    private string status = "";
-    private bool showImport;
-    private string importText = "";
-    private string importError = "";
-    private string? workspaceConflict { get; set; }
+    [Reactive] private partial string search { get; set; }
+    [Reactive] internal partial int columns { get; set; }
+    [Reactive] internal partial int rows { get; set; }
+    [Reactive] internal partial int cellWidth { get; set; }
+    [Reactive] internal partial int cellHeight { get; set; }
+    [Reactive] internal partial string previewTheme { get; set; }
+    [Reactive] private partial string? previewSizeError { get; set; }
+    [Reactive] internal partial bool interactWithPreview { get; set; }
+    [Reactive] internal partial bool showLayoutGuides { get; set; }
+    [Reactive] private partial bool showJson { get; set; }
+    [Reactive] internal partial bool valid { get; set; }
+    [Reactive] internal partial string json { get; set; }
+    [Reactive] internal partial string script { get; set; }
+    [Reactive] private partial string status { get; set; }
+    [Reactive] private partial bool showImport { get; set; }
+    [Reactive] private partial string importText { get; set; }
+    [Reactive] private partial string importError { get; set; }
+    [Reactive] private partial string? workspaceConflict { get; set; }
     private bool WorkspaceBlocked => showTemplates || showImport || recoverableDraft is not null || waitingForWorkspace;
-    private bool waitingForWorkspace { get; set; }
-    private string? workspaceLoadError { get; set; }
-#if FULLSCREEN_VSCODE_DESIGNER
-    private static bool HasWorkspacePowerShell => true;
-#else
-    private static bool HasWorkspacePowerShell => false;
-#endif
-
-    protected override void OnInitialized() => LoadContactForm();
+    [Reactive] private partial bool waitingForWorkspace { get; set; }
+    [Reactive] private partial string? workspaceLoadError { get; set; }
 
     private static string ControlLabel(string type) => type switch {
         "VStack" => "Vertical stack",
@@ -70,12 +62,12 @@ public partial class App {
         || control.Name.Contains(search, StringComparison.OrdinalIgnoreCase)
         || control.Category.Contains(search, StringComparison.OrdinalIgnoreCase);
 
-    private Stack<TuiNode> SelectionAncestors() {
+    private TuiNode[] SelectionAncestors() {
         var ancestors = new Stack<TuiNode>();
         for (var node = ParentOf(document.Root, selected); node is not null; node = ParentOf(document.Root, node)) {
             ancestors.Push(node);
         }
-        return ancestors;
+        return [.. ancestors];
     }
 
     private void ResizePreview(int nextColumns, int nextRows) {
@@ -97,7 +89,7 @@ public partial class App {
         cellHeight = DefaultCellHeight;
     }
 
-    private void SelectPreviewControl(string id) {
+    internal void SelectPreviewControl(string id) {
         if (Nodes(document.Root).FirstOrDefault(node => node.Id == id) is { } node) {
             Select(node);
         }
@@ -121,22 +113,13 @@ public partial class App {
     }
 
     private void Refresh() {
+        Touch(layoutVersion);
         checkProblems = showProblems;
         AdvancePractice();
         try {
             json = document.ToJson();
-            script = TuiScriptExporter.Generate(document, null, previewTheme);
-            RefreshNativeSource();
             valid = true;
-#if FULLSCREEN_VSCODE_DESIGNER
-            status = "Use VS Code Save to write the layout.";
-#else
-            status = showJson ? "Paste this JSON into the designer to reopen the layout." :
-                "Copy into a .ps1 file and run it with fullscreen installed.";
-#endif
-            if (InPractice) {
-                status = "Practice edits are temporary.";
-            }
+            RefreshOutput();
         }
         catch (ArgumentException error) {
             valid = false;
@@ -146,7 +129,33 @@ public partial class App {
 
     private void ShowFormat(bool layoutJson) {
         showJson = layoutJson;
-        Refresh();
+        RefreshOutput();
+    }
+
+    private (int Version, string Theme)? powerShellSourceKey;
+
+    private void EnsurePowerShellSource() {
+        var key = (layoutVersion.Peek(), previewTheme);
+        if (powerShellSourceKey == key) return;
+        script = TuiScriptExporter.Generate(current, null, previewTheme);
+        powerShellSourceKey = key;
+    }
+
+    private void RefreshOutput() {
+        if (!valid) return;
+        checkProblems = showProblems;
+        try {
+            if ((!showJson && !NativeOnly) || (InVsCode && previewOpened)) EnsurePowerShellSource();
+            RefreshNativeSource();
+            status = InPractice ? "Practice edits are temporary." : InVsCode ? "Use VS Code Save to write the layout."
+                : showJson ? "Paste this JSON into the designer to reopen the layout."
+                : NativeOnly ? "Copy into a .cs file and run it with .NET."
+                : "Copy into a .ps1 file and run it with fullscreen installed.";
+        }
+        catch (ArgumentException error) {
+            status = error.Message;
+            valid = false;
+        }
     }
 
     private async Task Copy() {
@@ -159,13 +168,8 @@ public partial class App {
         }
     }
 
-    private async Task CopyText(string text) {
-#if FULLSCREEN_VSCODE_DESIGNER
-        await Browser.InvokeVoidAsync("fullscreenEditor.copy", text);
-#else
-        await Browser.InvokeVoidAsync("navigator.clipboard.writeText", text);
-#endif
-    }
+    private static Task CopyText(string text) =>
+        Browser.InvokeVoidAsync(InVsCode ? "fullscreenEditor.copy" : "navigator.clipboard.writeText", text);
 
     private async Task CopyRecoveredLayout() {
         await Browser.InvokeVoidAsync("fullscreenEditor.copy", json);
@@ -181,22 +185,21 @@ public partial class App {
     }
 
     private async Task PreviewPowerShell() {
-#if FULLSCREEN_VSCODE_DESIGNER
+        EnsurePowerShellSource();
         previewOpened = true;
         previewSource = script;
-#endif
         await Browser.InvokeVoidAsync("fullscreenEditor.powerShell", "previewPowerShell", script);
     }
 
     private async Task OpenCompanionScript() {
-        string layoutName = await Browser.InvokeAsync<string>("fullscreenEditor.layoutName");
+        string layoutName = await Browser.Get("fullscreenEditor.layoutName");
         string source = TuiScriptExporter.Generate(document, layoutName, previewTheme);
         await Browser.InvokeVoidAsync("fullscreenEditor.powerShell", "openCompanion", source);
     }
 
     private Dictionary<string, string>? importFiles;
     private string? importFileName;
-    private bool readingImport;
+    [Reactive] private partial bool readingImport { get; set; }
     private int importRevision;
 
     private void OpenImport(bool edit) {
@@ -210,25 +213,25 @@ public partial class App {
         showImport = true;
     }
 
-    private async Task ReadLayoutFiles(InputFileChangeEventArgs selection) {
+    private async Task ReadLayoutFiles() {
         var revision = ++importRevision;
         readingImport = true;
         importError = "";
         importFiles = null;
         importFileName = null;
         importText = "";
+        string[] selection = Browser.FileNames();
         try {
-            if (selection.FileCount is < 1 or > 2) {
+            if (selection.Length is < 1 or > 2) {
                 throw new ArgumentException("Select one layout, or a linked script and its layout.");
             }
             var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var file in selection.GetMultipleFiles(2)) {
-                if (Path.GetExtension(file.Name).ToLowerInvariant() is not (".json" or ".psd1" or ".ps1")) {
+            for (int index = 0; index < selection.Length; index++) {
+                string file = selection[index];
+                if (Path.GetExtension(file).ToLowerInvariant() is not (".json" or ".psd1" or ".ps1")) {
                     throw new ArgumentException("Select a JSON, PSD1, or fullscreen-generated PS1 file.");
                 }
-                await using var stream = file.OpenReadStream(LayoutImport.MaximumFileSize);
-                using var reader = new StreamReader(stream);
-                if (!files.TryAdd(file.Name, await reader.ReadToEndAsync())) {
+                if (!files.TryAdd(file, await Browser.ReadFile(index, LayoutImport.MaximumFileSize))) {
                     throw new ArgumentException("Select files with distinct names.");
                 }
             }
@@ -254,7 +257,7 @@ public partial class App {
         }
     }
 
-    private void HandleImportKey(KeyboardEventArgs key) {
+    private void HandleImportKey(DomEvent key) {
         if (key.Key == "Escape") {
             showImport = false;
         }

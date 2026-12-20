@@ -44,6 +44,7 @@ public sealed class DesignerUxTests {
             get;
         }
         public string Output => _output.ToString();
+        public string ScreenLine(int row) => _driver.Screen.GetLine(row);
         public UiSession(Visual root, Action tick, int width = 120, int height = 40) {
             _tick = tick;
             _backend = new(_output, TextWriter.Null, new TerminalSize(width, height));
