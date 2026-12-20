@@ -211,7 +211,7 @@ public partial class Chart {
         snapshot.FlameSearch = FlameSearch;
         snapshot.SelectedIndex = SelectedIndex;
         var buffer = VisualSnapshotRenderer.Render(snapshot, columns, rows);
-        var svg = PrepareSvgText(CellBufferSvgExporter.Export(
+        var svg = fullscreen.Hosting.TerminalSvgSnapshot.PrepareText(CellBufferSvgExporter.Export(
             buffer,
             CellBufferSvgExportOptions.Default with {
                 CellWidthPx = cellWidth,
@@ -277,39 +277,6 @@ public partial class Chart {
             root.Add(element);
         }
         return svg.ToString(SaveOptions.DisableFormatting);
-    }
-
-    private static XDocument PrepareSvgText(string svg, int cellHeight) {
-        var document = XDocument.Parse(svg);
-        var root = document.Root!;
-        var ns = root.Name.Namespace;
-        var style = root.Element(ns + "style")!;
-        // Font size is an em, not a cell's line-box height. Center a smaller em
-        // within the row and clip font fallback glyphs to that row.
-        style.Value = style.Value
-            .Replace($"font-size:{cellHeight}px", $"font-size:{(cellHeight * .75).ToString(CultureInfo.InvariantCulture)}px", StringComparison.Ordinal)
-            .Replace("dominant-baseline:text-before-edge", "dominant-baseline:central", StringComparison.Ordinal);
-        var definitions = new XElement(ns + "defs");
-        var rows = new HashSet<int>();
-        foreach (var text in root.Elements(ns + "text")) {
-            int y = int.Parse(text.Attribute("y")!.Value, CultureInfo.InvariantCulture);
-            text.SetAttributeValue("y", y + cellHeight / 2d);
-            text.SetAttributeValue("lengthAdjust", "spacingAndGlyphs");
-            string id = "chart-text-row-" + y.ToString(CultureInfo.InvariantCulture);
-            text.SetAttributeValue("clip-path", $"url(#{id})");
-            if (rows.Add(y)) {
-                definitions.Add(new XElement(ns + "clipPath",
-                    new XAttribute("id", id),
-                    new XAttribute("clipPathUnits", "userSpaceOnUse"),
-                    new XElement(ns + "rect",
-                        new XAttribute("x", 0),
-                        new XAttribute("y", y),
-                        new XAttribute("width", root.Attribute("width")!.Value),
-                        new XAttribute("height", cellHeight))));
-            }
-        }
-        root.AddFirst(definitions);
-        return document;
     }
 
     /// <summary>Exports the pixel plot as PNG; use SVG when axes and terminal text are required.</summary>

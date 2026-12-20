@@ -30,8 +30,8 @@ public sealed class ChartRadialTests {
     }
 
     [TestMethod]
-    public void GaugeUsesSixteenPrecomputedThemeStepsWithoutChangingRadialBars() {
-        var chart = new Chart([100]) { GraphKind = GraphKind.Gauge };
+    public void GaugeUsesSixtyFourPrecomputedThemeStepsWithoutChangingRadialBars() {
+        var chart = new Chart([100]) { GraphKind = GraphKind.Gauge, MinWidth = 400, MinHeight = 100 };
         var data = chart.GetRenderData(80);
         var radial = new ChartRadial();
         radial.Build(data, chart.RenderRange(data), GraphKind.Gauge);
@@ -40,7 +40,7 @@ public sealed class ChartRadialTests {
             var palette = ThemeCatalog.Load(name);
             palette.Apply(chart);
             chart.DrawPixels(plot, 320, 160);
-            Assert.AreEqual(17, plot.ColorCount);
+            Assert.AreEqual(65, plot.ColorCount);
             for (int step = 0; step < ThemePalette.GaugeColorCount; step++) {
                 double angle = -Math.PI + Math.PI * (step + .5) / ThemePalette.GaugeColorCount;
                 int shade = radial.Sample(Math.Cos(angle) * .7, Math.Sin(angle) * .7, out _, out _);
@@ -49,8 +49,8 @@ public sealed class ChartRadialTests {
                 Assert.Contains((byte)shade, plot.Pixels.ToArray());
             }
             Assert.AreEqual(palette.ChartPositive, plot.Palette[2]);
-            Assert.AreEqual(palette.ChartNegative, plot.Palette[17]);
-            string svg = CellBufferSvgExporter.Export(VisualSnapshotRenderer.Render(chart, 100, 30));
+            Assert.AreEqual(palette.ChartNegative, plot.Palette[65]);
+            string svg = CellBufferSvgExporter.Export(VisualSnapshotRenderer.Render(chart, 400, 100));
             for (int step = 0; step < ThemePalette.GaugeColorCount; step++) {
                 var color = palette.GaugeColor(step);
                 Assert.Contains($"rgb({color.R},{color.G},{color.B})", svg);
@@ -64,7 +64,7 @@ public sealed class ChartRadialTests {
 
     [TestMethod]
     [DataRow(GraphKind.Pie, "68EBBEFADF674785200F60A5A039ADE566149DA18C9336B233AF7CDD7DF970A6")]
-    [DataRow(GraphKind.Gauge, "25978E4C4A8E6AA248D6806659D60810FCE314829A84FCD8F28EFCAEEE6794FE")]
+    [DataRow(GraphKind.Gauge, "8F1FD39078BD9B2F25AA64F118F0C071AD5897941E4DC3A6AF5E7F48E302C8EB")]
     [DataRow(GraphKind.RadialBars, "01F78EAA0C9963FE624DA1738B10558E8F9F1FFF5981E6FF8EA47E6AC12B832E")]
     [DataRow(GraphKind.Radar, "A466BF46A8CE55ECD9BCFF707E5DA67CFD970145E9961849DEFFFA29A649B70F")]
     public void RadialOutputsExportAndWarmPathsReuseBuffers(GraphKind kind, string expectedPixels) {
