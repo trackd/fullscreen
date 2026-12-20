@@ -87,7 +87,7 @@ public sealed class ShowCodeEditorCommand : FullscreenCommand {
             }
         }
         catch (PipelineStoppedException) { throw; }
-        catch (Exception error) { ThrowEditorError(error, ParameterSetName == "Path" ? _paths.ToArray() : null); }
+        catch (Exception error) { ThrowEditorError(error, ParameterSetName == "Path" ? (string[])[.. _paths] : null); }
     }
 
     private void ThrowEditorError(Exception error, object? target) =>

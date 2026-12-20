@@ -127,7 +127,7 @@ internal sealed partial class XenoAtomSource {
 
     private void WriteRows(TuiNode node, string name, object?[] rows) {
         string[] columns = node.Columns.Length > 0 ? node.Columns
-            : rows.OfType<IDictionary>().FirstOrDefault() is { } fields ? FieldNames(fields).ToArray() : ["Value"];
+            : rows.OfType<IDictionary>().FirstOrDefault() is { } fields ? [.. FieldNames(fields)] : ["Value"];
         string gridData = name + "Data";
         if (node.Type == "DataGridControl") {
             usesDataGrid = true;

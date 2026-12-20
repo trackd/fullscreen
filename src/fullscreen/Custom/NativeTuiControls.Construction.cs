@@ -14,7 +14,7 @@ internal static partial class NativeTuiControls {
         Action<Visual, TextBlock>? setComputedText = null,
         Func<Visual, object?>? select = null
     ) {
-        var children = node.Children.Select(build).ToArray();
+        Visual[] children = [.. node.Children.Select(build)];
         Visual? content = null;
         Visual Content() =>
             content ??= children.Length == 0 ? new TextBlock(node.Text) : children.Length == 1 ? children[0] : new VStack(children);

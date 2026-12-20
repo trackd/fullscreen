@@ -297,7 +297,10 @@ public sealed partial class CodeEditorApp : IFullscreenApp {
         var buffer = new Buffer(document, editor, _language);
         buffer.Vim = new VimEditorBindings(editor, _vim);
         AddCompletionCommands(buffer);
-        foreach (var native in editor.Commands.Where(command => command.Id is "TextEditor.Undo" or "TextEditor.Redo").ToArray()) editor.Commands.Remove(native);
+        Command[] nativeUndoCommands = [.. editor.Commands.Where(command => command.Id is "TextEditor.Undo" or "TextEditor.Redo")];
+        foreach (var native in nativeUndoCommands) {
+            editor.Commands.Remove(native);
+        }
         foreach (var (id, character, execute) in new (string, char, Action)[] {
             ("undo", '\u001a', buffer.Vim.Undo), ("redo", '\u0019', buffer.Vim.Redo), ("vim-redo", '\u0012', buffer.Vim.Redo)
         }) {

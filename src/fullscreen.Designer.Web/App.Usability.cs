@@ -167,7 +167,7 @@ public partial class App {
         if (InPractice || WorkspaceBlocked || workspaceConflict is not null) {
             return;
         }
-        practice = new(document, selected, undo.ToArray(), redo.ToArray(), columns, rows, cellWidth, cellHeight, NativeOnly,
+        practice = new(document, selected, [.. undo], [.. redo], columns, rows, cellWidth, cellHeight, NativeOnly,
             showJson, interactWithPreview, showLayoutGuides, previewTheme, search, layerSearch, [.. collapsedLayers]);
         document = ReadTemplate(Templates[0]);
         document.Title = "Practice contact form";

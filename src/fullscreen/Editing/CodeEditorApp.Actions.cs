@@ -9,7 +9,7 @@ namespace fullscreen.Editing;
 
 public sealed partial class CodeEditorApp {
     private void Choose(string title, IEnumerable<string> values, Action<string> accept, int preferredWidth = 40) {
-        string[] choices = values.ToArray();
+        string[] choices = [.. values];
         var input = new TextBox("") { HorizontalAlignment = Align.Stretch };
         var list = new ListBox<string>(choices) { MinHeight = Math.Clamp(choices.Length, 1, preferredWidth > 40 ? 8 : 4), MaxHeight = 12, HorizontalAlignment = Align.Stretch };
         Dialog? dialog = null;
@@ -65,7 +65,8 @@ public sealed partial class CodeEditorApp {
                     if (Path.GetFileName(child) is not (".git" or ".local" or "node_modules" or "bin" or "obj")) pending.Enqueue(child);
                 }
             }
-            string[] sorted = files.OrderBy(path => path.Count(character => character == Path.DirectorySeparatorChar)).ThenBy(path => path, StringComparer.OrdinalIgnoreCase).ToArray();
+            string[] sorted = [.. files.OrderBy(path => path.Count(character => character == Path.DirectorySeparatorChar))
+                .ThenBy(path => path, StringComparer.OrdinalIgnoreCase)];
             return Task.FromResult<Action>(() => Choose("Quick Open", sorted, path => OpenFile(Path.Combine(root, path)), preferredWidth: 72));
         });
     }

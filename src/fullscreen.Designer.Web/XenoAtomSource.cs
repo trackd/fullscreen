@@ -140,7 +140,7 @@ internal sealed partial class XenoAtomSource(TuiDocument document, ThemePalette 
         string typeName = type.IsGenericType
             ? $"{node.Type}<{TypeName(type.GetGenericArguments()[0])}>"
             : node.Type;
-        var children = node.Children.Select(WriteNode).ToArray();
+        string[] children = [.. node.Children.Select(WriteNode)];
         object? state = node.Bind.Length > 0 && document.State.TryGetValue(node.Bind, out var bound)
             ? TuiDocument.Plain(bound) : null;
         string text = StringLiteral(node.Type switch {

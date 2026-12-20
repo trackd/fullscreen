@@ -40,7 +40,8 @@ internal static class TerminalSvgSnapshot {
     internal static string CorrectText(string svg, int cellHeight) {
         var document = PrepareText(svg, cellHeight);
         var root = document.Root!;
-        foreach (var text in root.Elements(root.Name.Namespace + "text").ToArray()) {
+        XElement[] elements = [.. root.Elements(root.Name.Namespace + "text")];
+        foreach (var text in elements) {
             // Box drawing characters need the full cell height to join adjacent rows.
             if (text.Value.Any(character => character is >= '\u2500' and <= '\u257f') &&
                 text.Value.All(character => character == ' ' || character is >= '\u2500' and <= '\u257f')) {

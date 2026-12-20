@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Xml.Linq;
 using XenoAtom.Terminal.UI;
+using XenoAtom.Terminal.UI.Geometry;
 using XenoAtom.Terminal.UI.Rendering;
 
 namespace fullscreen.Charts;
@@ -227,7 +228,7 @@ public partial class Chart {
 
         var plot = new SixelPlot();
         snapshot.DrawPixels(plot, plotBounds.Width * cellWidth, plotBounds.Height * cellHeight);
-        var exclusions = snapshot.AnnotationBounds.ToArray();
+        Rectangle[] exclusions = [.. snapshot.AnnotationBounds];
         var pixels = new StringBuilder($"<g transform=\"translate({plotBounds.X * cellWidth} {plotBounds.Y * cellHeight})\" shape-rendering=\"crispEdges\">");
         bool Hidden(int x, int y) {
             if (exclusions.Length == 0) {
@@ -271,7 +272,7 @@ public partial class Chart {
             element.Name = root.Name.Namespace + element.Name.LocalName;
         }
         root.Add(raster);
-        var text = root.Elements(root.Name.Namespace + "text").ToArray();
+        XElement[] text = [.. root.Elements(root.Name.Namespace + "text")];
         foreach (var element in text) {
             element.Remove();
             root.Add(element);

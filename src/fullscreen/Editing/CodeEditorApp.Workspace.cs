@@ -312,8 +312,8 @@ public sealed partial class CodeEditorApp {
         RunIo(() => {
             try {
                 var snapshot = FileReader.ReadDirectory(path, _stop.Token, includeParent: false);
-                var entries = snapshot.Entries.OrderByDescending(entry => entry.IsDirectory)
-                    .ThenBy(entry => entry.Name, FileManagerModel.PathComparer).ToArray();
+                FileEntry[] entries = [.. snapshot.Entries.OrderByDescending(entry => entry.IsDirectory)
+                    .ThenBy(entry => entry.Name, FileManagerModel.PathComparer)];
                 return Task.FromResult<Action>(() => {
                     node.Children.Clear();
                     foreach (var entry in entries) node.Children.Add(CreateWorkspaceNode(entry));

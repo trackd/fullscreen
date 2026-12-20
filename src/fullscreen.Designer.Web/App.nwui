@@ -156,7 +156,7 @@
                 <div class="preview-size" data-workspace-preview-setting>
                     <label>Terminal theme
                         <select value="@previewTheme" @onchange="e => { previewTheme = e.Value; Refresh(); }">
-                            @foreach (string name in fullscreen.Themes.ThemeCatalog.Names.ToArray()) {
+                            @foreach (string name in fullscreen.Themes.ThemeCatalog.Names) {
                                 <option value="@name" selected="@(name == previewTheme)">@name</option>
                             }
                         </select>
@@ -300,7 +300,7 @@
             </p>
             @if (selected != document.Root) {
                 <nav class="selection-path" aria-label="Control ancestors">
-                    @foreach (var ancestor in SelectionAncestors().ToArray()) {
+                    @foreach (var ancestor in SelectionAncestors()) {
                         <span style="display: contents"><button class="secondary" @onclick="() => Select(ancestor)">@ancestor.Id</button><span aria-hidden="true">›</span></span>
                     }
                     <span aria-current="true">@selected.Id</span>

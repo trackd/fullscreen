@@ -60,8 +60,9 @@ public sealed class NativeCatalogTests {
     /// <summary>The lists are typed, so a XenoAtom update that adds an enum or color must extend them.</summary>
     [TestMethod]
     public void EnumSelectCoversEveryPublicEnum() {
-        var enums = typeof(Visual).Assembly.GetExportedTypes().Where(type => type.IsEnum).Append(typeof(DayOfWeek)).Append(typeof(ConsoleColor)).ToArray();
-        CollectionAssert.AreEqual(enums.Select(type => type.Name).Order(StringComparer.Ordinal).ToArray(), NativeTuiControls.EnumNames);
+        Type[] enums = [.. typeof(Visual).Assembly.GetExportedTypes().Where(type => type.IsEnum), typeof(DayOfWeek), typeof(ConsoleColor)];
+        string[] enumNames = [.. enums.Select(type => type.Name).Order(StringComparer.Ordinal)];
+        CollectionAssert.AreEqual(enumNames, NativeTuiControls.EnumNames);
         foreach (var type in enums) {
             var node = new TuiNode { Id = "choice", Type = "EnumSelect", EnumType = type.Name };
             var control = NativeTuiControls.TypeOf(node);
@@ -70,8 +71,9 @@ public sealed class NativeCatalogTests {
                 .Where(property => property.SetMethod?.IsPublic == true && property.GetIndexParameters().Length == 0)
                 .Where(property => (Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType) is var value && (value.IsEnum || OptionTypes.Contains(value)))
                 .Select(property => $"{property.Name}:{property.PropertyType}").Order(StringComparer.Ordinal)];
-            CollectionAssert.AreEqual(expected, NativeTuiControls.ConfigurableProperties(control)
-                .Select(property => $"{property.Name}:{property.PropertyType}").Order(StringComparer.Ordinal).ToArray(), type.Name);
+            string[] configurableProperties = [.. NativeTuiControls.ConfigurableProperties(control)
+                .Select(property => $"{property.Name}:{property.PropertyType}").Order(StringComparer.Ordinal)];
+            CollectionAssert.AreEqual(expected, configurableProperties, type.Name);
             string last = Enum.GetNames(type)[^1];
             node.Options["Value"] = System.Text.Json.JsonSerializer.SerializeToElement(last);
             node.Options["SelectedIndex"] = System.Text.Json.JsonSerializer.SerializeToElement(0);
@@ -84,16 +86,19 @@ public sealed class NativeCatalogTests {
     [TestMethod]
     public void ThemeColorsCoverEveryPublicColor() {
         var theme = fullscreen.Themes.ThemePalette.Default.Controls;
-        var expected = theme.GetType().GetProperties().Where(property => property.PropertyType == typeof(Color?) && property.GetIndexParameters().Length == 0)
-            .Select(property => (property.Name, (Color?)property.GetValue(theme))).ToArray();
-        CollectionAssert.AreEqual(expected, fullscreen.Designer.Web.ThemeColors.Of(theme).ToArray());
+        (string Name, Color? Color)[] expected = [.. theme.GetType().GetProperties()
+            .Where(property => property.PropertyType == typeof(Color?) && property.GetIndexParameters().Length == 0)
+            .Select(property => (property.Name, (Color?)property.GetValue(theme)))];
+        (string Name, Color? Color)[] actual = [.. fullscreen.Designer.Web.ThemeColors.Of(theme)];
+        CollectionAssert.AreEqual(expected, actual);
     }
 
     [TestMethod]
     public void LayoutPropertiesMatchThePublicModel() {
-        var expected = typeof(TuiNode).GetProperties().Where(property => property.CanWrite).ToArray();
-        CollectionAssert.AreEqual(expected.Select(property => (property.Name, property.PropertyType)).ToArray(),
-            TuiNodeProperty.All.Select(property => (property.Name, property.PropertyType)).ToArray());
+        System.Reflection.PropertyInfo[] expected = [.. typeof(TuiNode).GetProperties().Where(property => property.CanWrite)];
+        (string Name, Type PropertyType)[] modelProperties = [.. expected.Select(property => (property.Name, property.PropertyType))];
+        (string Name, Type PropertyType)[] layoutProperties = [.. TuiNodeProperty.All.Select(property => (property.Name, property.PropertyType))];
+        CollectionAssert.AreEqual(modelProperties, layoutProperties);
         var node = new TuiNode { Language = "rust", Protocol = "Kitty", Width = 12, Items = ["a"] };
         foreach (var property in expected) {
             Assert.AreEqual(property.GetValue(node), TuiNodeProperty.Get(property.Name).GetValue(node), property.Name);

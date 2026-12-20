@@ -151,7 +151,7 @@ public sealed partial class CodeEditorApp {
         _shownCompletion = request;
         _completionResult = result;
         var matches = result.CompletionMatches;
-        var sample = matches.Take(CompletionVisibleRows).ToArray();
+        CompletionResult[] sample = [.. matches.Take(CompletionVisibleRows)];
         int availableWidth = Math.Clamp(Root.Bounds.Width - 6, 18, 42);
         int longestName = sample.Max(match => TerminalTextUtility.GetWidth(FileReader.Sanitize(match.ListItemText)));
         int longestDetail = sample.Max(match => TerminalTextUtility.GetWidth(CompletionDetail(match, 60)));

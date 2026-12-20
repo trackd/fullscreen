@@ -202,7 +202,7 @@ internal static partial class NativeTuiControls {
             if (source is not IEnumerable items || source is string or IDictionary) {
                 return [source];
             }
-            var result = items.Cast<object?>().Take(10001).ToArray();
+            object?[] result = [.. items.Cast<object?>().Take(10001)];
             if (result.Length > 10000) {
                 throw new ArgumentException("Native widget data allows at most 10,000 items per snapshot.");
             }
