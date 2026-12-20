@@ -16,7 +16,7 @@ dotnet publish src/fullscreen.Designer.Web -c Release
 npm run test:wasm --prefix tests/designer
 ```
 
-Set `DESIGNER_WASM_ROOT` to the published `wwwroot` directory if you choose a custom publish location. The tests cover JSON and PowerShell layout import, native preview input, bundled templates, browser draft recovery, syntax highlighting, and clipboard output.
+Publishing needs the .NET 11 SDK and takes a few minutes, most of it optimizing the module. Set `DESIGNER_WASM_ROOT` to the published `wwwroot` directory if you choose a custom publish location. The tests cover JSON and PowerShell layout import, native preview input, bundled templates, browser draft recovery, syntax highlighting, and clipboard output.
 
 ## Renderer parity
 
@@ -53,9 +53,9 @@ Build a VSIX under `artifacts/vscode-designer` with the .NET 11 SDK, Node.js 24 
 pwsh.exe -NoProfile -File src/fullscreen.Designer.VSCode/Build-Vsix.ps1 -PreRelease
 ```
 
-The extension ships a NetWasm build from `src/fullscreen.Designer.NetWasm`; the standalone Designer uses Blazor. Both compile the same sources, listed in `src/fullscreen.Designer.Web/Designer.Shared.props`. `Build-Designer.ps1` takes the C# that Razor generates from the Blazor project, and the `Blazor` folder supplies the parts of Blazor that C# calls. Optimizing the module takes a few minutes.
+The extension and the standalone Designer ship the same build of `src/fullscreen.Designer.Web`, so `Build-Vsix.ps1` also publishes the site that the standalone tests open. The UI is written with [NetWasm.UI](https://github.com/matengo/NetWasm.UI): `.nwui` files hold the markup and compile to C#, and `designer.bridge.mjs` holds the JavaScript. The Designer shows its VS Code features when `editor.js` has run before it.
 
-When you update NetWasm, run the integration test below. `use-packaged-adapter.mjs` changes one import in NetWasm's output so that it passes the webview's security policy, and stops the build if that import is gone. NetWasm's compiler has its own [community license](https://github.com/zion-sati/netwasm), which allows unpaid open-source work like this; the runtime in the extension is MIT.
+When you update NetWasm, run the integration test below. The `PublishSite` target changes one import in NetWasm's output so that it passes the webview's security policy, and stops the build if that import is gone. NetWasm's compiler has its own [community license](https://github.com/zion-sati/netwasm), which allows unpaid open-source work like this; the runtime in the extension is MIT.
 
 For the integration test, have a built fullscreen module available. The test requires Windows and desktop VS Code with `code.cmd` on PATH or a portable installation.
 

@@ -1,0 +1,25 @@
+<div style="display: contents">
+    @switch (Kind) {
+        case "choice":
+            <label title="@Property.Description">@Property.Name
+                <select aria-label="@Property.Name" value="@DisplayValue" @onchange="e => Change(e.Value)">
+                    @if (Native || Property.Name == "Protocol") {
+                        <option value="" selected="@(DisplayValue.Length == 0)">Default</option>
+                    }
+                    @foreach (var choice in Choices()) {
+                        <option value="@choice" selected="@(choice == DisplayValue)">@choice</option>
+                    }
+                </select>
+            </label>
+        case "check":
+            <label class="check" title="@Property.Description"><input type="checkbox" checked="@(CurrentValue is true)" @onchange="e => Change(e.Checked)"> @Property.Name</label>
+        case "text":
+            <label title="@Property.Description">@Property.Name<input value="@DisplayValue" @onchange="e => Change(e.Value)"></label>
+        case "number":
+            <label title="@Property.Description">@Property.Name<input type="number" step="any" value="@DisplayValue" @onchange="e => Change(e.Value)"></label>
+        default:
+            <label title="@Property.Description">@Property.Name
+                <textarea rows="2" spellcheck="false" placeholder="JSON value" value="@DisplayValue" @onchange="e => Change(e.Value)"></textarea>
+            </label>
+    }
+</div>

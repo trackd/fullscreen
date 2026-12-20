@@ -1,7 +1,9 @@
 The Designer is compiled with NetWasm (https://github.com/zion-sati/netwasm) and includes
-its runtime and parts of the .NET libraries, both under the MIT License.
+its runtime, NetWasm.UI (https://github.com/matengo/NetWasm.UI) and parts of the .NET
+libraries, all under the MIT License.
 
 Copyright (c) 2026 Zion Sati
+Copyright (c) 2026 NetWasm.UI contributors
 Copyright (c) .NET Foundation and Contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy

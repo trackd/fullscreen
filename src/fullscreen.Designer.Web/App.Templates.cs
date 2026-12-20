@@ -1,5 +1,6 @@
+using NetWasm.UI;
+using NetWasm.UI.Reactive;
 using fullscreen.Custom;
-using Microsoft.AspNetCore.Components.Web;
 
 namespace fullscreen.Designer.Web;
 
@@ -38,8 +39,8 @@ public partial class App {
         new("NativeRunbook", "Incident runbook", "A scrollable response guide and a searchable incident log", NativeTemplateCategory, Columns: 82, Rows: 27, Native: true)
     ];
 
-    private bool showTemplates;
-    private string templateSearch = "";
+    [Reactive] private partial bool showTemplates { get; set; }
+    [Reactive] private partial string templateSearch { get; set; }
 
     private void OpenTemplates() {
         templateSearch = "";
@@ -53,11 +54,11 @@ public partial class App {
         || !NativeOnly && template.Source?.Contains(templateSearch, StringComparison.OrdinalIgnoreCase) == true;
 
     private IEnumerable<LayoutTemplate> AvailableTemplates =>
-        HasWorkspacePowerShell && NativeOnly
+        InVsCode && NativeOnly
             ? NativeTemplates.Concat(Templates.Where(template => template.Native))
             : Templates;
 
-    private void HandleTemplateKey(KeyboardEventArgs key) {
+    private void HandleTemplateKey(DomEvent key) {
         if (key.Key == "Escape") {
             showTemplates = false;
         }

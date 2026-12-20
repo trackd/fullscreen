@@ -1,8 +1,8 @@
-@inject IJSRuntime Browser
-
+@using fullscreen.Custom
+<div style="display: contents">
 <header class="topbar" inert="@WorkspaceBlocked">
     <h1 class="brand">
-        @if (HasWorkspacePowerShell) {
+        @if (InVsCode) {
             <span class="brand-logo" aria-hidden="true"></span>
         }
         else {
@@ -11,13 +11,13 @@
         <span class="brand-name">fullscreen <span>Designer</span></span>
     </h1>
     <div class="actions">
-        @if (!HasWorkspacePowerShell) {
+        @if (!InVsCode) {
             <a class="marketplace-link" href="https://marketplace.visualstudio.com/items?itemName=trackd.fullscreen-designer" target="_blank" rel="noopener noreferrer">Get the Visual Studio Code extension</a>
         }
-        <button class="secondary with-icon" disabled="@(undo.Count == 0)" @onclick="Undo">
+        <button class="secondary with-icon" disabled="@(!CanUndo)" @onclick="Undo">
             <span class="action-icon icon-undo" aria-hidden="true"></span>Undo
         </button>
-        <button class="secondary with-icon" disabled="@(redo.Count == 0)" @onclick="Redo">
+        <button class="secondary with-icon" disabled="@(!CanRedo)" @onclick="Redo">
             <span class="action-icon icon-redo" aria-hidden="true"></span>Redo
         </button>
         <button class="secondary with-icon" @onclick="NewLayout">
@@ -51,46 +51,42 @@
         @switch (practiceStep) {
             case 0:
                 <span>Add a Button from Controls.</span>
-                break;
             case 1:
                 <span>Drag a button inside practiceActions. Look for the Inside marker.</span>
-                break;
             case 2:
                 <span>Select Compact to check the layout at 60 × 20.</span>
-                break;
             default:
                 <span>Practice complete. Exit practice to return to your layout.</span>
-                break;
         }
     </p>
 }
 
 @if (recoverableDraft is not null) {
     <section class="panel recovery" aria-label="Browser draft">
-        <p>Restore your browser draft for <strong>@recoverableDraft.Title</strong>?</p>
+        <p>Restore your browser draft for <strong>@(recoverableDraft?.Title ?? "")</strong>?</p>
         <div class="actions">
             <button class="primary" @onclick="RestoreDraft">Restore draft</button>
-            <button class="secondary" @onclick="DiscardDraft">Discard draft</button>
+            <button class="secondary" @onclick="() => Run(DiscardDraft)">Discard draft</button>
         </div>
     </section>
 }
 @if (draftNotice is not null) {
-    <p class="status" role="status">@draftNotice</p>
+    <p class="status" role="status">@(draftNotice ?? "")</p>
 }
 @if (workspaceLoadError is not null) {
-    <p class="status" role="alert">@workspaceLoadError</p>
+    <p class="status" role="alert">@(workspaceLoadError ?? "")</p>
 }
 @if (workspaceConflict is not null) {
     <section class="panel recovery" aria-label="VS Code layout conflict">
-        <p role="status">@workspaceConflict</p>
+        <p role="status">@(workspaceConflict ?? "")</p>
         <div class="actions">
-            <button class="secondary" @onclick="ReloadWorkspaceLayout">Reload file layout</button>
-            <button class="secondary" @onclick="CopyRecoveredLayout">Copy my layout</button>
-            <button class="primary" disabled="@(!valid || InPractice)" @onclick="ApplyRecoveredLayout">Apply my layout</button>
+            <button class="secondary" @onclick="() => Run(ReloadWorkspaceLayout)">Reload file layout</button>
+            <button class="secondary" @onclick="() => Run(CopyRecoveredLayout)">Copy my layout</button>
+            <button class="primary" disabled="@(!valid || InPractice)" @onclick="() => Run(ApplyRecoveredLayout)">Apply my layout</button>
         </div>
     </section>
 }
-<main class="workspace" inert="@WorkspaceBlocked" @ref="workspace">
+<main class="workspace" inert="@WorkspaceBlocked">
     <aside class="left-column" id="workspace-controls">
         <div class="workspace-resize" data-workspace-resize="controls" role="separator" tabindex="0"
              aria-label="Resize Controls and Layers" aria-controls="workspace-controls" aria-orientation="vertical"
@@ -102,16 +98,16 @@
                 <details class="dock-panel" data-workspace-panel="palette" open>
                     <summary title="Expand or collapse Controls"><h2>Controls</h2></summary>
                     <div class="dock-content">
-                        @if (HasWorkspacePowerShell) {
-                            <label><input type="checkbox" @bind="NativeOnly" @bind:after="Refresh"> XenoAtom native only</label>
+                        @if (InVsCode) {
+                            <label><input type="checkbox" checked="@NativeOnly" @onchange="e => { NativeOnly = e.Checked; Refresh(); }"> XenoAtom native only</label>
                         }
-                        <input type="search" aria-label="Search controls" placeholder="Search controls" @bind="search" @bind:event="oninput">
+                        <input type="search" aria-label="Search controls" placeholder="Search controls" value="@search" @oninput="e => search = e.Value">
                         <div class="catalog">
-                            @foreach (var category in Controls.Where(control => (!NativeOnly || NativeTuiControls.Contains(control.Name)) && MatchesSearch(control)).GroupBy(control => control.Category)) {
-                                <details open="@(search.Length > 0 || category.Key is "Layout" or "Input" or "Display")">
-                                    <summary>@category.Key</summary>
+                            @foreach (var category in Categories()) {
+                                <details open="@(search.Length > 0 || category is "Layout" or "Input" or "Display")">
+                                    <summary>@category</summary>
                                     <div class="control-grid">
-                                        @foreach (var control in category) {
+                                        @foreach (var control in ControlsIn(category)) {
                                             <button class="control" data-control="@control.Name" title="@control.Description" draggable="true"
                                                     @ondragstart="() => BeginPaletteDrag(control.Name)" @ondragend="EndLayoutDrag" @onclick="() => Add(control.Name)">
                                                 <span class="control-icon" aria-hidden="true">@ControlIcon(control.Name)</span>@ControlLabel(control.Name)
@@ -128,27 +124,10 @@
                 <details class="dock-panel" data-workspace-panel="layers" open>
                     <summary title="Expand or collapse Layers"><h2>Layers</h2></summary>
                     <div class="dock-content">
-                        <input type="search" aria-label="Search layers" placeholder="Search layers" @bind="layerSearch" @bind:event="oninput">
-                        <LayerTree Node="document.Root" Selected="selected" Select="Select" CanDrag="false"
-                                   BeginDrag="BeginLayoutDrag" EndDrag="EndLayoutDrag" Drop="DropControl"
-                                   DragActive="DragActive" ResolvePlacement="PreviewDrop" Search="@layerSearch" Collapsed="collapsedLayers"
-                                   Toggle="ToggleLayer" ActionsId="@layerActionsId" OpenActions="OpenLayerActions"
-                                   KeyAction="entry => OnLayerKey(entry.Node, entry.Key)">
-                            <Actions>
-                                <div class="edit-actions layer-menu" role="group" aria-label="@($"Layer actions for {selected.Id}")">
-                                    @if (ParentOf(document.Root, selected) is { } parent) {
-                                        int index = parent.Children.IndexOf(selected);
-                                        <button class="secondary" disabled="@(index == 0)" @onclick="() => Move(-1)">Move before</button>
-                                        <button class="secondary" disabled="@(index == parent.Children.Count - 1)" @onclick="() => Move(1)">Move after</button>
-                                        <button class="secondary" disabled="@(!CanContain(parent))" @onclick="Duplicate">Duplicate</button>
-                                        <button class="secondary" @onclick='() => WrapIn("VStack")'>Wrap in vertical stack</button>
-                                        <button class="secondary" @onclick='() => WrapIn("HStack")'>Wrap in horizontal stack</button>
-                                        <button class="secondary danger" @onclick="Remove">Remove</button>
-                                    }
-                                    <button class="secondary" @onclick="() => layerActionsId = null">Close actions</button>
-                                </div>
-                            </Actions>
-                        </LayerTree>
+                        <input type="search" aria-label="Search layers" placeholder="Search layers" value="@layerSearch" @oninput="e => layerSearch = e.Value">
+                        @foreach (var root in Roots()) {
+                            <LayerTree @key="root" Node="@root" Owner="@this" />
+                        }
                     </div>
                 </details>
             </section>
@@ -176,21 +155,21 @@
                 </button>
                 <div class="preview-size" data-workspace-preview-setting>
                     <label>Terminal theme
-                        <select @bind="previewTheme" @bind:after="Refresh">
-                            @foreach (string name in fullscreen.Themes.ThemeCatalog.Names) {
-                                <option value="@name">@name</option>
+                        <select value="@previewTheme" @onchange="e => { previewTheme = e.Value; Refresh(); }">
+                            @foreach (string name in fullscreen.Themes.ThemeCatalog.Names.ToArray()) {
+                                <option value="@name" selected="@(name == previewTheme)">@name</option>
                             }
                         </select>
                     </label>
-                    <label title="Click the terminal to focus it. Escape returns to layout selection."><input type="checkbox" @bind="interactWithPreview"> Interact</label>
-                    <label title="Show the selected container's child bounds"><input type="checkbox" @bind="showLayoutGuides" disabled="@interactWithPreview"> Layout guides</label>
+                    <label title="Click the terminal to focus it. Escape returns to layout selection."><input type="checkbox" checked="@interactWithPreview" @onchange="e => interactWithPreview = e.Checked"> Interact</label>
+                    <label title="Show the selected container's child bounds"><input type="checkbox" checked="@showLayoutGuides" @onchange="e => showLayoutGuides = e.Checked" disabled="@interactWithPreview"> Layout guides</label>
                     <label>Columns
                         <input type="number" min="1" max="@MaxPreviewDimension" step="1"
-                               @bind:get="columns" @bind:set="value => ResizePreview(value, rows)">
+                               value="@SizeInput(columns)" @onchange="e => ChangeSize(() => ResizePreview(Number(e.Value), rows))">
                     </label>
                     <label>Rows
                         <input type="number" min="1" max="@MaxPreviewDimension" step="1"
-                               @bind:get="rows" @bind:set="value => ResizePreview(columns, value)">
+                               value="@SizeInput(rows)" @onchange="e => ChangeSize(() => ResizePreview(columns, Number(e.Value)))">
                     </label>
                 </div>
             </div>
@@ -204,16 +183,18 @@
                 <section class="preview-problems" data-workspace-preview-setting aria-label="Layout problems">
                     <button class="secondary" disabled="@(!valid)" @onclick="CheckPresets">Check all presets</button>
                     <p>@(resultsCoverPresets ? "Checked Compact, Standard, and Wide." : $"Checks for {columns} × {rows} at the current tab and scroll position.")</p>
-                    @if (problems.Count == 0) {
+                    @if (ShownProblems().Length == 0) {
                         <p>No problems found at the checked sizes.</p>
                     }
-                    @foreach (var problem in problems) {
-                        @if (problem.ControlId is null) {
-                            <p role="status">@problem.Message</p>
-                        }
-                        else {
-                            <button class="secondary" @onclick="() => SelectProblem(problem)">@problem.Message</button>
-                        }
+                    @foreach (var problem in ShownProblems()) {
+                        <span style="display: contents">
+                            @if (problem.ControlId is null) {
+                                <p role="status">@problem.Message</p>
+                            }
+                            else {
+                                <button class="secondary" @onclick="() => SelectProblem(problem)">@problem.Message</button>
+                            }
+                        </span>
                     }
                 </section>
             }
@@ -222,11 +203,11 @@
                 <div class="preview-size cell-size">
                     <label>Cell width (px)
                         <input type="number" min="@MinCellWidth" max="@MaxCellSize" step="1"
-                               @bind:get="cellWidth" @bind:set="value => cellWidth = Math.Clamp(value, MinCellWidth, MaxCellSize)">
+                               value="@SizeInput(cellWidth)" @onchange="e => ChangeSize(() => cellWidth = Math.Clamp(Number(e.Value), MinCellWidth, MaxCellSize))">
                     </label>
                     <label>Cell height (px)
                         <input type="number" min="@MinCellHeight" max="@MaxCellSize" step="1"
-                               @bind:get="cellHeight" @bind:set="value => cellHeight = Math.Clamp(value, MinCellHeight, MaxCellSize)">
+                               value="@SizeInput(cellHeight)" @onchange="e => ChangeSize(() => cellHeight = Math.Clamp(Number(e.Value), MinCellHeight, MaxCellSize))">
                     </label>
                     <button class="secondary" @onclick="ResetCellSize">Reset cell size</button>
                 </div>
@@ -236,21 +217,14 @@
                 <p>Try the smallest terminal you expect. Fixed tracks and long content can clip when space runs out. Use a ScrollViewer around content that needs to scroll.</p>
             </details>
             @if (previewSizeError is not null) {
-                <p class="status" role="status">@previewSizeError</p>
+                <p class="status" role="status">@(previewSizeError ?? "")</p>
             }
             <div class="stage">
                 <div class="terminal" data-default-theme="@(previewTheme == "Default" ? "true" : "false")" style="@($"--columns: {columns}; --rows: {rows}; --cell-width: {cellWidth}px; --cell-height: {cellHeight}px")">
                     <div class="terminal-bar"><span aria-hidden="true">›_</span> @document.Title</div>
                     <div class="terminal-body">
                         @if (valid) {
-                            <TerminalPreview @ref="terminalPreview" Json="@json" Title="@document.Title" Columns="columns" Rows="rows" Theme="@previewTheme"
-                                             CellWidth="cellWidth" CellHeight="cellHeight"
-                                             Interactive="interactWithPreview" Selected="selected" LayoutRoot="document.Root" ShowLayoutGuides="showLayoutGuides"
-                                             Select="SelectPreviewControl"
-                                             BeginDrag="BeginLayoutDrag" DragLabel="PreviewDragLabel" EndDrag="EndLayoutDrag" Drop="DropControl"
-                                             DragActive="DragActive" ResolvePlacement="PreviewDrop"
-                                             WatchProblems="showProblems" LayoutChanged="PreviewLayoutChanged"
-                                             LeaveInteraction="() => interactWithPreview = false" />
+                            <TerminalPreview Owner="@this" />
                         }
                     </div>
                 </div>
@@ -268,20 +242,22 @@
                         </div>
                         <div class="actions">
                             @if (ShowNativeCode) {
-                                <button class="secondary with-icon" disabled="@(!valid || nativeSource is null)" @onclick="OpenNativeSource">
+                                <button class="secondary with-icon" disabled="@(!valid || nativeSource is null)" @onclick="() => Run(OpenNativeSource)">
                                     <span class="action-icon icon-editor" aria-hidden="true"></span>Open C# in Editor
                                 </button>
                             }
-                            else if (HasWorkspacePowerShell && !showJson && !InPractice) {
-                                <button class="secondary with-icon" disabled="@(!valid)" @onclick="PreviewPowerShell">
-                                    <span class="action-icon icon-preview" aria-hidden="true"></span>Open PowerShell preview
-                                </button>
-                                <button class="secondary with-icon" disabled="@(!valid)" @onclick="OpenCompanionScript">
-                                    <span class="action-icon icon-editor" aria-hidden="true"></span>Open companion script
-                                </button>
+                            else if (InVsCode && !showJson && !InPractice) {
+                                <div style="display: contents">
+                                    <button class="secondary with-icon" disabled="@(!valid)" @onclick="() => Run(PreviewPowerShell)">
+                                        <span class="action-icon icon-preview" aria-hidden="true"></span>Open PowerShell preview
+                                    </button>
+                                    <button class="secondary with-icon" disabled="@(!valid)" @onclick="() => Run(OpenCompanionScript)">
+                                        <span class="action-icon icon-editor" aria-hidden="true"></span>Open companion script
+                                    </button>
+                                </div>
                             }
-                            <button class="primary with-icon" disabled="@(!valid || ShowNativeCode && nativeSource is null)" @onclick="Copy">
-                                <span class="action-icon icon-copy" aria-hidden="true"></span>Copy @(showJson ? "JSON" : NativeOnly ? "C#" : "PowerShell")
+                            <button class="primary with-icon" disabled="@(!valid || ShowNativeCode && nativeSource is null)" @onclick="() => Run(Copy)">
+                                <span class="action-icon icon-copy" aria-hidden="true"></span>Copy @FormatName
                             </button>
                         </div>
                     </div>
@@ -289,13 +265,15 @@
                         <textarea class="code" readonly aria-label="Layout JSON" spellcheck="false" value="@(valid ? json : "")"></textarea>
                     }
                     else if (ShowNativeCode) {
-                        @if (valid && nativeExportError is not null) {
-                            <p class="status" role="status">@nativeExportError</p>
-                        }
-                        <textarea class="code" readonly aria-label="C# source" spellcheck="false" value="@(valid ? nativeSource : "")"></textarea>
+                        <div style="display: contents">
+                            @if (valid && nativeExportError is not null) {
+                                <p class="status" role="status">@(nativeExportError ?? "")</p>
+                            }
+                            <textarea class="code" readonly aria-label="C# source" spellcheck="false" value="@(valid ? nativeSource ?? "" : "")"></textarea>
+                        </div>
                     }
                     else {
-                        <PowerShellCode Source="@(valid ? script : "")" />
+                        <PowerShellCode Owner="@this" />
                     }
                     <p class="status" role="status">@status</p>
                 </div>
@@ -318,12 +296,12 @@
             <p class="import-hint">
                 Width @SizeRule(selected.Width, selected.HorizontalAlignment, "columns").
                 Height @SizeRule(selected.Height, selected.VerticalAlignment, "rows").
-                @SelectedGridColumn()
+                @(SelectedGridColumn() ?? "")
             </p>
             @if (selected != document.Root) {
                 <nav class="selection-path" aria-label="Control ancestors">
-                    @foreach (var ancestor in SelectionAncestors()) {
-                        <button class="secondary" @onclick="() => Select(ancestor)">@ancestor.Id</button><span aria-hidden="true">›</span>
+                    @foreach (var ancestor in SelectionAncestors().ToArray()) {
+                        <span style="display: contents"><button class="secondary" @onclick="() => Select(ancestor)">@ancestor.Id</button><span aria-hidden="true">›</span></span>
                     }
                     <span aria-current="true">@selected.Id</span>
                 </nav>
@@ -334,72 +312,75 @@
             @if (selected.Type is "FTable" or "Table" or "DataGridControl") {
                 <p class="import-hint">Preview shows up to @TerminalPreviewSession.MaxTableRows rows and @TerminalPreviewSession.MaxTableColumns columns. fullscreen table actions run locally.</p>
             }
-            @if (!NativeOnly && valid && SelectedEvents is { Length: > 0 } events) {
-                <details class="handler-tools" @key='(selected, "handler")'>
+            @foreach (var target in HandlerNodes()) {
+                <details class="handler-tools">
                     <summary>PowerShell handler</summary>
                     <label>Event
-                        <select aria-label="Event" @bind="handlerEvent">
+                        <select aria-label="Event" value="@handlerEvent" @onchange="e => handlerEvent = e.Value">
                             <option value="">Choose an event</option>
-                            @foreach (string kind in events) {
+                            @foreach (var kind in SelectedEvents) {
                                 <option value="@kind">@kind</option>
                             }
                         </select>
                     </label>
-                    @if (events.Contains(handlerEvent, StringComparer.Ordinal)) {
-                        <pre class="handler-stub">@HandlerStub</pre>
-                        <div class="actions">
-                            <button class="secondary with-icon" @onclick="CopyHandler">
-                                <span class="action-icon icon-copy" aria-hidden="true"></span>Copy handler stub
-                            </button>
-                            @if (HasWorkspacePowerShell && !InPractice) {
-                                <button class="secondary with-icon" @onclick="OpenHandler">
-                                    <span class="action-icon icon-editor" aria-hidden="true"></span>Go to handler
+                    @if (SelectedEvents.Contains(handlerEvent, StringComparer.Ordinal)) {
+                        <div style="display: contents">
+                            <pre class="handler-stub">@HandlerStub</pre>
+                            <div class="actions">
+                                <button class="secondary with-icon" @onclick="() => Run(CopyHandler)">
+                                    <span class="action-icon icon-copy" aria-hidden="true"></span>Copy handler stub
                                 </button>
-                            }
+                                @if (InVsCode && !InPractice) {
+                                    <button class="secondary with-icon" @onclick="() => Run(OpenHandler)">
+                                        <span class="action-icon icon-editor" aria-hidden="true"></span>Go to handler
+                                    </button>
+                                }
+                            </div>
                         </div>
                     }
                 </details>
             }
-            <div class="properties" @key="selected">
-                @foreach (var group in TuiControlCatalog.GetProperties(selected.Type).GroupBy(property => property.Group)) {
-                    <details open="@(group.Key is "Control" or "Layout")">
-                        <summary>@group.Key</summary>
-                        @foreach (var property in group) {
-                            <PropertyEditor @key="property.Name" Property="property" Node="selected" Change="EditProperty"
-                                            NativeTypesOnly="@(NativeOnly && property.Name == nameof(TuiNode.Type))" />
-                        }
-                    </details>
-                }
-                @if (TuiControlCatalog.Get(selected.Type).NativeProperties is { Length: > 0 } options) {
-                    <details>
-                        <summary>Native options</summary>
-                        @foreach (var property in options) {
-                            <PropertyEditor @key="property.Name" Property="property" Node="selected" Change="EditProperty" Native="true" />
-                        }
-                    </details>
-                }
-            </div>
-            @if (selected != document.Root) {
-                var siblings = ParentOf(document.Root, selected)!.Children;
-                int index = siblings.IndexOf(selected);
-                <div class="edit-actions">
-                    <button class="secondary" disabled="@(index == 0)" @onclick="() => Move(-1)">↑ Up</button>
-                    <button class="secondary" disabled="@(index == siblings.Count - 1)" @onclick="() => Move(1)">↓ Down</button>
-                    <button class="secondary" @onclick="Duplicate">Duplicate</button>
-                    <button class="secondary" @onclick="() => Select(ParentOf(document.Root, selected)!)">Parent</button>
-                    <button class="secondary" disabled="@(index == 0 || !CanContain(siblings[index - 1]))" @onclick="Indent">Indent</button>
-                    <button class="secondary" disabled="@(ParentOf(document.Root, selected) == document.Root)" @onclick="Outdent">Outdent</button>
-                    <button class="secondary danger" @onclick="Remove">Remove</button>
+            @foreach (var node in SelectedNodes()) {
+                <div class="properties">
+                    @foreach (var group in PropertyGroups(node)) {
+                        <details open="@(group is "Control" or "Layout")">
+                            <summary>@group</summary>
+                            @foreach (var property in PropertiesIn(node, group)) {
+                                <PropertyEditor @key="property.Name" Owner="@this" Property="@property" Node="@node" />
+                            }
+                        </details>
+                    }
+                    @if (NativeProperties(node).Length > 0) {
+                        <details>
+                            <summary>Native options</summary>
+                            @foreach (var property in NativeProperties(node)) {
+                                <PropertyEditor @key="property.Name" Owner="@this" Property="@property" Node="@node" Native="@(true)" />
+                            }
+                        </details>
+                    }
                 </div>
-                <div class="edit-actions wrap-actions">
-                    <label>Wrap in
-                        <select @onchange="Wrap">
-                            <option value="">Choose a container</option>
-                            <option value="VStack">Vertical stack</option>
-                            <option value="HStack">Horizontal stack</option>
-                            <option value="Border">Border</option>
-                        </select>
-                    </label>
+            }
+            @if (selected != document.Root) {
+                <div style="display: contents">
+                    <div class="edit-actions">
+                        <button class="secondary" disabled="@(SiblingIndex == 0)" @onclick="() => Move(-1)">↑ Up</button>
+                        <button class="secondary" disabled="@(SiblingIndex == SiblingCount - 1)" @onclick="() => Move(1)">↓ Down</button>
+                        <button class="secondary" @onclick="Duplicate">Duplicate</button>
+                        <button class="secondary" @onclick="() => Select(ParentOf(document.Root, selected)!)">Parent</button>
+                        <button class="secondary" disabled="@(!CanIndent)" @onclick="Indent">Indent</button>
+                        <button class="secondary" disabled="@(ParentOf(document.Root, selected) == document.Root)" @onclick="Outdent">Outdent</button>
+                        <button class="secondary danger" @onclick="Remove">Remove</button>
+                    </div>
+                    <div class="edit-actions wrap-actions">
+                        <label>Wrap in
+                            <select @onchange="Wrap">
+                                <option value="">Choose a container</option>
+                                <option value="VStack">Vertical stack</option>
+                                <option value="HStack">Horizontal stack</option>
+                                <option value="Border">Border</option>
+                            </select>
+                        </label>
+                    </div>
                 </div>
             }
         </div>
@@ -413,26 +394,24 @@
             <h2 id="template-title">Templates</h2>
             <p class="import-hint">Choose a layout to edit. Undo restores the previous layout.</p>
             <input type="search" aria-label="Search templates" placeholder="Search templates"
-                   @bind="templateSearch" @bind:event="oninput" autofocus>
-            @{
-                var categories = AvailableTemplates.Where(MatchesTemplate)
-                    .GroupBy(template => NativeOnly ? NativeTemplateCategory : template.Category).ToArray();
-            }
-            @if (categories.Length == 0) {
+                   value="@templateSearch" @oninput="e => templateSearch = e.Value" autofocus>
+            @if (TemplateCategories().Length == 0) {
                 <p class="import-hint" role="status">No templates match your search.</p>
             }
-            @foreach (var category in categories) {
-                <h3 class="template-category">@category.Key</h3>
-                <div class="template-grid">
-                    @foreach (var template in category) {
-                        <button class="secondary template-card" @onclick="() => UseTemplate(template)">
-                            <strong>@template.Name</strong>
-                            <span>@template.Description</span>
-                            @if (!NativeOnly && template.Source is not null) {
-                                <span class="template-source">@template.Source</span>
-                            }
-                        </button>
-                    }
+            @foreach (var category in TemplateCategories()) {
+                <div style="display: contents">
+                    <h3 class="template-category">@category</h3>
+                    <div class="template-grid">
+                        @foreach (var template in TemplatesIn(category)) {
+                            <button class="secondary template-card" @onclick="() => UseTemplate(template)">
+                                <strong>@template.Name</strong>
+                                <span>@template.Description</span>
+                                @if (!NativeOnly && template.Source is not null) {
+                                    <span class="template-source">@(template.Source ?? "")</span>
+                                }
+                            </button>
+                        }
+                    </div>
                 </div>
             }
             <div class="actions">
@@ -447,12 +426,14 @@
         <section class="panel import" role="dialog" aria-modal="true" aria-labelledby="import-title" @onkeydown="HandleImportKey">
             <h2 id="import-title">@(editingJson ? "Edit layout JSON" : "Import layout")</h2>
             @if (!editingJson) {
-                <label>Open JSON, PSD1, or a fullscreen-generated PS1
-                    <InputFile OnChange="ReadLayoutFiles" accept=".json,.psd1,.ps1" multiple />
-                </label>
-                <p class="import-hint">For a linked script, select its layout file too. Import reads the layout and leaves the original script untouched.</p>
+                <div style="display: contents">
+                    <label>Open JSON, PSD1, or a fullscreen-generated PS1
+                        <input type="file" @onchange="() => Run(ReadLayoutFiles)" accept=".json,.psd1,.ps1" multiple />
+                    </label>
+                    <p class="import-hint">For a linked script, select its layout file too. Import reads the layout and leaves the original script untouched.</p>
+                </div>
             }
-            <textarea aria-label="@(editingJson ? "Edit layout JSON" : "Paste layout or script")" @bind="importText" @bind:event="oninput" spellcheck="false" autofocus></textarea>
+            <textarea aria-label="@(editingJson ? "Edit layout JSON" : "Paste layout or script")" value="@importText" @oninput="e => importText = e.Value" spellcheck="false" autofocus></textarea>
             <p class="status" role="status">@importError</p>
             <div class="actions">
                 <button class="secondary" @onclick="() => showImport = false">Cancel</button>
@@ -461,3 +442,4 @@
         </section>
     </div>
 }
+</div>

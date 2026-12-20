@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import test from 'node:test';
 import { openBrowser, repo, serve } from './browser.mjs';
 
-const viewportRoot = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net11.0/publish/wwwroot');
+const viewportRoot = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net10.0-netwasm/publish/wwwroot');
 const svgRoot = process.env.DESIGNER_SVG_ROOT;
 const fullCanvasRoot = process.env.DESIGNER_FULL_CANVAS_ROOT;
 

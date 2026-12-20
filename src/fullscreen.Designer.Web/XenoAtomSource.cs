@@ -1,4 +1,3 @@
-#if FULLSCREEN_VSCODE_DESIGNER
 using System.Collections;
 using System.Globalization;
 using System.Text;
@@ -421,4 +420,3 @@ internal sealed partial class XenoAtomSource(TuiDocument document, ThemePalette 
         }
         """;
 }
-#endif

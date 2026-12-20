@@ -1,10 +1,11 @@
+using NetWasm.UI.Reactive;
 using fullscreen.Custom;
-using Microsoft.JSInterop;
 
 namespace fullscreen.Designer.Web;
 
-public partial class App : IDisposable {
-    private DotNetObjectReference<App>? editorReference;
+// What only the VS Code extension uses. editor.js runs before the Designer there, and not on the website.
+public partial class App {
+    private static readonly bool InVsCode = Browser.InVsCode();
     private string? synchronizedJson;
     private bool workspaceReady;
     private bool previewOpened;
@@ -12,14 +13,12 @@ public partial class App : IDisposable {
     private string? pendingPracticeDocument;
     private string? pendingPracticeConflict;
 
-    protected override async Task OnInitializedAsync() {
-        waitingForWorkspace = true;
-        editorReference = DotNetObjectReference.Create(this);
-        LoadWorkspaceDocument(await Browser.InvokeAsync<string>("fullscreenEditor.attach", editorReference));
+    private async Task Attach() {
+        string text = await Browser.AttachEditor();
+        Scheduler.Batch(() => LoadWorkspaceDocument(text));
     }
 
-    [JSInvokable]
-    public void LoadWorkspaceDocument(string text) {
+    private void LoadWorkspaceDocument(string text) {
         if (InPractice) {
             pendingPracticeDocument = text;
             return;
@@ -46,31 +45,22 @@ public partial class App : IDisposable {
             valid = false;
             workspaceLoadError = $"Fix the layout in VS Code's text editor. {error.Message}";
         }
-        StateHasChanged();
     }
 
-    [JSInvokable]
-    public void ShowWorkspaceConflict(string message) {
+    private void ShowWorkspaceConflict(string message) {
         if (InPractice) {
             pendingPracticeConflict = message;
             return;
         }
         workspaceConflict = $"{message} Your designer layout is still available.";
-        StateHasChanged();
     }
 
-    [JSInvokable]
-    public void ClearWorkspaceConflict() {
+    private void ClearWorkspaceConflict() {
         pendingPracticeConflict = null;
         workspaceConflict = null;
-        StateHasChanged();
     }
 
-    protected override async Task OnAfterRenderAsync(bool firstRender) {
-        await AfterDesignerRender(firstRender);
-        if (InPractice) {
-            return;
-        }
+    private async Task UpdateEditor() {
         if (workspaceReady && valid && synchronizedJson != json) {
             synchronizedJson = json;
             await Browser.InvokeVoidAsync("fullscreenEditor.update", json);
@@ -79,10 +69,5 @@ public partial class App : IDisposable {
             previewSource = script;
             await Browser.InvokeVoidAsync("fullscreenEditor.powerShell", "updatePowerShell", script);
         }
-    }
-
-    public void Dispose() {
-        editorReference?.Dispose();
-        GC.SuppressFinalize(this);
     }
 }

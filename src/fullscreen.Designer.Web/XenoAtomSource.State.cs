@@ -1,4 +1,3 @@
-#if FULLSCREEN_VSCODE_DESIGNER
 using System.Collections;
 using System.Globalization;
 using fullscreen.Custom;
@@ -245,4 +244,3 @@ internal sealed partial class XenoAtomSource {
         source.AppendLine("    };").AppendLine("}").AppendLine();
     }
 }
-#endif

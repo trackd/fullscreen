@@ -1,0 +1,13 @@
+<div class="edit-actions layer-menu" role="group" aria-label="@($"Layer actions for {Owner.selected.Id}")">
+    @if (Owner.selected != Owner.document.Root) {
+        <div style="display: contents">
+            <button class="secondary" disabled="@(Owner.SiblingIndex == 0)" @onclick="() => Owner.Move(-1)">Move before</button>
+            <button class="secondary" disabled="@(Owner.SiblingIndex == Owner.SiblingCount - 1)" @onclick="() => Owner.Move(1)">Move after</button>
+            <button class="secondary" disabled="@(!Owner.ParentCanContain)" @onclick="() => Owner.Duplicate()">Duplicate</button>
+            <button class="secondary" @onclick='() => Owner.WrapIn("VStack")'>Wrap in vertical stack</button>
+            <button class="secondary" @onclick='() => Owner.WrapIn("HStack")'>Wrap in horizontal stack</button>
+            <button class="secondary danger" @onclick="() => Owner.Remove()">Remove</button>
+        </div>
+    }
+    <button class="secondary" @onclick="() => Owner.layerActionsId = null">Close actions</button>
+</div>

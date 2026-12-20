@@ -16,7 +16,9 @@ $staging = Join-Path $scratch 'extension'
 $media = Join-Path $staging 'media'
 $null = New-Item -ItemType Directory -Force -Path $staging
 try {
-    & (Join-Path $repoRoot 'src/fullscreen.Designer.NetWasm/Build-Designer.ps1') -Destination $media
+    $designer = Join-Path $repoRoot 'src/fullscreen.Designer.Web'
+    dotnet publish $designer -c Release
+    Copy-Item -LiteralPath (Join-Path $designer 'bin/Release/net10.0-netwasm/publish/wwwroot') -Destination $media -Recurse
 
     foreach ($file in 'package.json', '.vscodeignore', 'extension.cjs', $package.icon) {
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination $staging

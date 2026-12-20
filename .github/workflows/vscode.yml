@@ -5,7 +5,6 @@ on:
     paths:
       - '.github/workflows/vscode.yml'
       - 'docs/guides/vscode-designer.md'
-      - 'src/fullscreen.Designer.NetWasm/**'
       - 'src/fullscreen.Designer.VSCode/**'
       - 'src/fullscreen.Designer.Web/**'
       - 'src/fullscreen/**'
@@ -41,6 +40,7 @@ jobs:
           node-version: '24'
       - name: Build pre-release VSIX
         run: ./src/fullscreen.Designer.VSCode/Build-Vsix.ps1 -PreRelease
+      # Build-Vsix.ps1 publishes the Designer that these tests open.
       - name: Test standalone WASM
         run: |
           $ErrorActionPreference = 'Stop'
@@ -48,7 +48,6 @@ jobs:
           npm ci --prefix tests/designer --no-audit --no-fund
           npm run test:bridge --prefix tests/designer
           npx --prefix tests/designer playwright-core install chromium
-          dotnet publish src/fullscreen.Designer.Web -c Release
           npm run test:wasm --prefix tests/designer
       - name: Test the packaged extension in desktop VS Code
         run: |

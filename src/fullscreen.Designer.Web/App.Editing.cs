@@ -1,13 +1,14 @@
 using System.Text.Json;
+using NetWasm.UI;
+using NetWasm.UI.Reactive;
 using fullscreen.Custom;
-using Microsoft.AspNetCore.Components;
 
 namespace fullscreen.Designer.Web;
 
 public partial class App {
     private readonly List<LayoutSnapshot> undo = [];
     private readonly List<LayoutSnapshot> redo = [];
-    private bool editingJson;
+    [Reactive] private partial bool editingJson { get; set; }
     private sealed record LayoutSnapshot(string Json, string Selection);
 
     private static bool CanContain(TuiNode node) =>
@@ -76,10 +77,10 @@ public partial class App {
         redo.Clear();
     }
 
-    private void EditTitle(ChangeEventArgs args) =>
-        ChangeLayout(() => document.Title = (string)args.Value!);
+    private void EditTitle(DomEvent args) =>
+        ChangeLayout(() => document.Title = args.Value);
 
-    private void EditProperty(PropertyEditor.PropertyChange change) => ChangeLayout(() => {
+    internal void EditProperty(PropertyEditor.PropertyChange change) => ChangeLayout(() => {
         var descriptor = change.Property;
         string text = change.Value as string ?? "";
         if (change.Native) {
@@ -139,7 +140,7 @@ public partial class App {
         return node;
     }
 
-    private void Move(int offset) {
+    internal void Move(int offset) {
         var siblings = ParentOf(document.Root, selected)!.Children;
         int index = siblings.IndexOf(selected);
         int destination = index + offset;
@@ -151,7 +152,7 @@ public partial class App {
         }
     }
 
-    private void Remove() => ChangeLayout(() => {
+    internal void Remove() => ChangeLayout(() => {
         var parent = ParentOf(document.Root, selected)!;
         parent.Children.Remove(selected);
         selected = parent;
@@ -175,15 +176,15 @@ public partial class App {
         grandparent.Children.Insert(grandparent.Children.IndexOf(parent) + 1, selected);
     });
 
-    private void Wrap(ChangeEventArgs args) {
-        string type = args.Value as string ?? "";
+    private void Wrap(DomEvent args) {
+        string type = args.Value;
         if (type.Length == 0) {
             return;
         }
         WrapIn(type);
     }
 
-    private void WrapIn(string type) {
+    internal void WrapIn(string type) {
         ChangeLayout(() => {
             var parent = ParentOf(document.Root, selected)!;
             var wrapper = TuiControlCatalog.CreateNode(type, Nodes(document.Root), document.Commands);
@@ -195,7 +196,7 @@ public partial class App {
         });
     }
 
-    private void Duplicate() => ChangeLayout(() => {
+    internal void Duplicate() => ChangeLayout(() => {
         var parent = ParentOf(document.Root, selected)!;
         if (!CanContain(parent)) {
             throw new ArgumentException("The parent has no room for another control.");

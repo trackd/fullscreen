@@ -6,7 +6,7 @@ import test from 'node:test';
 import { normalizeLines, openBrowser, readFrame, readFramePixels, readFrameSize, repo, serve } from './browser.mjs';
 
 test('standalone WASM imports a layout, renders native input, and copies highlighted PowerShell', { timeout: 60000 }, async t => {
-    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net11.0/publish/wwwroot');
+    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net10.0-netwasm/publish/wwwroot');
     const origin = await serve(t, output);
     const page = await openBrowser(t, origin);
     const errors = [];
@@ -92,13 +92,13 @@ test('standalone WASM imports a layout, renders native input, and copies highlig
     assert.equal(await code.locator('.ps-string').filter({ hasText: 'Contact contract' }).count(), 2);
     await page.getByRole('button', { name: 'Copy PowerShell' }).click();
     assert.equal(normalizeLines(await page.evaluate(() => navigator.clipboard.readText())), shown);
-    assert.ok(responses.some(url => /dotnet\.native\..*\.wasm$/.test(url)), 'The standalone page must load the .NET WASM runtime.');
+    assert.ok(responses.some(url => /\/browser\/Designer\.wasm$/.test(url)), 'The standalone page must load the NetWasm module.');
     assert.ok(!responses.some(url => /System\.Management\.Automation/i.test(url)));
     assert.deepEqual(errors, []);
 });
 
 test('drag and drop adds, nests, and moves controls in the terminal and layout tree', { timeout: 60000 }, async t => {
-    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net11.0/publish/wwwroot');
+    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net10.0-netwasm/publish/wwwroot');
     const origin = await serve(t, output);
     const page = await openBrowser(t, origin);
     await page.addInitScript(() => {
@@ -177,7 +177,7 @@ test('drag and drop adds, nests, and moves controls in the terminal and layout t
 });
 
 test('designer practice preserves the draft and layout problems reveal the affected tab', { timeout: 60000 }, async t => {
-    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net11.0/publish/wwwroot');
+    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net10.0-netwasm/publish/wwwroot');
     const origin = await serve(t, output);
     const page = await openBrowser(t, origin);
     await page.goto(origin);
@@ -254,7 +254,7 @@ test('designer practice preserves the draft and layout problems reveal the affec
 });
 
 test('new native data controls and layout markers are visible without adding sample data to exports', { timeout: 60000 }, async t => {
-    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net11.0/publish/wwwroot');
+    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net10.0-netwasm/publish/wwwroot');
     const origin = await serve(t, output);
     const page = await openBrowser(t, origin);
     await page.goto(origin);
@@ -305,7 +305,7 @@ test('new native data controls and layout markers are visible without adding sam
 });
 
 test('table previews bound inferred and explicit columns without truncating exported layouts', { timeout: 60000 }, async t => {
-    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net11.0/publish/wwwroot');
+    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net10.0-netwasm/publish/wwwroot');
     const origin = await serve(t, output);
     const page = await openBrowser(t, origin);
     await page.goto(origin);
@@ -335,7 +335,7 @@ test('table previews bound inferred and explicit columns without truncating expo
 });
 
 test('canvas preview preserves wide glyphs and combining text at their terminal columns', { timeout: 60000 }, async t => {
-    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net11.0/publish/wwwroot');
+    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net10.0-netwasm/publish/wwwroot');
     const origin = await serve(t, output);
     const page = await openBrowser(t, origin);
     await page.goto(origin);
@@ -368,7 +368,7 @@ test('canvas preview preserves wide glyphs and combining text at their terminal 
 });
 
 test('standalone WASM searches and opens every template and restores a browser draft', { timeout: 90000 }, async t => {
-    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net11.0/publish/wwwroot');
+    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net10.0-netwasm/publish/wwwroot');
     const origin = await serve(t, output);
     const page = await openBrowser(t, origin);
     await page.goto(origin);
@@ -444,7 +444,7 @@ test('standalone WASM searches and opens every template and restores a browser d
 });
 
 test('standalone WASM imports PSD1 and a generated script with a sibling layout', { timeout: 60000 }, async t => {
-    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net11.0/publish/wwwroot');
+    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net10.0-netwasm/publish/wwwroot');
     const origin = await serve(t, output);
     const page = await openBrowser(t, origin);
     await page.goto(origin);
@@ -464,7 +464,9 @@ test('standalone WASM imports PSD1 and a generated script with a sibling layout'
             "throw 'Import must not run this script.'"
         ].join('\n'))
     };
-    for (const files of [[layout], [script, layout]]) {
+    // Windows PowerShell saves UTF-16 by default.
+    const unicodeLayout = { ...layout, buffer: Buffer.from('\ufeff' + layout.buffer, 'utf16le') };
+    for (const files of [[layout], [script, layout], [unicodeLayout]]) {
         await page.getByRole('button', { name: 'Import layout', exact: true }).click();
         const dialog = page.getByRole('dialog', { name: 'Import layout' });
         await dialog.locator('input[type=file]').setInputFiles(files);
@@ -476,7 +478,7 @@ test('standalone WASM imports PSD1 and a generated script with a sibling layout'
 });
 
 test('WASM CodeEditor persists languages and renders PowerShell and C# highlighting', { timeout: 60000 }, async t => {
-    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net11.0/publish/wwwroot');
+    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net10.0-netwasm/publish/wwwroot');
     const origin = await serve(t, output);
     const page = await openBrowser(t, origin);
     await page.goto(origin);
@@ -485,10 +487,20 @@ test('WASM CodeEditor persists languages and renders PowerShell and C# highlight
 
 
 test('workspace panels collapse, resize, and restore without changing the layout', { timeout: 60000 }, async t => {
-    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net11.0/publish/wwwroot');
+    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net10.0-netwasm/publish/wwwroot');
     const origin = await serve(t, output);
     const page = await openBrowser(t, origin);
     await page.goto(origin);
+    await page.locator('.terminal-frame').waitFor();
+    for (const [label, rejected, kept] of [['Columns', '9999', '60'], ['Rows', '', '24'], ['Cell width (px)', '1', '4'], ['Cell width (px)', '1', '4']]) {
+        const input = page.getByLabel(label, { exact: true });
+        if (label.startsWith('Cell')) await page.locator('.preview-sizing').evaluate(sizing => { sizing.open = true; });
+        await input.fill(rejected);
+        await input.press('Tab');
+        assert.equal(await input.inputValue(), kept, `${label} should not keep a value the preview rejected.`);
+    }
+    await page.getByRole('button', { name: 'Reset cell size' }).click();
+    await page.locator('.preview-sizing').evaluate(sizing => { sizing.open = false; });
     const width = selector => page.locator(selector).evaluate(element => element.clientWidth);
     const menu = page.locator('.workspace-menu summary');
     const settings = page.getByRole('button', { name: 'Preview settings' });

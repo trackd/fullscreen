@@ -1,3 +1,5 @@
+using NetWasm.UI;
+using NetWasm.UI.Reactive;
 using fullscreen.Custom;
 
 namespace fullscreen.Designer.Web;
@@ -12,11 +14,11 @@ public enum LayoutDropPosition {
 }
 
 public partial class App {
-    private string? dragType;
-    private string? dragNodeId;
-    private bool DragActive => dragType is not null || dragNodeId is not null;
+    [Reactive] private partial string? dragType { get; set; }
+    [Reactive] private partial string? dragNodeId { get; set; }
+    internal bool DragActive => dragType is not null || dragNodeId is not null;
 
-    private string? PreviewDragLabel(string id) {
+    internal string? PreviewDragLabel(string id) {
         var node = FindDropNode(document.Root, id)?.Node;
         if (node is null || node == document.Root) {
             return null;
@@ -31,20 +33,20 @@ public partial class App {
         dragNodeId = null;
     }
 
-    private void BeginLayoutDrag(string id) {
+    internal void BeginLayoutDrag(string id) {
         dragNodeId = id;
         dragType = null;
     }
 
-    private void EndLayoutDrag() {
+    internal void EndLayoutDrag() {
         dragType = null;
         dragNodeId = null;
     }
 
-    private LayoutDropPlacement? PreviewDrop(LayoutDropPoint drop) =>
+    internal LayoutDropPlacement? PreviewDrop(LayoutDropPoint drop) =>
         FindPlacement(drop, out _)?.Preview;
 
-    private void DropControl(LayoutDropPoint drop) {
+    internal void DropControl(LayoutDropPoint drop) {
         var placement = FindPlacement(drop, out bool full);
         string? type = dragType;
         EndLayoutDrag();
@@ -68,7 +70,7 @@ public partial class App {
         });
     }
 
-    private (LayoutDropPlacement Preview, TuiNode Target, TuiNode Parent, TuiNode? Moving, TuiNode? PreviousParent)?
+    internal (LayoutDropPlacement Preview, TuiNode Target, TuiNode Parent, TuiNode? Moving, TuiNode? PreviousParent)?
         FindPlacement(LayoutDropPoint drop, out bool full) {
         full = false;
         if (WorkspaceBlocked || !DragActive) {

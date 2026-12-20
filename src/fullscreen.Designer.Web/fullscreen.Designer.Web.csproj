@@ -1,23 +1,62 @@
-<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+<Project Sdk="NetWasm.Sdk/0.17.1">
+  <!-- The browser Designer. The website and the VS Code extension ship the same build. -->
   <PropertyGroup>
-    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>JsModule</OutputType>
+    <NetWasmJavaScriptHosts>page</NetWasmJavaScriptHosts>
+    <TargetFramework>net10.0-netwasm</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <PublishTrimmed>true</PublishTrimmed>
-    <!-- Trimming and NetWasm need code without reflection, so our own code may not use it. Blazor itself still does. -->
-    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
-    <EnableAotAnalyzer>true</EnableAotAnalyzer>
-    <WarningsAsErrors>$(WarningsAsErrors);IL2026;IL2055;IL2057;IL2060;IL2065;IL2067;IL2070;IL2072;IL2075;IL2077;IL2080;IL2087;IL2090;IL2091;IL2111;IL3050</WarningsAsErrors>
-  </PropertyGroup>
-  <Import Project="Designer.Shared.props" />
-  <!-- fullscreen.Designer.NetWasm compiles this variant for the C# that Razor generates, and ships its own build of it. -->
-  <PropertyGroup Condition="'$(DesignerHost)' == 'VSCode'">
-    <DefineConstants>$(DefineConstants);FULLSCREEN_VSCODE_DESIGNER</DefineConstants>
+    <LangVersion>preview</LangVersion>
+    <AssemblyName>Designer</AssemblyName>
+    <RootNamespace>fullscreen.Designer.Web</RootNamespace>
+    <DefineConstants>$(DefineConstants);FULLSCREEN_BROWSER_DESIGNER</DefineConstants>
+    <NoWarn>$(NoWarn);CA1305;CS1591;CS8618;CA1822;CA2263;XATUIEXP001</NoWarn>
+    <EnableDefaultEmbeddedResourceItems>false</EnableDefaultEmbeddedResourceItems>
+    <NetWasmOptimizerMergeSimilarFunctions>true</NetWasmOptimizerMergeSimilarFunctions>
+    <NetWasmOptimizerLowMemoryUnused>true</NetWasmOptimizerLowMemoryUnused>
+    <NetWasmOptimizerConverge>true</NetWasmOptimizerConverge>
+    <!-- index.html and app.mjs load the module themselves. -->
+    <NetWasmUIPreload>false</NetWasmUIPreload>
+    <NetWasmUIInjectAssets>false</NetWasmUIInjectAssets>
+    <FullscreenSource>../fullscreen/</FullscreenSource>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="11.0.1" />
+    <PackageReference Include="NwUi.Browser" Version="0.22.0" />
+    <PackageReference Include="XenoAtom.Terminal.UI" Version="3.13.0" />
+    <NetWasmJavaScriptModule Include="designer.bridge.mjs" Module="designer.bridge" />
+    <EmbeddedResource Include="Templates/*.json" LogicalName="Templates/%(Filename)%(Extension)" />
+    <Compile Include="$(FullscreenSource)Custom/TuiDocument*.cs" Exclude="$(FullscreenSource)Custom/TuiDocument.PowerShell.cs" LinkBase="fullscreen" />
+    <Compile Include="$(FullscreenSource)Custom/TuiCommand.cs;$(FullscreenSource)Custom/TuiControlCatalog.cs;$(FullscreenSource)Custom/TuiDataFile.cs;$(FullscreenSource)Custom/TuiEvent.cs;$(FullscreenSource)Custom/TuiJson.cs;$(FullscreenSource)Custom/TuiScriptExporter.cs;$(FullscreenSource)Custom/TuiVisualFactory.cs" LinkBase="fullscreen" />
+    <Compile Include="$(FullscreenSource)Custom/NativeTuiControls.cs;$(FullscreenSource)Custom/NativeTuiControls.Construction.cs;$(FullscreenSource)Custom/NativeTuiControls.Enums.cs;$(FullscreenSource)Custom/NativeTuiControls.Overlays.cs;$(FullscreenSource)Custom/NativeTuiControls.PortableState.cs;$(FullscreenSource)Custom/NativeTuiControls.Schema.cs" LinkBase="fullscreen" />
+    <Compile Include="$(FullscreenSource)Custom/CodeSyntax.cs;$(FullscreenSource)Custom/CodeEditorHighlighting.cs" LinkBase="fullscreen" />
+    <Compile Include="$(FullscreenSource)Charts/Data/GraphKind.cs;$(FullscreenSource)Charts/Data/*.Options.cs;$(FullscreenSource)Charts/Data/ChartLayoutOptions.cs;$(FullscreenSource)Media/ImageProtocol.cs;$(FullscreenSource)Monitoring/MonitorLayoutOptions.cs" LinkBase="fullscreen" />
+    <Compile Include="$(FullscreenSource)Themes/ThemePalette.cs;$(FullscreenSource)Themes/ThemePalette.Colors.cs;$(FullscreenSource)Themes/ThemeCatalog.cs;$(FullscreenSource)Themes/ThemeCatalog.BuiltIn.cs" LinkBase="fullscreen" />
   </ItemGroup>
-  <ItemGroup Condition="'$(DesignerHost)' != 'VSCode'">
-    <Compile Remove="App.VsCode.cs" />
-  </ItemGroup>
+
+  <!-- Put the page and the compiled module together in wwwroot, ready to serve. -->
+  <Target Name="PublishSite" AfterTargets="Publish">
+    <PropertyGroup>
+      <SiteDirectory>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(PublishDir)', 'wwwroot'))</SiteDirectory>
+      <!-- NetWasm imports its adapter from a blob, which the VS Code webview's security policy blocks. Import the same file from disk. -->
+      <BlobImport>importModule:e=>import(e)</BlobImport>
+      <FileImport>importModule:()=>import("./Designer.raw-adapter.mjs")</FileImport>
+    </PropertyGroup>
+    <ItemGroup>
+      <SiteFile Include="wwwroot/**" />
+      <ModuleFile Include="$(PublishDir)browser/**" />
+    </ItemGroup>
+    <RemoveDir Directories="$(SiteDirectory)" />
+    <Copy SourceFiles="@(SiteFile)" DestinationFolder="$(SiteDirectory)%(RecursiveDir)" />
+    <Copy SourceFiles="@(ModuleFile)" DestinationFolder="$(SiteDirectory)browser/%(RecursiveDir)" />
+    <ItemGroup>
+      <RuntimeFile Include="$(SiteDirectory)browser/*.mjs" />
+      <AdapterImport Include="@(RuntimeFile)" Condition="$([System.IO.File]::ReadAllText('%(FullPath)').Contains('$(BlobImport)'))" />
+    </ItemGroup>
+    <Error Condition="'@(AdapterImport->Count())' != '1'" Text="Expected one adapter import in the NetWasm runtime, found @(AdapterImport->Count())." />
+    <PropertyGroup>
+      <AdapterImportPath>@(AdapterImport->'%(FullPath)')</AdapterImportPath>
+      <RuntimeSource>$([System.IO.File]::ReadAllText('$(AdapterImportPath)').Replace('$(BlobImport)', '$(FileImport)'))</RuntimeSource>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(AdapterImportPath)" Lines="$([MSBuild]::Escape('$(RuntimeSource)'))" Overwrite="true" />
+  </Target>
 </Project>
