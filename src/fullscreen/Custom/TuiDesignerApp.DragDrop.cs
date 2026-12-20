@@ -1,22 +1,34 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Text;
 using XenoAtom.Terminal;
 using XenoAtom.Terminal.UI;
 using XenoAtom.Terminal.UI.Controls;
 using XenoAtom.Terminal.UI.Geometry;
 using XenoAtom.Terminal.UI.Input;
+using XenoAtom.Terminal.UI.Rendering;
 using XenoAtom.Terminal.UI.Styling;
 using IOPath = System.IO.Path;
 
 namespace fullscreen.Custom;
 
 public sealed partial class TuiDesignerApp {
-    private sealed class PaletteButton : Button {
-        public PaletteButton(string type) : base(new TextBlock(type) { IsSelectable = false }) {
-            SetStyle(ButtonStyle.Default with { Padding = new(0) });
+    private sealed class PaletteButton(string type, char icon) : Button(new TextBlock(type) { IsSelectable = false }) {
+        public Color Accent { get; set; }
+        protected override void ArrangeCore(in Rectangle finalRect) {
+            // Keep the label aligned between the kind icon and the add action.
+            Content?.Arrange(new Rectangle(finalRect.X + 3, finalRect.Y, Math.Max(0, finalRect.Width - 5), finalRect.Height));
         }
 
-        protected override void ArrangeCore(in Rectangle finalRect) =>
-            Content?.Arrange(finalRect);
+        protected override void RenderOverride(CellBuffer buffer) {
+            if (Bounds.Height == 0) return;
+            var style = GetStyle<ButtonStyle>().Resolve(GetTheme(), IsEnabled, HasFocus,
+                IsHovered, IsPressed && IsHovered, Tone);
+            for (int x = Bounds.X; x < Bounds.Right; x++) buffer.SetCell(x, Bounds.Y, new Rune(' '), style);
+            if (Bounds.Width < 6) return;
+            var accent = style.WithForeground(Accent);
+            buffer.SetCell(Bounds.X + 1, Bounds.Y, new Rune(icon), accent);
+            buffer.SetCell(Bounds.Right - 2, Bounds.Y, new Rune('+'), accent);
+        }
     }
 
     private readonly List<(string Type, Visual Visual)> _palette = [];
@@ -45,7 +57,7 @@ public sealed partial class TuiDesignerApp {
             stack.Children.Add(heading);
             foreach (var control in category.OrderBy(control => control.Name)) {
                 string type = control.Name;
-                var button = new PaletteButton(type).Click(() => Add(type));
+                var button = new PaletteButton(type, CategoryIcon(category.Key)).Click(() => Add(type));
                 button.MinHeight = button.MaxHeight = 1;
                 button.HorizontalAlignment = Align.Stretch;
                 var item = new TooltipHost(button) {
@@ -92,27 +104,38 @@ public sealed partial class TuiDesignerApp {
         foreach (var (category, heading) in _paletteCategories) {
             Color color = CategoryColor(category);
             heading.SetStyle(new TextBlockStyle {
-                Background = color,
-                Foreground = _theme.Background,
+                Background = Color.Mix(_theme.Background, color, 0.18f),
+                Foreground = color,
                 FillBackground = true,
                 TextStyle = TextStyle.Bold
             });
         }
 
+        int index = 0;
         foreach (var (type, visual) in _palette) {
             Color color = CategoryColor(TuiControlCatalog.Get(type).Category);
-            var button = (Button)((TooltipHost)visual).Content!;
-            var normal = _theme.Body.WithForeground(color).WithBackground(Color.Mix(_theme.Background, color, 0.08f));
+            var button = (PaletteButton)((TooltipHost)visual).Content!;
+            button.Accent = color;
+            var normal = _theme.Body.WithBackground(Color.Mix(_theme.Background, _theme.Foreground, index++ % 2 == 0 ? 0.025f : 0.055f));
             var active = normal.WithBackground(Color.Mix(_theme.Background, color, 0.22f));
             button.SetStyle(ButtonStyle.Default with {
-                Padding = new(0),
+                ShowBorder = false,
+                Padding = new(3, 0, 2, 0),
                 Normal = normal,
                 Hovered = active,
                 Focused = active.WithTextStyle(TextStyle.Bold | TextStyle.Underline),
                 Pressed = active.WithTextStyle(TextStyle.Bold)
             });
-            button.Content!.SetStyle(new TextBlockStyle { Foreground = color });
+            button.Content!.SetStyle(new TextBlockStyle { Foreground = _theme.Foreground });
         }
+    }
+
+    private static char CategoryIcon(string category) {
+        string family = category.StartsWith("Native ", StringComparison.Ordinal) ? category[7..] : category;
+        return family.ToLowerInvariant() switch {
+            "application" => '▣', "commands" => '›', "data" => '▦', "display" => '◦',
+            "input" => '⊙', "layout" => '□', "overlay" => '◫', _ => '·'
+        };
     }
 
     private Color CategoryColor(string category) {
@@ -234,7 +257,7 @@ public sealed partial class TuiDesignerApp {
                 }
                 if (layer) {
                     Root.App?.Focus(_layerList);
-                    if (e.UiX == _layerList.Bounds.X + hit.Depth * 2 && hit.Node.Children.Count > 0) {
+                    if (e.UiX == _layerList.Bounds.X + 2 + hit.Depth * 2 && hit.Node.Children.Count > 0) {
                         SetLayerCollapsed(!_collapsedLayers.Contains(hit.Node.Id));
                         e.Handled = true;
                         return;

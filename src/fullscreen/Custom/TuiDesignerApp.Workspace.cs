@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Text;
 using XenoAtom.Terminal;
 using XenoAtom.Terminal.UI;
 using XenoAtom.Terminal.UI.Commands;
@@ -116,6 +117,11 @@ public sealed partial class TuiDesignerApp {
     }
 
     private void ApplySidebarStyles() {
+        _layerList.SetStyle(ListBoxStyle.Default with {
+            MarkerGlyph = new Rune('▌'), Item = _theme.Body,
+            SelectedFocused = _theme.Selected | TextStyle.Bold,
+            SelectedUnfocused = _theme.Body.WithBackground(Color.Mix(_theme.Background, _theme.Accent, 0.26f)) | TextStyle.Bold
+        });
         foreach (var (button, selected) in new[] { (_controlsTab, !_showLayers), (_layersTab, _showLayers) }) {
             button.SetStyle(ButtonStyle.Default with {
                 ShowBorder = false, Padding = new(0), Normal = selected ? _theme.Selected | TextStyle.Bold : _theme.Body,
@@ -213,7 +219,7 @@ public sealed partial class TuiDesignerApp {
 
     private void ResetWorkspace() {
         _preferences.Height = 5;
-        _preferences.SidebarWidth = 24;
+        _preferences.SidebarWidth = TuiDesignerPreferences.DefaultSidebarWidth;
         _preferences.SidebarVisible = true;
         _preferences.Properties = DesignerPropertiesMode.Always;
         _inspectorOpen = true;
@@ -230,8 +236,8 @@ public sealed partial class TuiDesignerApp {
     }
 
     private void UpdatePreviewSize() {
-        int width = _previewColumns == 0 ? 0 : Math.Min(_previewColumns, _previewHost.Bounds.Width);
-        int height = _previewRows == 0 ? 0 : Math.Min(_previewRows, _previewHost.Bounds.Height);
+        int width = _previewColumns == 0 ? 0 : Math.Min(_previewColumns, Math.Max(0, _previewHost.Bounds.Width - 2));
+        int height = _previewRows == 0 ? 0 : Math.Min(_previewRows, Math.Max(0, _previewHost.Bounds.Height - 2));
         if (_previewContent.MinWidth == width && _previewContent.MinHeight == height &&
             _previewContent.MaxWidth == (width == 0 ? int.MaxValue : width) && _previewContent.MaxHeight == (height == 0 ? int.MaxValue : height)) return;
         _previewContent.MinWidth = width;

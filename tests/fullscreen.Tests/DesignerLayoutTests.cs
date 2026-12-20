@@ -70,7 +70,7 @@ public sealed class DesignerLayoutTests {
             ui.Tick();
         }
         Invoke("ResizeSidebar", 8);
-        Assert.AreEqual(32, sidebar.Bounds.Width);
+        Assert.AreEqual(36, sidebar.Bounds.Width);
         Invoke("ToggleFocusPreview");
         Assert.IsFalse(sidebar.IsVisible);
         Assert.IsFalse(inspector.IsVisible);
@@ -82,7 +82,7 @@ public sealed class DesignerLayoutTests {
         Assert.IsTrue(sidebar.IsVisible);
         Assert.IsTrue(inspector.IsVisible);
         Invoke("ResetWorkspace");
-        Assert.AreEqual(24, sidebar.Bounds.Width);
+        Assert.AreEqual(28, sidebar.Bounds.Width);
         Assert.AreEqual(original, designer.Document.ToJson());
         Assert.IsFalse(designer.Dirty);
     }
@@ -129,17 +129,21 @@ public sealed class DesignerLayoutTests {
     }
 
     [TestMethod]
-    public async Task PaletteControlNamesStartAtTheSameColumnAsCategoryHeadingsWithoutPrefixes() {
+    public async Task PaletteRowsReserveSeparateColumnsForCategoryIconsAndAddActions() {
         using var designer = new TuiDesignerApp(TuiDocument.Starter(), (_, _) => { });
         await using var ui = new DesignerUxTests.UiSession(designer.Root, () => designer.Tick());
         var sidebar = Field<Border>(designer, "_sidebar");
         var labels = sidebar.EnumerateVisualsDepthFirst().OfType<TextBlock>().ToArray();
         var heading = labels.Single(label => label.Text == "APPLICATION");
         var control = labels.Single(label => label.Text == "FileBrowser");
-        Assert.AreEqual(heading.Bounds.X, control.Bounds.X);
-        Assert.AreEqual(sidebar.Bounds.X + 1, control.Bounds.X);
+        var row = Assert.IsInstanceOfType<Button>(control.Parent);
+        Assert.AreEqual(heading.Bounds.X + 3, control.Bounds.X);
+        Assert.AreEqual(sidebar.Bounds.X + 1, row.Bounds.X);
         Assert.AreEqual(Field<ScrollViewer>(designer, "_paletteViewport").ViewportWidth, heading.Bounds.Width, "Category color bars must fill the list width.");
-        Assert.IsFalse(labels.Any(label => (label.Text ?? "").StartsWith('＋')));
+        string rendered = ui.ScreenLine(row.Bounds.Y);
+        Assert.AreEqual('▣', rendered[row.Bounds.X + 1]);
+        Assert.AreEqual('+', rendered[row.Bounds.Right - 2]);
+        Assert.Contains("FileBrowser", rendered);
         Assert.IsGreaterThan(0, control.Bounds.Width);
     }
 
@@ -155,21 +159,34 @@ public sealed class DesignerLayoutTests {
             var categories = Field<List<(string Category, Visual Visual)>>(designer, "_paletteCategories");
             var data = categories.Single(item => item.Category == "Data").Visual.GetStyle<TextBlockStyle>();
             var input = categories.Single(item => item.Category == "Input").Visual.GetStyle<TextBlockStyle>();
-            Assert.AreEqual(theme.Success, data.Background);
-            Assert.AreEqual(theme.Warning, input.Background);
+            Assert.AreEqual(Color.Mix(theme.Background, theme.Success, 0.18f), data.Background);
+            Assert.AreEqual(Color.Mix(theme.Background, theme.Warning, 0.18f), input.Background);
             Assert.AreNotEqual(data.Background, input.Background);
-            Assert.AreEqual(theme.Background, data.Foreground);
-            Assert.AreEqual(data.Foreground, input.Foreground);
+            Assert.AreEqual(theme.Success, data.Foreground);
+            Assert.AreEqual(theme.Warning, input.Foreground);
             Assert.IsTrue(data.FillBackground);
             Assert.IsTrue(input.FillBackground);
             foreach (var item in palette) {
                 var category = categories.Single(category => category.Category == TuiControlCatalog.Describe(item.Type).Category);
                 var button = Assert.IsInstanceOfType<Button>(((TooltipHost)item.Visual).Content);
-                Assert.AreEqual(category.Visual.GetStyle<TextBlockStyle>().Background, button.Content!.GetStyle<TextBlockStyle>().Foreground);
+                Assert.AreEqual(theme.Foreground, button.Content!.GetStyle<TextBlockStyle>().Foreground);
                 Assert.AreNotEqual(category.Visual.GetStyle<TextBlockStyle>().TextStyle, button.Content.GetStyle<TextBlockStyle>().TextStyle);
             }
             Assert.AreEqual("DATA", ((TextBlock)categories.Single(item => item.Category == "Data").Visual).Text);
         }
+    }
+
+    [TestMethod]
+    public async Task SelectedRootHasCompleteBorderWithoutObscuringPreviewText() {
+        using var designer = new TuiDesignerApp(TuiDocument.Starter(), (_, _) => { });
+        await using var ui = new DesignerUxTests.UiSession(designer.Root, () => designer.Tick(), 100, 30);
+        var root = Field<CustomTuiApp>(designer, "_preview").Controls["root"];
+        var bounds = root.Bounds;
+        Assert.AreEqual('┏', ui.ScreenLine(bounds.Y - 1)[bounds.X - 1]);
+        Assert.AreEqual('┓', ui.ScreenLine(bounds.Y - 1)[bounds.Right]);
+        Assert.AreEqual('┗', ui.ScreenLine(bounds.Bottom)[bounds.X - 1]);
+        Assert.AreEqual('┛', ui.ScreenLine(bounds.Bottom)[bounds.Right]);
+        Assert.IsTrue(Enumerable.Range(bounds.Y, bounds.Height).Any(y => ui.ScreenLine(y).Contains("Welcome to your TUI", StringComparison.Ordinal)));
     }
 
     [TestMethod]
@@ -215,14 +232,14 @@ public sealed class DesignerLayoutTests {
             var icon = Assert.IsInstanceOfType<TextBlock>(((Button)button.Content!).Content);
             Assert.Contains(icon.Text!, ui.Output, "Every toolbar icon must actually render, including symbols wider than one cell.");
         }
-        Assert.AreEqual(24, sidebar.Bounds.Width);
+        Assert.AreEqual(28, sidebar.Bounds.Width);
         Assert.AreEqual(width, sidebar.Bounds.Right);
         Assert.IsLessThanOrEqualTo(sidebar.Bounds.X, canvas.Bounds.Right);
         Assert.AreEqual(width, properties.Bounds.Width);
         Assert.IsGreaterThanOrEqualTo(canvas.Bounds.Bottom, properties.Bounds.Y);
         Assert.AreEqual(4, properties.Bounds.Height);
         Assert.AreEqual(height, properties.Bounds.Bottom, "No footer may reserve space below the properties panel.");
-        Assert.AreEqual(width - 25, canvas.Bounds.Width);
+        Assert.AreEqual(width - 29, canvas.Bounds.Width);
         Assert.IsTrue(Field<Visual>(designer, "_controlsPanel").IsVisible);
         Assert.IsFalse(Field<Visual>(designer, "_layersPanel").IsVisible, "Controls are the initial sidebar tab.");
         Assert.IsGreaterThanOrEqualTo(8, canvas.Bounds.Height);
@@ -274,10 +291,10 @@ public sealed class DesignerLayoutTests {
             var panel = Field<Padder>(restored, "_inspectorHost");
             Assert.AreEqual(visible, panel.IsVisible);
             Assert.AreEqual(7, TuiDesignerPreferences.Load(path).Height);
-            Assert.AreEqual(28, TuiDesignerPreferences.Load(path).SidebarWidth);
+            Assert.AreEqual(32, TuiDesignerPreferences.Load(path).SidebarWidth);
             Assert.IsFalse(Field<Border>(restored, "_sidebar").IsVisible);
             next.Key(TerminalKey.F2, () => Field<Border>(restored, "_sidebar").IsVisible);
-            Assert.AreEqual(28, Field<Border>(restored, "_sidebar").Bounds.Width);
+            Assert.AreEqual(32, Field<Border>(restored, "_sidebar").Bounds.Width);
             if (!visible) {
                 next.Key(TerminalKey.F3, () => panel.IsVisible && next.App.FocusedElement == Editor(restored, "Id"));
             }

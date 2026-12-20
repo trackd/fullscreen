@@ -17,7 +17,8 @@ internal sealed partial class PreferencesJson : JsonSerializerContext;
 internal sealed class TuiDesignerPreferences {
     public DesignerPropertiesMode Properties { get; set; }
     public int Height { get; set; } = 5;
-    public int SidebarWidth { get; set; } = 24;
+    internal const int DefaultSidebarWidth = 28;
+    public int SidebarWidth { get; set; } = DefaultSidebarWidth;
     public bool SidebarVisible { get; set; } = true;
     internal static string DefaultPath => System.IO.Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
