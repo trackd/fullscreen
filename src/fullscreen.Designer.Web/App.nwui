@@ -156,7 +156,7 @@
                 <div class="preview-size" data-workspace-preview-setting>
                     <label>Terminal theme
                         <select value="@previewTheme" @onchange="e => { previewTheme = e.Value; Refresh(); }">
-                            @foreach (string name in fullscreen.Themes.ThemeCatalog.Names) {
+                            @foreach (string name in PreviewThemes) {
                                 <option value="@name" selected="@(name == previewTheme)">@name</option>
                             }
                         </select>

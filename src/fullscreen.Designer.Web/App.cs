@@ -7,6 +7,7 @@ namespace fullscreen.Designer.Web;
 
 public partial class App {
     private static IReadOnlyList<TuiControlInfo> Controls => TuiControlCatalog.Sorted;
+    private static string[] PreviewThemes { get; } = [.. fullscreen.Themes.ThemeCatalog.Names];
     private const int MaxPreviewDimension = 512;
     private const int MaxPreviewCells = 65_536;
     private const int DefaultCellWidth = 10;
@@ -61,12 +62,12 @@ public partial class App {
         || control.Name.Contains(search, StringComparison.OrdinalIgnoreCase)
         || control.Category.Contains(search, StringComparison.OrdinalIgnoreCase);
 
-    private Stack<TuiNode> SelectionAncestors() {
+    private TuiNode[] SelectionAncestors() {
         var ancestors = new Stack<TuiNode>();
         for (var node = ParentOf(document.Root, selected); node is not null; node = ParentOf(document.Root, node)) {
             ancestors.Push(node);
         }
-        return ancestors;
+        return [.. ancestors];
     }
 
     private void ResizePreview(int nextColumns, int nextRows) {
