@@ -10,7 +10,7 @@ Open the workspace from this directory.
 Show-CodeEditor -Path ./Get-DeploymentReport.ps1, ./README.md -Workspace . -Theme 'Dark Modern'
 ```
 
-- Use **Ctrl+P** to open `config/deployments.json`.
+- Use **Ctrl+P** or **Alt+O** to open `config/deployments.json`.
 - Switch tabs using **Ctrl+PageDown**.
 - Toggle the Markdown preview with **F8**.
 - Reclaim the editor width with **F9**.

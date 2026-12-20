@@ -19,6 +19,7 @@ public sealed class ShowCodeEditorCommand : FullscreenCommand {
     [Parameter] public SwitchParameter UseTab { get; set; }
     [Parameter] public SwitchParameter NoLineNumber { get; set; }
     [Parameter] public SwitchParameter Vim { get; set; }
+    [Parameter] public System.Collections.Hashtable? KeyBindings { get; set; }
     [Parameter] [ValidateRange(1, int.MaxValue)] public int Line { get; set; } = 1;
     [Parameter] [ValidateRange(1, int.MaxValue)] public int Column { get; set; } = 1;
     [Parameter] [ValidateNotNullOrEmpty] public string? Workspace { get; set; }
@@ -73,7 +74,8 @@ public sealed class ShowCodeEditorCommand : FullscreenCommand {
                     throw new ArgumentException("Choose an existing FileSystem workspace directory.");
                 }
             }
-            using var app = new CodeEditorApp(documents, Language, IndentationSize, UseTab.IsPresent, NoLineNumber.IsPresent, PassThru.IsPresent, Line, Column, workspace, Vim.IsPresent);
+            var bindings = new EditorKeyBindings(KeyBindings);
+            using var app = new CodeEditorApp(documents, Language, IndentationSize, UseTab.IsPresent, NoLineNumber.IsPresent, PassThru.IsPresent, Line, Column, workspace, Vim.IsPresent, bindings);
             app.SetCompletionCaller(System.Management.Automation.Runspaces.Runspace.DefaultRunspace, SessionState.LanguageMode);
             FullscreenHost.Run(app, PipelineStopToken, ResolveTheme(), Minimal.IsPresent);
             if (PassThru.IsPresent && app.Accepted) foreach (var buffer in app.Buffers) {

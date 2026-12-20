@@ -105,7 +105,7 @@ public sealed partial class CodeEditorApp {
         _workspacePane.RowDefinitions.Add(new() { Height = GridLength.Star(1) });
         var heading = new HStack(_workspaceHeading, WorkspaceAction("+", "New workspace file", NewWorkspaceFile)) { Spacing = 1 };
         _workspacePane.Cells.Add(new(heading) { Row = 0, Column = 0 });
-        _workspacePane.Cells.Add(new(WorkspaceButton("«", "Minimize workspace (F9)")) { Row = 0, Column = 1 });
+        _workspacePane.Cells.Add(new(WorkspaceButton("«", ShortcutLabel("Minimize workspace", "Workspace"))) { Row = 0, Column = 1 });
         _workspacePane.Cells.Add(new(_workspaceTree) { Row = 1, Column = 0, ColumnSpan = 2 });
         _workspaceLayout.RowDefinitions.Add(new() { Height = GridLength.Star(1) });
         _workspaceLayout.ColumnDefinitions.Add(new() { Width = GridLength.Fixed(WorkspaceWidth) });
@@ -118,7 +118,7 @@ public sealed partial class CodeEditorApp {
         _workspaceRailLayout.RowDefinitions.Add(new() { Height = GridLength.Star(1) });
         _workspaceRailLayout.ColumnDefinitions.Add(new() { Width = GridLength.Fixed(WorkspaceRailWidth) });
         _workspaceRailLayout.ColumnDefinitions.Add(new() { Width = GridLength.Star(1) });
-        _workspaceRailLayout.Cells.Add(new(new VStack(WorkspaceButton("»", "Restore workspace (F9)"))) { Row = 0, Column = 0 });
+        _workspaceRailLayout.Cells.Add(new(new VStack(WorkspaceButton("»", ShortcutLabel("Restore workspace", "Workspace")))) { Row = 0, Column = 0 });
         _workspaceRailLayout.Cells.Add(_railEditorCell);
 
         _workspaceTree.KeyDown((_, args) => {

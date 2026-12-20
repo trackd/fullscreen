@@ -28,6 +28,10 @@ public sealed partial class CodeEditorApp {
             ItemSelectedStyle = theme.Selected, ItemOpenStyle = theme.Selected
         });
         _title.SetStyle(new TextBlockStyle { Foreground = theme.Muted.TryGetForeground(out var muted) ? muted : theme.Foreground });
+        _paletteButton.SetStyle(ButtonStyle.Default with {
+            ShowBorder = false, Padding = new(0), Normal = theme.Body, Hovered = theme.Selected,
+            Focused = theme.Selected | TextStyle.Underline, Pressed = theme.Hot
+        });
     }
 
     private void StyleStatusBar(fullscreen.Themes.ThemePalette theme) {
@@ -53,12 +57,12 @@ public sealed partial class CodeEditorApp {
         _modeButton.SetStyle(ButtonStyle.Default with { ShowBorder = false, Padding = new(1, 0, 1, 0) });
         var mode = new TooltipHost(_modeButton) { TooltipContent = new TextBlock("Toggle Vim bindings"), MaxHeight = 1 };
         foreach (var (label, action, tooltip) in new (TextBlock, Action, string)[] {
-            (_position, () => Active.Editor.OpenGoToLine(), "Go to line (Ctrl+G)"),
+            (_position, () => Active.Editor.OpenGoToLine(), ShortcutLabel("Go to line", "GoToLine")),
             (_indentation, SelectIndentation, "Change indentation"),
             (_encoding, SelectEncoding, "Save with encoding"),
             (_lineEnding, SelectLineEnding, "Change line endings"),
-            (_statusLanguage, SelectLanguage, "Select language (F6)"),
-            (_wrap, ToggleWrap, "Toggle word wrap (Alt+Z)")
+            (_statusLanguage, SelectLanguage, ShortcutLabel("Select language", "Language")),
+            (_wrap, ToggleWrap, ShortcutLabel("Toggle word wrap", "WordWrap"))
         }) {
             var button = new Button(label).Click(action);
             button.SetStyle(ButtonStyle.Default with { ShowBorder = false, Padding = new(0) });

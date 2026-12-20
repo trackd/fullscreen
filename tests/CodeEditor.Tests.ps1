@@ -126,6 +126,17 @@ Export-ModuleMember -Function Get-FullscreenCompletionModuleItem
         $command.OutputType.Type | Should -Be ([System.Management.Automation.PSObject])
         $command.Parameters['PassThru'].ParameterType | Should -Be ([switch])
         $command.Parameters['Vim'].ParameterType | Should -Be ([switch])
+        $command.Parameters['KeyBindings'].ParameterType | Should -Be ([hashtable])
+    }
+
+    It 'Rejects invalid or conflicting shortcuts before opening the editor' -ForEach @(
+        @{ Bindings = @{ MissingAction = 'F2' }; Message = '*Unknown editor shortcut action*' }
+        @{ Bindings = @{ CommandPalette = 'F9' }; Message = '*already assigned*' }
+        @{ Bindings = @{ CommandPalette = 'a' }; Message = '*Invalid or reserved editor shortcut*' }
+        @{ Bindings = @{ CommandPalette = 'F12' }; Message = '*Invalid or reserved editor shortcut*' }
+    ) {
+        { Show-CodeEditor -KeyBindings $Bindings -ErrorAction Stop } |
+            Should -Throw $Message -ErrorId 'FullscreenCodeEditorFailed*'
     }
 
     It 'Rejects multiple text records before starting the editor' {

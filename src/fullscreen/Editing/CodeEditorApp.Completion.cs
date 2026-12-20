@@ -40,13 +40,10 @@ public sealed partial class CodeEditorApp {
 
     private void AddCompletionCommands(Buffer buffer) {
         var editor = buffer.Editor;
-        foreach (var (id, gesture) in new (string, KeyGesture)[] {
-            ("space", new KeyGesture(TerminalKey.Space, TerminalModifiers.Ctrl)),
-            ("character-space", new KeyGesture(' ', TerminalModifiers.Ctrl)),
-            ("control-space", new KeyGesture('\0', TerminalModifiers.Ctrl))
-        }) {
+        int index = 0;
+        foreach (var gesture in _keyBindings.Gestures("Completion")) {
             editor.AddCommand(new Command {
-                Id = "fullscreen.editor.complete." + id, LabelMarkup = "PowerShell completion", Gesture = gesture,
+                Id = "fullscreen.editor.complete." + index++, LabelMarkup = "PowerShell completion", Gesture = gesture,
                 CanExecute = _ => CanComplete(buffer), ConsumesGestureWhenUnavailable = false, Execute = _ => RequestCompletion(true)
             });
         }

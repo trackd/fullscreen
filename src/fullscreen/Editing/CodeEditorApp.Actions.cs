@@ -75,12 +75,18 @@ public sealed partial class CodeEditorApp {
         var commands = new Dictionary<string, Action> {
             ["File: New"] = NewBuffer, ["File: Open"] = Open, ["File: Quick Open"] = QuickOpen,
             ["File: Save"] = () => Save(), ["File: Save As"] = () => Save(true), ["File: Close Buffer"] = CloseBuffer,
+            ["File: Quit"] = RequestClose,
             ["Editor: Go to Line"] = () => Active.Editor.OpenGoToLine(), ["Editor: Find"] = () => Active.Editor.OpenFind(),
+            ["Editor: Replace"] = () => Active.Editor.OpenReplace(), ["Editor: PowerShell Completion"] = () => RequestCompletion(true),
+            ["Editor: Undo"] = () => Active.Vim?.Undo(), ["Editor: Redo"] = () => Active.Vim?.Redo(),
             ["Editor: Format PowerShell"] = FormatPowerShell, ["Editor: Select Language"] = SelectLanguage,
             ["Editor: Indentation"] = SelectIndentation, ["Editor: Encoding"] = SelectEncoding,
             ["Editor: Line Endings"] = SelectLineEnding, ["Editor: Toggle Word Wrap"] = ToggleWrap,
-            ["View: Toggle Workspace"] = ToggleWorkspace, ["View: Markdown Preview"] = TogglePreview
+            ["View: Toggle Workspace"] = ToggleWorkspace, ["View: Markdown Preview"] = TogglePreview,
+            ["View: Toggle Minimal View"] = () => SetMinimal(!_minimal),
+            ["Buffers: Previous"] = () => Switch(-1), ["Buffers: Next"] = () => Switch(1)
         };
+        if (_passThru) commands.Add("File: Return Buffers", Accept);
         Choose("Command Palette", commands.Keys, command => commands[command](), preferredWidth: 72);
     }
 }

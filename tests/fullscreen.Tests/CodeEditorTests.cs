@@ -12,6 +12,65 @@ namespace fullscreen.Tests;
 [TestClass]
 public sealed class CodeEditorTests {
     [TestMethod]
+    [DoNotParallelize]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task CommandPaletteUsesDefaultOrConfiguredShortcutsAndClickableAction(bool customized) {
+        var bindings = customized ? new EditorKeyBindings(new System.Collections.Hashtable {
+            ["CommandPalette"] = new[] { "F2", "F3" }, ["Workspace"] = "F5", ["Minimal"] = "F11"
+        }) : new EditorKeyBindings();
+        using var editor = new CodeEditorApp([new("example")], null, 4, false, false, false, 1, 1,
+            Environment.CurrentDirectory, keyBindings: bindings);
+        var chrome = new fullscreen.Hosting.FullscreenChrome(editor, fullscreen.Themes.ThemePalette.Default);
+        using var backend = new VirtualTerminalBackend(TextWriter.Null, TextWriter.Null, new TerminalSize(100, 24));
+        using var session = Terminal.Open(backend, new TerminalOptions { ImplicitStartInput = true }, force: true);
+        await using var terminal = new TerminalApp(chrome, session.Instance, new TerminalAppOptions { HostKind = TerminalHostKind.Fullscreen });
+        using var driver = new TerminalAppDriver(terminal);
+        void Tick() { editor.Tick(); driver.Tick(TimeSpan.FromMilliseconds(20)); }
+        void AssertPalette(bool expected) {
+            Tick();
+            Assert.AreEqual(expected, driver.Screen.GetText().Contains("Command Palette", StringComparison.Ordinal), driver.Screen.GetText());
+        }
+        driver.Start();
+        try {
+            Tick();
+            driver.SendKey(customized ? TerminalKey.F1 : TerminalKey.F2);
+            AssertPalette(false);
+            driver.SendKey(customized ? TerminalKey.F2 : TerminalKey.F1);
+            AssertPalette(true);
+            driver.SendKey(TerminalKey.Escape);
+            AssertPalette(false);
+            if (customized) driver.SendKey(TerminalKey.F3);
+            else driver.SendKey('p', TerminalModifiers.Alt);
+            AssertPalette(true);
+            driver.SendKey(TerminalKey.Escape);
+            AssertPalette(false);
+            if (!customized) {
+                driver.SendKey('P', TerminalModifiers.Ctrl | TerminalModifiers.Shift);
+                AssertPalette(true);
+                driver.SendKey(TerminalKey.Escape);
+                AssertPalette(false);
+            }
+            var actions = editor.Root.EnumerateVisualsDepthFirst().OfType<Button>().Single(button =>
+                button.Content is TextBlock text && text.Text == "Actions");
+            driver.Click(actions.Bounds.X, actions.Bounds.Y);
+            AssertPalette(true);
+            driver.SendKey(TerminalKey.Escape);
+            AssertPalette(false);
+            driver.SendKey(customized ? TerminalKey.F5 : TerminalKey.F9);
+            Tick();
+            Assert.DoesNotContain("WORKSPACE", driver.Screen.GetText());
+            driver.SendKey(customized ? TerminalKey.F11 : TerminalKey.F4);
+            Tick();
+            Assert.AreEqual(0, editor.Active.Editor.Bounds.Y);
+            driver.SendKey(customized ? TerminalKey.F11 : TerminalKey.F4);
+            Tick();
+            Assert.AreEqual(2, editor.Active.Editor.Bounds.Y);
+        }
+        finally { driver.Stop(); }
+    }
+
+    [TestMethod]
     public void CompletionLayoutReservesSpaceForDetailsAndChoosesLargerSide() {
         var viewport = new XenoAtom.Terminal.UI.Geometry.Rectangle(29, 2, 91, 27);
         var nearTop = CodeEditorApp.CompletionLayout(viewport, 4, 8, 2);

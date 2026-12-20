@@ -21,7 +21,7 @@ Edit files and text in a fullscreen terminal editor with workspace browsing, tab
 
 ```
 Show-CodeEditor [-InputObject <string>] [-Language <string>] [-IndentationSize <int>] [-UseTab]
- [-NoLineNumber] [-Vim] [-Line <int>] [-Column <int>] [-Workspace <string>] [-PassThru] [-Theme <Object>] [-Minimal]
+ [-NoLineNumber] [-Vim] [-KeyBindings <Hashtable>] [-Line <int>] [-Column <int>] [-Workspace <string>] [-PassThru] [-Theme <Object>] [-Minimal]
  [<CommonParameters>]
 ```
 
@@ -29,7 +29,7 @@ Show-CodeEditor [-InputObject <string>] [-Language <string>] [-IndentationSize <
 
 ```
 Show-CodeEditor [-Path] <string[]> [-Language <string>] [-IndentationSize <int>] [-UseTab]
- [-NoLineNumber] [-Vim] [-Line <int>] [-Column <int>] [-Workspace <string>] [-PassThru] [-Theme <Object>] [-Minimal]
+ [-NoLineNumber] [-Vim] [-KeyBindings <Hashtable>] [-Line <int>] [-Column <int>] [-Workspace <string>] [-PassThru] [-Theme <Object>] [-Minimal]
  [<CommonParameters>]
 ```
 
@@ -40,7 +40,7 @@ This cmdlet has the following aliases,
 
 ## DESCRIPTION
 
-Open up to 16 files or start with an empty editor. The workspace sidebar browses the current directory or the directory supplied with Workspace. Open files from the tree or use Ctrl+P to find them by name. Switch between tabs with the mouse or Ctrl+PageUp and Ctrl+PageDown. Tabs show unsaved changes. Press F9 or click the workspace collapse control to reclaim screen space.
+Open up to 16 files or start with an empty editor. The workspace sidebar browses the current directory or the directory supplied with Workspace. Open files from the tree or use Ctrl+P or Alt+O to find them by name. Switch between tabs with the mouse or Ctrl+PageUp and Ctrl+PageDown. Tabs show unsaved changes. Press F9 or click the workspace collapse control to reclaim screen space.
 
 PowerShell, C# and JSON have built-in syntax highlighting. Install the optional TextMate module for more languages. The editor detects the language from each filename. Press F6 to change it, or F8 to toggle the rendered preview for a Markdown file.
 
@@ -54,8 +54,8 @@ Common shortcuts and actions:
 | Ctrl+Shift+S | Save as a new file |
 | Ctrl+Q | Close the editor |
 | Ctrl+W | Close the active tab |
-| Ctrl+P | Quick Open |
-| Ctrl+Shift+P | Command palette |
+| Ctrl+P / Alt+O | Quick Open |
+| F1 / Alt+P / Ctrl+Shift+P | Command palette |
 | Ctrl+F / Ctrl+H | Find / Replace |
 | Ctrl+G | Go to line |
 | Ctrl+Z / Ctrl+Y | Undo / Redo |
@@ -65,7 +65,9 @@ Common shortcuts and actions:
 | F8 | Toggle Markdown preview |
 | F9 | Toggle workspace sidebar |
 
-Click the status bar to go to a line, change indentation, save encoding, line endings, language or word wrap. Menus are also accessible with F10 or by right-clicking the editor.
+Click Actions in the editor header to open the command palette. Click the status bar to go to a line, change indentation, save encoding, line endings, language or word wrap. Menus are also accessible with F10 or by right-clicking the editor.
+
+Terminal hosts can intercept shortcuts. VS Code may handle F1, Ctrl+Shift+P, Ctrl+P, Ctrl+F, Ctrl+G, Ctrl+Space and other keys itself. Contour also uses Ctrl+Shift+P for its command palette. Ctrl+W and Ctrl+PageUp or Ctrl+PageDown can conflict with terminal tab actions, and Ctrl+S or Ctrl+Q may be used for terminal flow control. Use Actions, the menus, or KeyBindings to choose shortcuts that your terminal forwards. In VS Code, the terminal.integrated.commandsToSkipShell setting controls which VS Code commands take priority.
 
 Use the Vim switch to start in Normal mode, or click the mode indicator to toggle Vim editing. In Normal mode, i enters Insert mode and Escape returns to Normal mode. Movement, editing and undo bindings include h/j/k/l, w/b, gg/G, x, dd, yy, p and u. PowerShell suggestions are available in Insert mode.
 
@@ -136,7 +138,46 @@ $result.Text
 Show-CodeEditor -Path ./build.ps1 -Vim
 ```
 
+### Example 8: Customize shortcuts for your terminal
+
+Replace the command palette and Quick Open shortcuts for this session. Keep the same choices across invocations by assigning the hashtable to `$PSDefaultParameterValues['Show-CodeEditor:KeyBindings']` in your PowerShell profile.
+
+```powershell
+$bindings = @{
+    CommandPalette = @('Alt+P', 'F2')
+    QuickOpen = 'Alt+O'
+    Find = 'Alt+F'
+    Quit = 'Alt+Q'
+}
+Show-CodeEditor -Workspace . -KeyBindings $bindings
+```
+
 ## PARAMETERS
+
+### -KeyBindings
+
+Override the default editor shortcuts with a hashtable of action names and key combinations. A value can be a single string or an array of strings for alternative shortcuts. An empty string, empty array or null disables an action's shortcut. The Minimal action must retain a shortcut so the full interface can be restored. Actions remain accessible through the menus or command palette.
+
+Supported action names are CommandPalette, QuickOpen, New, Open, Save, SaveAs, CloseBuffer, Quit, PreviousBuffer, NextBuffer, Return, Completion, Find, Replace, GoToLine, Language, Format, MarkdownPreview, Workspace, WordWrap, Menu, ContextMenu and Minimal. Return applies when PassThru is set. Menu and ContextMenu open the menu bar and editor context menu.
+
+Use F1–F11, modified letters or digits, Ctrl+Space, Ctrl+Enter, Ctrl+PageUp or Ctrl+PageDown. Shortcut names and action names are case-insensitive. Duplicate and reserved shortcuts produce an error. Standard text editing keys, Vim navigation, completion navigation and F12 diagnostics keep their usual behavior.
+
+```yaml
+Type: System.Collections.Hashtable
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
+```
 
 ### -Vim
 
@@ -267,7 +308,7 @@ HelpMessage: ''
 
 ### -Minimal
 
-Hide the workspace sidebar, tabs, menus and status row so the editor fills the terminal. F4 toggles this view.
+Hide the workspace sidebar, tabs, menus and status row so the editor fills the terminal. F4 toggles this view by default. Change the Minimal shortcut with KeyBindings.
 
 ```yaml
 Type: System.Management.Automation.SwitchParameter

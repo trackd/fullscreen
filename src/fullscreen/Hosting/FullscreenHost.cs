@@ -21,6 +21,7 @@ public interface IFullscreenApp : IDisposable {
             surface.Minimal = minimal;
         }
     }
+    bool HandlesMinimalShortcut => false;
 
     /// <summary>Applies the supplied palette to the application&apos;s root visual.</summary>
     /// <param name="theme">The palette used by the application.</param>
@@ -58,7 +59,7 @@ public static class FullscreenHost {
             app.SetMinimal(minimal);
             var root = new FullscreenChrome(app, theme ?? Themes.ThemePalette.Default);
             app.Root.KeyDown((_, e) => {
-                if (!e.Handled && e.Key == TerminalKey.F4) {
+                if (!app.HandlesMinimalShortcut && !e.Handled && e.Key == TerminalKey.F4 && e.Modifiers == TerminalModifiers.None) {
                     minimal = !minimal;
                     app.SetMinimal(minimal);
                     e.Handled = true;
