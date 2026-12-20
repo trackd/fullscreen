@@ -89,7 +89,7 @@ public sealed class NativeCatalogTests {
         (string Name, Color? Color)[] expected = [.. theme.GetType().GetProperties()
             .Where(property => property.PropertyType == typeof(Color?) && property.GetIndexParameters().Length == 0)
             .Select(property => (property.Name, (Color?)property.GetValue(theme)))];
-        (string Name, Color? Color)[] actual = [.. fullscreen.Designer.Web.ThemeColors.Of(theme)];
+        (string Name, Color? Color)[] actual = [.. fullscreen.Custom.ThemeColors.Of(theme)];
         CollectionAssert.AreEqual(expected, actual);
     }
 

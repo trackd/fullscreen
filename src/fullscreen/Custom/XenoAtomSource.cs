@@ -2,14 +2,13 @@ using System.Collections;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
-using fullscreen.Custom;
 using fullscreen.Themes;
 using XenoAtom.Terminal.UI;
 using XenoAtom.Terminal.UI.Controls;
 using XenoAtom.Terminal.UI.Geometry;
 using XenoAtom.Terminal.UI.Styling;
 
-namespace fullscreen.Designer.Web;
+namespace fullscreen.Custom;
 
 internal sealed partial class XenoAtomSource(TuiDocument document, ThemePalette palette) {
     private readonly StringBuilder source = new();

@@ -54,8 +54,8 @@ public sealed partial class TuiDesignerApp {
 
             var rect = control.Bounds;
             var style = _owner._theme.AccentStyle;
-            void Cell(int x, int y, char value) {
-                if (Bounds.Contains(x, y)) {
+            void Cell(int x, int y, char value, bool dropMarker = false) {
+                if (Bounds.Contains(x, y) && (dropMarker || !rect.Contains(x, y))) {
                     buffer.SetCell(x, y, new Rune(value), style);
                 }
             }
@@ -65,13 +65,13 @@ public sealed partial class TuiDesignerApp {
                 if (horizontal) {
                     int x = _owner._dropAfter ? rect.Right - 1 : rect.X;
                     for (int y = rect.Y; y < rect.Bottom; y++) {
-                        Cell(x, y, '│');
+                        Cell(x, y, '│', dropMarker: true);
                     }
                 }
                 else {
                     int y = _owner._dropAfter ? rect.Bottom - 1 : rect.Y;
                     for (int x = rect.X; x < rect.Right; x++) {
-                        Cell(x, y, '─');
+                        Cell(x, y, '─', dropMarker: true);
                     }
                 }
 

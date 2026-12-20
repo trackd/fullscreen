@@ -1,10 +1,9 @@
 using System.Collections;
 using System.Globalization;
-using fullscreen.Custom;
 using XenoAtom.Terminal.UI.Controls;
 using XenoAtom.Terminal.UI.Styling;
 
-namespace fullscreen.Designer.Web;
+namespace fullscreen.Custom;
 
 internal sealed partial class XenoAtomSource {
     private static void AddInitialProperties(TuiNode node, Type type, ControlInitializer initializer, object? state) {

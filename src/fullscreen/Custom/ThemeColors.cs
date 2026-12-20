@@ -1,7 +1,7 @@
 using XenoAtom.Terminal.UI;
 using XenoAtom.Terminal.UI.Styling;
 
-namespace fullscreen.Designer.Web;
+namespace fullscreen.Custom;
 
 /// <summary>The Theme colors written to generated C#, in declaration order.</summary>
 internal static class ThemeColors {

@@ -24,7 +24,6 @@
 
   <ItemGroup>
     <Compile Include="../../src/fullscreen.Designer.Web/LayoutImport.cs" Link="LayoutImport.cs" />
-    <Compile Include="../../src/fullscreen.Designer.Web/ThemeColors.cs" Link="ThemeColors.cs" />
     <Using Include="Microsoft.VisualStudio.TestTools.UnitTesting" />
   </ItemGroup>
 

@@ -144,6 +144,7 @@ public sealed partial class TuiDesignerApp {
         };
         _title.SetStyle(textBox);
         _paletteSearch.SetStyle(textBox);
+        _layerSearch.SetStyle(textBox);
         foreach (var editor in _editors.Values) {
             if (editor is TextBox input) {
                 input.SetStyle(textBox);
@@ -333,6 +334,7 @@ public sealed partial class TuiDesignerApp {
             _dirty = true;
             _rows = Flatten(Document.Root);
             _tree.Items[_selection] = new string(' ', _rows[_selection].Depth * 2) + node.Type + " · " + node.Id;
+            RefreshLayers(revealSelection: true);
             LoadFields();
             RefreshPreview();
             UpdateHeading();
@@ -362,19 +364,19 @@ public sealed partial class TuiDesignerApp {
     }
 
     private void TogglePane(bool inspector) {
-        if (inspector) {
-            _inspectorOpen = true;
+        if (!inspector) {
+            ShowControls();
+            return;
         }
-        else {
-            _paletteOpen = true;
-        }
+        _focusPreview = false;
+        _inspectorOpen = true;
 
         UpdatePanes();
         if (_minimal) {
             return;
         }
 
-        Visual target = inspector ? _propertyGroup == "Document" ? _title : _propertyGroup == "Content" ? _editors["Id"] : _editors.First(pair => _propertyRows[pair.Key].IsVisible).Value : _paletteSearch;
+        Visual target = _propertyGroup == "Document" ? _title : _propertyGroup == "Content" ? _editors["Id"] : _editors.FirstOrDefault(pair => _propertyRows[pair.Key].IsVisible).Value ?? _groupButtons[_propertyGroup];
         Root.App?.Focus(target);
     }
 
@@ -387,6 +389,7 @@ public sealed partial class TuiDesignerApp {
         }
 
         _propertyViewport.VerticalOffset = 0;
+        RefreshLayers(revealSelection: true);
         UpdatePanes();
     }
 
@@ -394,8 +397,6 @@ public sealed partial class TuiDesignerApp {
         _inspectorOpen = false;
         UpdatePanes();
         if (!_minimal) {
-            _paletteOpen = true;
-            UpdatePanes();
             Root.App?.Focus(_previewHost);
         }
     }
@@ -413,6 +414,7 @@ public sealed partial class TuiDesignerApp {
         }
 
         var layout = (Grid)Root;
+        if (_paneWidth != width) UpdateToolbar(width);
         _inspectorExtent = _propertyViewport.Content!.DesiredSize.Height;
         _inspectorChrome = 1 + Math.Max(1, _propertyGroups.DesiredSize.Height);
         int minimumHeight = _inspectorChrome + 2;
@@ -427,14 +429,14 @@ public sealed partial class TuiDesignerApp {
         }
 
         for (int i = 0; i < 3; i++) {
-            bool visible = i == 1 || !_minimal && (i != 2 || _inspectorOpen);
+            bool visible = i == 1 || !_minimal && (i != 2 || _inspectorOpen && !_focusPreview);
             layout.Cells[i].Content!.IsVisible = visible;
             layout.RowDefinitions[i].Height = !visible ? GridLength.Fixed(0) : i == 1 ? GridLength.Star(1) : GridLength.Fixed(i == 2 ? inspectorHeight : 1);
         }
 
-        bool palette = !_minimal && _paletteOpen;
+        bool palette = !_minimal && !_focusPreview && _paletteOpen;
         _sidebar.IsVisible = palette;
-        _panes.ColumnDefinitions[1].Width = GridLength.Fixed(palette ? 20 : 0);
+        _panes.ColumnDefinitions[1].Width = GridLength.Fixed(palette ? Math.Min(_preferences.SidebarWidth, Math.Max(20, width / 2)) : 0);
         _panes.ColumnGap = palette ? 1 : 0;
         _paneWidth = width;
         _paneHeight = Root.Bounds.Height;

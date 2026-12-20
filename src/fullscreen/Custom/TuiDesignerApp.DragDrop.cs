@@ -128,18 +128,18 @@ public sealed partial class TuiDesignerApp {
         };
     }
 
-    private void UpdatePalette() {
+    private void UpdatePalette(bool force = false) {
         string query = _paletteSearch.Text?.Trim() ?? "";
-        if (query == _paletteQuery) {
+        if (!force && query == _paletteQuery) {
             return;
         }
 
         _paletteQuery = query;
         foreach (var item in _palette) {
             var info = TuiControlCatalog.Get(item.Type);
-            item.Visual.IsVisible = item.Type.Contains(query, StringComparison.OrdinalIgnoreCase)
+            item.Visual.IsVisible = (!_nativeOnly || NativeTuiControls.Contains(item.Type)) && (item.Type.Contains(query, StringComparison.OrdinalIgnoreCase)
                 || info.Category.Contains(query, StringComparison.OrdinalIgnoreCase)
-                || info.Description.Contains(query, StringComparison.OrdinalIgnoreCase);
+                || info.Description.Contains(query, StringComparison.OrdinalIgnoreCase));
         }
 
         foreach (var category in _paletteCategories) {
@@ -148,7 +148,8 @@ public sealed partial class TuiDesignerApp {
 
         _paletteEmpty.IsVisible = !_palette.Any(item => item.Visual.IsVisible);
         int matches = _palette.Count(item => item.Visual.IsVisible);
-        _paletteHeading.Text = query.Length == 0 ? "CONTROLS · " + _palette.Count : $"FOUND · {matches}/{_palette.Count}";
+        int total = _nativeOnly ? _palette.Count(item => NativeTuiControls.Contains(item.Type)) : _palette.Count;
+        _paletteHeading.Text = query.Length == 0 ? (_nativeOnly ? "NATIVE · " : "CONTROLS · ") + total : $"FOUND · {matches}/{total}";
         ((ScrollViewer)_paletteViewport).VerticalOffset = 0;
     }
 
@@ -176,21 +177,32 @@ public sealed partial class TuiDesignerApp {
         int x,
         int y
     ) =>
-        !Inside(_previewHost, x, y) ? null : _rows.Where(row => _preview.Controls.TryGetValue(row.Node.Id, out var control) && Inside(control, x, y)).OrderByDescending(row => row.Depth).FirstOrDefault() ?? _rows[0];
+        !Inside(_previewContent, x, y) ? null : _rows.Where(row => _preview.Controls.TryGetValue(row.Node.Id, out var control) && Inside(control, x, y)).OrderByDescending(row => row.Depth).FirstOrDefault() ?? _rows[0];
     private bool IsCanvasSource(object? source) =>
         BelongsTo(source, _previewHost) || ReferenceEquals(source, _panes.Cells[0]);
+
+    private Row? HitLayer(int x, int y) {
+        if (!Inside(_layerList, x, y)) return null;
+        int index = _layerList.Scroll.OffsetY + y - _layerList.Bounds.Y;
+        return index >= 0 && index < _visibleLayers.Count ? _rows[_visibleLayers[index]] : null;
+    }
+
+    private bool SelectDesignerRow(int selection) {
+        if (!ApplyProperties()) return false;
+        _selection = selection;
+        _tree.SelectedIndex = selection;
+        SelectionChanged();
+        LoadFields();
+        _markers?.Refresh();
+        return true;
+    }
+
     private void InstallDragAndDrop() {
         Root.PointerPressed((_, e) => {
+            if (_interactPreview && IsCanvasSource(e.OriginalSource)) return;
             if (e.RoutingPhase == RoutingPhase.Preview && e.Button == TerminalMouseButton.Right
-                && IsCanvasSource(e.OriginalSource)
-                && HitPreview(e.UiX, e.UiY) is { } context) {
-                int selection = _rows.IndexOf(context);
-                if (ApplyProperties()) {
-                    _selection = selection;
-                    _tree.SelectedIndex = _selection;
-                    SelectionChanged();
-                    LoadFields();
-                    _markers?.Refresh();
+                && (HitLayer(e.UiX, e.UiY) ?? (IsCanvasSource(e.OriginalSource) ? HitPreview(e.UiX, e.UiY) : null)) is { } context) {
+                if (SelectDesignerRow(_rows.IndexOf(context))) {
                     ShowActions(e.UiX, e.UiY);
                 }
 
@@ -214,20 +226,22 @@ public sealed partial class TuiDesignerApp {
                     e.Handled = true;
                 }
             }
-            else if (IsCanvasSource(e.OriginalSource) && HitPreview(e.UiX, e.UiY) is { } hit) {
-                int selection = _rows.IndexOf(hit);
-                if (!ApplyProperties()) {
+            else if ((HitLayer(e.UiX, e.UiY) ?? (IsCanvasSource(e.OriginalSource) ? HitPreview(e.UiX, e.UiY) : null)) is { } hit) {
+                bool layer = Inside(_layerList, e.UiX, e.UiY);
+                if (!SelectDesignerRow(_rows.IndexOf(hit))) {
                     e.Handled = true;
                     return;
                 }
-
-                _selection = selection;
-                _tree.SelectedIndex = _selection;
-                SelectionChanged();
-                LoadFields();
-                _markers?.Refresh();
+                if (layer) {
+                    Root.App?.Focus(_layerList);
+                    if (e.UiX == _layerList.Bounds.X + hit.Depth * 2 && hit.Node.Children.Count > 0) {
+                        SetLayerCollapsed(!_collapsedLayers.Contains(hit.Node.Id));
+                        e.Handled = true;
+                        return;
+                    }
+                }
                 _dragId = _rows[_selection].Node.Id;
-                _status.Text = "Selected " + _dragId + " · drag to move · edit properties at left";
+                _status.Text = "Selected " + _dragId + " · drag to move · edit properties below";
                 e.Handled = true;
             }
         });
@@ -241,11 +255,10 @@ public sealed partial class TuiDesignerApp {
             }
 
             if (_dragging) {
-                var target = HitPreview(e.UiX, e.UiY);
+                var target = HitPreview(e.UiX, e.UiY) ?? HitLayer(e.UiX, e.UiY);
                 _dropId = target?.Node.Id;
                 if (target is not null) {
-                    var visual = _preview.Controls[target.Node.Id];
-                    _dropAfter = target.Parent?.Type == "HStack" ? e.UiX >= visual.Bounds.X + visual.Bounds.Width / 2 : e.UiY >= visual.Bounds.Y + visual.Bounds.Height / 2;
+                    _dropAfter = HitLayer(e.UiX, e.UiY) is not null || DropAfter(target, e.UiX, e.UiY);
                 }
 
                 _status.Text = target is not null ? "Drop " + (_dragType ?? _dragId) +
@@ -256,14 +269,13 @@ public sealed partial class TuiDesignerApp {
             e.Handled = true;
         });
         Root.PointerReleased((_, e) => {
-            if (e.RoutingPhase != RoutingPhase.Preview || e.Button != TerminalMouseButton.Left) {
+            if (e.RoutingPhase != RoutingPhase.Preview || e.Button != TerminalMouseButton.Left || _dragType is null && _dragId is null) {
                 return;
             }
 
             bool moved = _dragging || Math.Abs(e.UiX - _dragX) + Math.Abs(e.UiY - _dragY) >= 2;
-            if (moved && HitPreview(e.UiX, e.UiY) is { } target) {
-                var visual = _preview.Controls[target.Node.Id];
-                bool after = target.Parent?.Type == "HStack" ? e.UiX >= visual.Bounds.X + visual.Bounds.Width / 2 : e.UiY >= visual.Bounds.Y + visual.Bounds.Height / 2;
+            if (moved && (HitPreview(e.UiX, e.UiY) ?? HitLayer(e.UiX, e.UiY)) is { } target) {
+                bool after = HitLayer(e.UiX, e.UiY) is not null || DropAfter(target, e.UiX, e.UiY);
                 Place(_dragType, _dragId, target.Node.Id, after);
             }
             else if (!moved && _dragType is not null) {
@@ -278,6 +290,11 @@ public sealed partial class TuiDesignerApp {
             _dragging = false;
             _markers?.Refresh();
         });
+    }
+
+    private bool DropAfter(Row target, int x, int y) {
+        var visual = _preview.Controls[target.Node.Id];
+        return target.Parent?.Type == "HStack" ? x >= visual.Bounds.X + visual.Bounds.Width / 2 : y >= visual.Bounds.Y + visual.Bounds.Height / 2;
     }
 
     /// <summary>Drop inserts into containers or before/after a sibling. Invalid drops leave the document intact.</summary>

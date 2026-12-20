@@ -19,6 +19,116 @@ public sealed class DesignerLayoutTests {
         designer.Root.EnumerateVisualsDepthFirst().OfType<Button>().Single(button => button.Content is TextBlock label && label.Text == text);
 
     [TestMethod]
+    public async Task LayersSearchSelectsControlsAndCollapsesBranchesWithoutEditing() {
+        using var designer = new TuiDesignerApp(TuiDocument.Starter(), (_, _) => { });
+        await using var ui = new DesignerUxTests.UiSession(designer.Root, () => designer.Tick());
+        var layers = Field<ListBox<string>>(designer, "_layerList");
+        var search = Field<TextBox>(designer, "_layerSearch");
+        ui.Key(TerminalKey.F6, () => ui.App.FocusedElement == search);
+        Assert.HasCount(4, layers.Items);
+        ui.App.Focus(layers);
+        ui.Key(TerminalKey.Left, () => layers.Items.Count == 1);
+        ui.Key(TerminalKey.Right, () => layers.Items.Count == 4);
+        search.Text = "submit";
+        ui.Tick();
+        Assert.HasCount(2, layers.Items);
+        layers.SelectedIndex = 1;
+        ui.Tick();
+        Assert.AreEqual("submit", ((TextBox)Editor(designer, "Id")).Text);
+        Assert.AreEqual(3, designer.Tree.SelectedIndex);
+        Assert.IsFalse(designer.Dirty);
+        search.Text = "";
+        ui.Tick();
+        int x = layers.Bounds.X + 8, y = layers.Bounds.Y;
+        ui.Mouse(TerminalMouseKind.Down, TerminalMouseButton.Left, x, y + 1,
+            () => designer.Tree.SelectedIndex == 1);
+        ui.Mouse(TerminalMouseKind.Move, TerminalMouseButton.Left, x + 3, y + 2,
+            () => Field<string>(designer, "_dropId") == "name");
+        ui.Mouse(TerminalMouseKind.Up, TerminalMouseButton.Left, x + 3, y + 2,
+            () => designer.Document.Root.Children[1].Id == "heading");
+        designer.Undo();
+        Assert.IsFalse(designer.Dirty);
+        layers.SelectedIndex = 2;
+        ui.Tick();
+        ui.App.Focus(layers);
+        ui.Key(TerminalKey.Up, () => designer.Document.Root.Children[0].Id == "name", TerminalModifiers.Shift);
+        designer.Undo();
+        Assert.IsFalse(designer.Dirty);
+        ui.Key(TerminalKey.F2, () => Field<Visual>(designer, "_controlsPanel").IsVisible);
+        Assert.IsFalse(Field<Visual>(designer, "_layersPanel").IsVisible);
+    }
+
+    [TestMethod]
+    public async Task PreviewFocusAndWorkspaceResetPreserveTheLayout() {
+        using var designer = new TuiDesignerApp(TuiDocument.Starter(), (_, _) => { });
+        await using var ui = new DesignerUxTests.UiSession(designer.Root, () => designer.Tick());
+        string original = designer.Document.ToJson();
+        var sidebar = Field<Border>(designer, "_sidebar");
+        var inspector = Field<Padder>(designer, "_inspectorHost");
+        void Invoke(string name, params object[] arguments) {
+            typeof(TuiDesignerApp).GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(designer, arguments);
+            ui.Tick();
+        }
+        Invoke("ResizeSidebar", 8);
+        Assert.AreEqual(32, sidebar.Bounds.Width);
+        Invoke("ToggleFocusPreview");
+        Assert.IsFalse(sidebar.IsVisible);
+        Assert.IsFalse(inspector.IsVisible);
+        Invoke("SetPreviewSize", 60, 20);
+        Assert.AreEqual(60, Field<Padder>(designer, "_previewContent").Bounds.Width);
+        Assert.AreEqual(20, Field<Padder>(designer, "_previewContent").Bounds.Height);
+        Invoke("SetPreviewTheme", "Light Modern");
+        Invoke("ToggleFocusPreview");
+        Assert.IsTrue(sidebar.IsVisible);
+        Assert.IsTrue(inspector.IsVisible);
+        Invoke("ResetWorkspace");
+        Assert.AreEqual(24, sidebar.Bounds.Width);
+        Assert.AreEqual(original, designer.Document.ToJson());
+        Assert.IsFalse(designer.Dirty);
+    }
+
+    [TestMethod]
+    public async Task PreviewInteractionEditsOnlySandboxState() {
+        using var designer = new TuiDesignerApp(TuiDocument.Starter(), (_, _) => { });
+        await using var ui = new DesignerUxTests.UiSession(designer.Root, () => designer.Tick());
+        string original = designer.Document.ToJson();
+        typeof(TuiDesignerApp).GetMethod("ToggleInteraction", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(designer, null);
+        ui.Tick();
+        var input = designer.Preview.EnumerateVisualsDepthFirst().OfType<TextBox>().Single();
+        ui.App.Focus(input);
+        ui.Text("!", () => (input.Text ?? "").Contains('!'));
+        Assert.AreEqual(original, designer.Document.ToJson());
+        ui.Key(TerminalKey.Escape, () => !Field<bool>(designer, "_interactPreview"));
+        Assert.AreEqual("World", designer.Preview.EnumerateVisualsDepthFirst().OfType<TextBox>().Single().Text);
+        Assert.IsFalse(designer.Dirty);
+    }
+
+    [TestMethod]
+    public async Task SearchableTemplatesUseSharedResourcesAndUndoRestoresTheDraft() {
+        using var designer = new TuiDesignerApp(TuiDocument.Starter(), (_, _) => { });
+        await using var ui = new DesignerUxTests.UiSession(designer.Root, () => designer.Tick());
+        string original = designer.Document.ToJson();
+        ui.Key(TerminalKey.F8, () => Field<TextBox>(designer, "_templateSearch") is not null);
+        var search = Field<TextBox>(designer, "_templateSearch");
+        var list = Field<ListBox<string>>(designer, "_templateList");
+        search.Text = "Studio mixer";
+        ui.Tick();
+        Assert.HasCount(1, list.Items);
+        ui.Key(TerminalKey.Enter, () => designer.Document.Title == "Studio mixer");
+        Assert.IsTrue(designer.Dirty);
+        designer.Undo();
+        Assert.AreEqual(original, designer.Document.ToJson());
+        Assert.IsFalse(designer.Dirty);
+        foreach (var template in TuiDesignerTemplates.Templates.Concat(TuiDesignerTemplates.NativeTemplates)) {
+            Assert.IsNotNull(TuiDesignerTemplates.ReadTemplate(template).Root, template.Name);
+            if (template.Native) {
+                string source = XenoAtomSource.Generate(TuiDesignerTemplates.ReadTemplate(template), ThemePalette.Default);
+                Assert.Contains("#:package XenoAtom.Terminal.UI@", source, template.Name);
+            }
+        }
+    }
+
+    [TestMethod]
     public async Task PaletteControlNamesStartAtTheSameColumnAsCategoryHeadingsWithoutPrefixes() {
         using var designer = new TuiDesignerApp(TuiDocument.Starter(), (_, _) => { });
         await using var ui = new DesignerUxTests.UiSession(designer.Root, () => designer.Tick());
@@ -96,8 +206,8 @@ public sealed class DesignerLayoutTests {
         Assert.AreEqual(1, canvas.Bounds.Y, "The entire header must occupy exactly one row, even with a long filename.");
         var heading = Field<TextBlock>(designer, "_heading");
         Assert.AreEqual(1, heading.Bounds.Height);
-        var headerButtons = designer.Root.EnumerateVisualsDepthFirst().OfType<TooltipHost>().Where(host => host.Bounds.Y == 0).ToArray();
-        Assert.HasCount(8, headerButtons);
+        var headerButtons = designer.Root.EnumerateVisualsDepthFirst().OfType<TooltipHost>().Where(host => host.Bounds.Y == 0 && host.Bounds.Height == 1).ToArray();
+        Assert.HasCount(10, headerButtons);
         foreach (var button in headerButtons) {
             Assert.AreEqual(0, button.Bounds.Y);
             Assert.AreEqual(1, button.Bounds.Height);
@@ -105,15 +215,16 @@ public sealed class DesignerLayoutTests {
             var icon = Assert.IsInstanceOfType<TextBlock>(((Button)button.Content!).Content);
             Assert.Contains(icon.Text!, ui.Output, "Every toolbar icon must actually render, including symbols wider than one cell.");
         }
-        Assert.AreEqual(20, sidebar.Bounds.Width);
+        Assert.AreEqual(24, sidebar.Bounds.Width);
         Assert.AreEqual(width, sidebar.Bounds.Right);
         Assert.IsLessThanOrEqualTo(sidebar.Bounds.X, canvas.Bounds.Right);
         Assert.AreEqual(width, properties.Bounds.Width);
         Assert.IsGreaterThanOrEqualTo(canvas.Bounds.Bottom, properties.Bounds.Y);
         Assert.AreEqual(4, properties.Bounds.Height);
         Assert.AreEqual(height, properties.Bounds.Bottom, "No footer may reserve space below the properties panel.");
-        Assert.AreEqual(width - 21, canvas.Bounds.Width);
-        Assert.IsFalse(designer.Root.EnumerateVisualsDepthFirst().Contains(designer.Tree), "The sidebar is a control palette, not a layout tree.");
+        Assert.AreEqual(width - 25, canvas.Bounds.Width);
+        Assert.IsTrue(Field<Visual>(designer, "_controlsPanel").IsVisible);
+        Assert.IsFalse(Field<Visual>(designer, "_layersPanel").IsVisible, "Controls are the initial sidebar tab.");
         Assert.IsGreaterThanOrEqualTo(8, canvas.Bounds.Height);
         Assert.IsFalse(designer.Dirty, "View layout must not modify the document.");
     }
@@ -152,6 +263,8 @@ public sealed class DesignerLayoutTests {
                 await using var ui = new DesignerUxTests.UiSession(designer.Root, () => designer.Tick());
                 designer.SetPropertiesMode(Enum.Parse<DesignerPropertiesMode>(mode));
                 typeof(TuiDesignerApp).GetMethod("ResizeInspector", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(designer, [2]);
+                typeof(TuiDesignerApp).GetMethod("ResizeSidebar", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(designer, [4]);
+                typeof(TuiDesignerApp).GetMethod("ToggleSidebar", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(designer, null);
                 Assert.IsFalse(designer.Dirty);
             }
             using var restored = new TuiDesignerApp(TuiDocument.Starter(), (_, _) => { }, preferencesPath: path);
@@ -161,6 +274,10 @@ public sealed class DesignerLayoutTests {
             var panel = Field<Padder>(restored, "_inspectorHost");
             Assert.AreEqual(visible, panel.IsVisible);
             Assert.AreEqual(7, TuiDesignerPreferences.Load(path).Height);
+            Assert.AreEqual(28, TuiDesignerPreferences.Load(path).SidebarWidth);
+            Assert.IsFalse(Field<Border>(restored, "_sidebar").IsVisible);
+            next.Key(TerminalKey.F2, () => Field<Border>(restored, "_sidebar").IsVisible);
+            Assert.AreEqual(28, Field<Border>(restored, "_sidebar").Bounds.Width);
             if (!visible) {
                 next.Key(TerminalKey.F3, () => panel.IsVisible && next.App.FocusedElement == Editor(restored, "Id"));
             }

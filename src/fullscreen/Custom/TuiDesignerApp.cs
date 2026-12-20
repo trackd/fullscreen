@@ -26,6 +26,8 @@ public sealed partial class TuiDesignerApp : IFullscreenApp {
     };
     private readonly TextBlock _status = new("Select a container in the tree, then click a palette control to add it. Drag in the preview to move.");
     private readonly TextBlock _heading = new();
+    private readonly TooltipHost _panelsButton;
+    private readonly TooltipHost _templatesButton;
     private readonly Padder _previewHost = new DesignerCanvas {
         Padding = new(0),
         HorizontalAlignment = Align.Stretch,
@@ -62,7 +64,8 @@ public sealed partial class TuiDesignerApp : IFullscreenApp {
         theme.Apply(Root);
         ApplyPaletteColors();
         ApplyInspectorStyles();
-        _preview.ApplyTheme(theme);
+        ApplySidebarStyles();
+        _preview.ApplyTheme(_previewTheme ?? theme);
     }
 
     /// <summary>Gets the layout currently being edited.</summary>
@@ -74,9 +77,9 @@ public sealed partial class TuiDesignerApp : IFullscreenApp {
     private bool HasPendingFields => _rows.Count > 0 && _fields != Fields();
     /// <summary>Gets the root visual whose descendants are inspected.</summary>
     public Visual Root { get; }
-    /// <summary>Gets whether tree display requires the process-name column.</summary>
+    /// <summary>Gets the complete layout selection list used by the designer.</summary>
     public ListBox<string> Tree => _tree;
-    /// <summary>Gets the preview content, or null to clear the preview.</summary>
+    /// <summary>Gets the current live preview content.</summary>
     public Visual Preview => _preview.Root;
 
     /// <summary>Initializes a new TuiDesignerApp instance.</summary>
@@ -84,9 +87,8 @@ public sealed partial class TuiDesignerApp : IFullscreenApp {
     /// <param name="save">The callback used to persist the edited document.</param>
     /// <param name="path">The destination layout or scaffold path. Defaults to null.</param>
     /// <param name="exists">The callback used to check resource existence. Defaults to null.</param>
-    /// <param name="exportScript">Whether the designer writes a PowerShell scaffold instead of only a
-    /// layout. Defaults to null.</param>
-    /// <param name="preferencesPath">The file used to persist file-manager preferences. Defaults to
+    /// <param name="exportScript">The callback used to export a PowerShell scaffold. Defaults to null.</param>
+    /// <param name="preferencesPath">The file used to persist designer preferences. Defaults to
     /// null.</param>
     public TuiDesignerApp(
         TuiDocument document,
@@ -99,6 +101,7 @@ public sealed partial class TuiDesignerApp : IFullscreenApp {
         _preferencesPath = preferencesPath;
         _preferences = TuiDesignerPreferences.Load(preferencesPath);
         _inspectorOpen = _preferences.Properties == DesignerPropertiesMode.Always;
+        _paletteOpen = _preferences.SidebarVisible;
         _exportScript = exportScript;
         Document = TuiDocument.FromJson(document.ToJson());
         _saved = Document.ToJson();
@@ -108,9 +111,11 @@ public sealed partial class TuiDesignerApp : IFullscreenApp {
         _savedToDisk = path is not null && _exists(path);
         var toolbar = new HStack(
             IconButton("☰", "Controls · F2", () => TogglePane(false)),
+            IconButton("▤", "Layers · F6", ShowLayers),
             IconButton("≡", "Properties · F3", () => TogglePane(true)),
             IconButton("⋮", "Item actions · F7", () => ShowActions()),
-            IconButton("⚙", "View preferences", ShowViewMenu),
+            _panelsButton = IconButton("⚙", "Panels and preview", ShowViewMenu),
+            _templatesButton = IconButton("▧", "Templates · F8", ShowTemplates),
             IconButton("↶", "Undo", Undo),
             IconButton("↷", "Redo", Redo),
             IconButton("▣", "Save layout", Save),
@@ -122,6 +127,7 @@ public sealed partial class TuiDesignerApp : IFullscreenApp {
         };
         header.ColumnDefinitions.Add(new() { Width = GridLength.Star(1) });
         header.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        header.ColumnDefinitions.Add(new() { Width = GridLength.Fixed(3) });
         header.RowDefinitions.Add(new() { Height = GridLength.Fixed(1) });
         header.Cells.Add(new(_heading) { Column = 0 });
         header.Cells.Add(new(toolbar) { Column = 1 });
@@ -140,8 +146,9 @@ public sealed partial class TuiDesignerApp : IFullscreenApp {
         panes.ColumnDefinitions.Add(new() { Width = GridLength.Fixed(20) });
         panes.RowDefinitions.Add(new() { Height = GridLength.Star(1) });
         panes.Cells.Add(new(_previewHost) { Row = 0, Column = 0 });
-        _sidebar = new Border(new VStack(_paletteHeading, _paletteSearch, CreatePalette()) { VerticalAlignment = Align.Stretch }) {
-            VerticalAlignment = Align.Stretch
+        _sidebar = new Border(CreateSidebar()) {
+            VerticalAlignment = Align.Stretch,
+            HorizontalAlignment = Align.Stretch
         };
         panes.Cells.Add(new(_sidebar) { Row = 0, Column = 1 });
         var layout = new Grid {
@@ -171,7 +178,13 @@ public sealed partial class TuiDesignerApp : IFullscreenApp {
             }
 
             if (e.Key == TerminalKey.Escape) {
-                if (_inspectorOpen && BelongsTo(Root.App?.FocusedElement, _inspectorHost)) {
+                if (_interactPreview) {
+                    ToggleInteraction();
+                }
+                else if (_focusPreview) {
+                    ToggleFocusPreview();
+                }
+                else if (_inspectorOpen && BelongsTo(Root.App?.FocusedElement, _inspectorHost)) {
                     HideInspector();
                 }
                 else {
@@ -190,6 +203,14 @@ public sealed partial class TuiDesignerApp : IFullscreenApp {
             }
             else if (e.Key == TerminalKey.F5) {
                 RefreshPreview();
+                e.Handled = true;
+            }
+            else if (e.Key == TerminalKey.F6) {
+                ShowLayers();
+                e.Handled = true;
+            }
+            else if (e.Key == TerminalKey.F8) {
+                ShowTemplates();
                 e.Handled = true;
             }
             else if (e.Key == TerminalKey.F7) {
@@ -262,12 +283,12 @@ public sealed partial class TuiDesignerApp : IFullscreenApp {
         bool routine = status is "New layout · save or export to keep it" or "Unsaved · layout updated"
             or "Unsaved · preview updated"
             or "Saved · layout matches the saved version";
-        _heading.Text = !routine && status.Length > 0 && Stopwatch.GetElapsedTime(_statusChanged).TotalSeconds < 4 ? status : "TUI · " + (Path is null ? "Untitled" : IOPath.GetFileName(Path)) + (Dirty ? " · Unsaved" : !_savedToDisk ? " · Not saved" : " · Saved");
+        _heading.Text = !routine && status.Length > 0 && Stopwatch.GetElapsedTime(_statusChanged).TotalSeconds < 4 ? status : "TUI · " + (Path is null ? Document.Title : IOPath.GetFileName(Path)) + (Dirty ? " · Unsaved" : !_savedToDisk ? " · Not saved" : " · Saved");
     }
 
     private void Remember() {
         if (_undo.Count >= 50) {
-            var keep = _undo.Take(49).Reverse().ToArray();
+            string[] keep = [.. _undo.Take(49).Reverse()];
             _undo.Clear();
             foreach (string item in keep) {
                 _undo.Push(item);
@@ -281,7 +302,7 @@ public sealed partial class TuiDesignerApp : IFullscreenApp {
     private void RefreshPreview() {
         var next = new CustomTuiApp(Document, preview: true);
         next.SetMinimal(true);
-        next.ApplyTheme(_theme);
+        next.ApplyTheme(_previewTheme ?? _theme);
         var old = _preview;
         _preview = next;
         _previewContent.Content = next.Root;
@@ -619,6 +640,9 @@ public sealed partial class TuiDesignerApp : IFullscreenApp {
         }
 
         UpdatePalette();
+        UpdatePreviewSize();
+        UpdateLayers();
+        UpdateTemplateSearch();
         if (_tree.SelectedIndex >= 0 && _tree.SelectedIndex != _selection) {
             if (ApplyProperties()) {
                 _selection = _tree.SelectedIndex;
@@ -628,6 +652,7 @@ public sealed partial class TuiDesignerApp : IFullscreenApp {
             }
             else {
                 _tree.SelectedIndex = _selection;
+                RefreshLayers(revealSelection: true);
             }
         }
 

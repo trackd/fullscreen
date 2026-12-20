@@ -25,6 +25,8 @@
     <PackageReference Include="XenoAtom.Terminal.UI" Version="3.13.0" />
     <NetWasmJavaScriptModule Include="designer.bridge.mjs" Module="designer.bridge" />
     <EmbeddedResource Include="Templates/*.json" LogicalName="Templates/%(Filename)%(Extension)" />
+    <Compile Include="$(FullscreenSource)Custom/TuiDesignerTemplates.cs" LinkBase="fullscreen" />
+    <Compile Include="$(FullscreenSource)Custom/XenoAtomSource*.cs;$(FullscreenSource)Custom/ThemeColors.cs" LinkBase="fullscreen" />
     <Compile Include="$(FullscreenSource)Custom/TuiDocument*.cs" Exclude="$(FullscreenSource)Custom/TuiDocument.PowerShell.cs" LinkBase="fullscreen" />
     <Compile Include="$(FullscreenSource)Custom/TuiCommand.cs;$(FullscreenSource)Custom/TuiControlCatalog.cs;$(FullscreenSource)Custom/TuiDataFile.cs;$(FullscreenSource)Custom/TuiEvent.cs;$(FullscreenSource)Custom/TuiJson.cs;$(FullscreenSource)Custom/TuiScriptExporter.cs;$(FullscreenSource)Custom/TuiVisualFactory.cs" LinkBase="fullscreen" />
     <Compile Include="$(FullscreenSource)Custom/NativeTuiControls.cs;$(FullscreenSource)Custom/NativeTuiControls.Construction.cs;$(FullscreenSource)Custom/NativeTuiControls.Enums.cs;$(FullscreenSource)Custom/NativeTuiControls.Overlays.cs;$(FullscreenSource)Custom/NativeTuiControls.PortableState.cs;$(FullscreenSource)Custom/NativeTuiControls.Schema.cs" LinkBase="fullscreen" />

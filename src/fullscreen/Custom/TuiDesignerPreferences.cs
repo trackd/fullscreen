@@ -17,6 +17,8 @@ internal sealed partial class PreferencesJson : JsonSerializerContext;
 internal sealed class TuiDesignerPreferences {
     public DesignerPropertiesMode Properties { get; set; }
     public int Height { get; set; } = 5;
+    public int SidebarWidth { get; set; } = 24;
+    public bool SidebarVisible { get; set; } = true;
     internal static string DefaultPath => System.IO.Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "Fullscreen",
@@ -29,6 +31,7 @@ internal sealed class TuiDesignerPreferences {
                 var preferences = JsonSerializer.Deserialize(File.ReadAllText(path), PreferencesJson.Default.TuiDesignerPreferences);
                 if (preferences is not null && Enum.IsDefined(preferences.Properties)) {
                     preferences.Height = Math.Clamp(preferences.Height, 4, 12);
+                    preferences.SidebarWidth = Math.Clamp(preferences.SidebarWidth, 20, 42);
                     return preferences;
                 }
             }

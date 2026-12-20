@@ -32,11 +32,39 @@ fdesign
 ## DESCRIPTION
 
 Build custom TUI layouts visually by adding controls to the canvas and editing
-their properties. Preview changes without running PowerShell handlers; undo and
-redo are supported.
+their properties. Browse the control catalog or choose a starting layout from
+the same template library used by the browser and VS Code Designer.
 
-Right-click or press F7 for control actions. F2 focuses the palette, F3 shows
-properties, F5 rebuilds the preview and F10 closes the designer.
+The sidebar has searchable Controls and Layers tabs. Select an item in the
+Layers tab to inspect it, expand or collapse its children with the Left and
+Right arrow keys or the branch buttons, or change its order with Shift+Up and
+Shift+Down. Drag layer rows into containers or after another control. Right-click
+a layer or the canvas, or press F7, for control actions such as duplicate, wrap and move.
+
+Use the Panels menu (gear icon on smaller terminals) to resize or hide the sidebar and
+properties, focus the preview, or reset the workspace layout. Panel preferences
+are saved separately from the layout. Choose a compact, standard or wide
+preview size, constrained by the available terminal space, and try a different
+preview theme without changing the saved layout. Interact with preview controls
+in preview interaction mode. PowerShell handlers remain disabled. Escape
+returns to design mode.
+
+| Shortcut | Action |
+| --- | --- |
+| F2 | Focus Controls |
+| F3 | Show properties |
+| F4 | Toggle minimal view |
+| F5 | Rebuild preview |
+| F6 | Focus Layers |
+| F7 | Selected control actions |
+| F8 | Browse templates |
+| F10 | Close Designer |
+
+Click the toolbar buttons if your terminal intercepts a shortcut. Template
+replacement, property edits and structural changes can be undone or redone.
+View and copy generated PowerShell, layout JSON or runnable XenoAtom C# for
+native-only layouts from the preview menu. Choose Show XenoAtom controls only
+to filter the palette and template library when building a native C# app.
 
 Save layouts as PSD1 or JSON, or export a runnable script. A companion script
 provides a starting point for application behavior and is never overwritten.
@@ -70,6 +98,17 @@ PassThru returns the current valid definition after the designer closes.
 $layout = New-TuiDefinition -Title 'My form'
 $edited = $layout | Show-TuiDesigner -PassThru
 $edited | Export-TuiDefinition -Path ./edited.tui.json
+```
+
+### Example 4: Start from a template
+
+Open the Designer, press F8, and search for a template such as Contact form,
+Studio mixer or Project workspace. Select Use template, then open Layers (F6)
+to inspect the controls and adjust their properties. Undo restores the layout
+that was open before the template was selected.
+
+```powershell
+Show-TuiDesigner -Path ./studio.tui.json
 ```
 
 ## PARAMETERS

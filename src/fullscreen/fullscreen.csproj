@@ -12,6 +12,7 @@
     <AnalysisLevel>latest-Recommended</AnalysisLevel>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../fullscreen.Designer.Web/Templates/*.json" LogicalName="Templates/%(Filename)%(Extension)" />
     <InternalsVisibleTo Include="fullscreen.Tests" />
     <ProjectReference Include="../fullscreen.Collector/fullscreen.Collector.csproj" />
     <PackageReference Include="XenoAtom.Terminal.UI" Version="3.13.0" />
