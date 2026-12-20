@@ -9,6 +9,7 @@ public sealed class FileEditSnapshot {
     private readonly bool _bom;
     public string Path { get; }
     public string Text { get; }
+    internal string EncodingName => _encoding is UnicodeEncoding ? (_encoding.CodePage == 1200 ? "UTF-16 LE" : "UTF-16 BE") : _bom ? "UTF-8 BOM" : "UTF-8";
     public string? RecoveryPath { get; private set; }
     private FileEditSnapshot(string path, byte[] original, Encoding encoding, bool bom, int prefix) {
         Path = path; _original = original; _encoding = encoding; _bom = bom;
@@ -26,15 +27,17 @@ public sealed class FileEditSnapshot {
         else if (bytes.AsSpan().StartsWith(new byte[] { 0xfe, 0xff })) { prefix = 2; encoding = new UnicodeEncoding(true, true, true); }
         return new(path, bytes, encoding, prefix != 0, prefix);
     }
-    public async Task SaveAsync(string text, CancellationToken token) {
-        if (Text.Contains("\r\n", StringComparison.Ordinal) && !text.Contains("\r\n", StringComparison.Ordinal)) text = text.Replace("\n", "\r\n", StringComparison.Ordinal);
+    public Task SaveAsync(string text, CancellationToken token) => SaveAsync(text, null, null, token);
+    internal async Task SaveAsync(string text, Encoding? encoding, string? lineEnding, CancellationToken token) {
+        if (lineEnding is not null) text = text.ReplaceLineEndings(lineEnding);
+        else if (Text.Contains("\r\n", StringComparison.Ordinal) && !text.Contains("\r\n", StringComparison.Ordinal)) text = text.Replace("\n", "\r\n", StringComparison.Ordinal);
         if (Encoding.UTF8.GetByteCount(text) > 1024 * 1024) throw new IOException("Edited text exceeds 1 MiB.");
         if ((File.GetAttributes(Path) & FileAttributes.ReadOnly) != 0) throw new IOException("The file is read-only.");
         if ((File.GetAttributes(Path) & FileAttributes.ReparsePoint) != 0 || new FileInfo(Path).Length != _original.Length) throw new IOException("File changed since it was opened. Reopen before saving.");
         var current = await LoadAsync(Path, token).ConfigureAwait(false);
         if (!current._original.AsSpan().SequenceEqual(_original)) throw new IOException("File changed since it was opened. Reopen before saving.");
         string temporary = Path + ".fullscreen-edit-" + Guid.NewGuid().ToString("N");
-        byte[] content = _encoding.GetBytes(text), preamble = _bom ? _encoding is UTF8Encoding ? new byte[] { 0xef, 0xbb, 0xbf } : _encoding.GetPreamble() : [];
+        byte[] content = (encoding ?? _encoding).GetBytes(text), preamble = encoding?.GetPreamble() ?? (_bom ? _encoding is UTF8Encoding ? new byte[] { 0xef, 0xbb, 0xbf } : _encoding.GetPreamble() : []);
         if (content.Length + preamble.Length > 1024 * 1024) throw new IOException("Edited text exceeds 1 MiB in its original encoding.");
         try {
             await using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, true)) {

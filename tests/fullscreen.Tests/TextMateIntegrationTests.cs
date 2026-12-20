@@ -87,7 +87,7 @@ public sealed class TextMateIntegrationTests {
     }
 
     [TestMethod]
-    public void EditorPreviewReusesTheHighlightedDocumentUntilSourceChanges() {
+    public void EditorHighlightsNonMarkdownWithoutConvertingItToPreview() {
         using var module = new ModuleFixture("0.4.1");
         var first = new EditorPreviewDocument("first");
         module.Runspace.SessionStateProxy.SetVariable("EditorDocumentResult", first);
@@ -99,11 +99,9 @@ public sealed class TextMateIntegrationTests {
 
         app.TogglePreview();
         var output = string.Join('\n', VisualSnapshotRenderer.Render(app.Root, 100, 25).ToMarkupLines());
-        Assert.Contains("Converted preview first", output);
-        app.TogglePreview();
-        app.TogglePreview();
-        VisualSnapshotRenderer.Render(app.Root, 85, 25);
-        Assert.AreEqual(1, first.ConversionCount);
+        Assert.DoesNotContain("Markdown preview", output);
+        Assert.Contains("first", output);
+        Assert.AreEqual(0, first.ConversionCount);
         Assert.AreEqual(1, module.Runspace.SessionStateProxy.GetVariable("FormatCalls"));
 
         var next = new EditorPreviewDocument("next");
@@ -115,12 +113,11 @@ public sealed class TextMateIntegrationTests {
         app.Active.UpdateHighlighting(700);
         Assert.AreEqual(2, module.Runspace.SessionStateProxy.GetVariable("FormatCalls"));
         Assert.AreEqual("next", PSObject.AsPSObject(module.Runspace.SessionStateProxy.GetVariable("LastInput")).BaseObject);
-        Assert.AreSame(next, app.Active.HighlightedDocument?.BaseObject);
-        app.TogglePreview();
         app.TogglePreview();
         output = string.Join('\n', VisualSnapshotRenderer.Render(app.Root, 100, 25).ToMarkupLines());
-        Assert.Contains("Converted preview next", output);
-        Assert.AreEqual(1, next.ConversionCount);
+        Assert.DoesNotContain("Markdown preview", output);
+        Assert.Contains("next", output);
+        Assert.AreEqual(0, next.ConversionCount);
         Assert.AreEqual(2, module.Runspace.SessionStateProxy.GetVariable("FormatCalls"));
     }
 

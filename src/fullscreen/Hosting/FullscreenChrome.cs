@@ -118,6 +118,10 @@ internal sealed class FullscreenChrome : Visual {
         VerticalAlignment = Align.Stretch;
         AttachChild(_content);
         AttachChild(_close);
+        if (app is Editing.CodeEditorApp editor) {
+            AddHandler(TextInputEvent, (_, e) => editor.OnEditorTextInput(e), true);
+            AddHandler(KeyDownEvent, (_, e) => { if (e.Key != TerminalKey.Escape) editor.OnEditorKeyDown(e); }, true);
+        }
     }
 
     // Modal windows live in the app window layer (our parent) and scope hit-testing
@@ -209,6 +213,7 @@ internal sealed class FullscreenChrome : Visual {
     protected override int ChildrenCount => 2;
 
     protected override void OnKeyDown(KeyEventArgs e) {
+        if (e.Key == TerminalKey.Escape && _app is Editing.CodeEditorApp editor) editor.OnEditorKeyDown(e);
         if (!e.Handled && e.RoutingPhase != RoutingPhase.Preview && e.Key == TerminalKey.Escape) {
             e.Handled = true;
             _app.RequestClose();
