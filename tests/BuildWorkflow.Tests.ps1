@@ -20,13 +20,14 @@ Describe 'Build task graph' {
         $workflow | Should -Not -Match '\bInstall-Module\b|\bInstall-PSResource\b'
     }
 
-    It 'Handles <RestoreFailure> restore failures with <RepositoryState> repositories and reuses stable tools offline' -ForEach @(
-        @{ RepositoryState = 'missing'; RestoreFailure = 'mirror' }
-        @{ RepositoryState = 'repairable'; RestoreFailure = 'gallery-once' }
-        @{ RepositoryState = 'missing'; RestoreFailure = 'exhausted' }
-        @{ RepositoryState = 'invalid'; RestoreFailure = 'none' }
+    It 'Handles <RestoreFailure> restore failures with <RepositoryState> repositories and reuses stable tools offline (skip optional: <SkipOptional>)' -ForEach @(
+        @{ RepositoryState = 'missing'; RestoreFailure = 'mirror'; SkipOptional = $false }
+        @{ RepositoryState = 'repairable'; RestoreFailure = 'gallery-once'; SkipOptional = $false }
+        @{ RepositoryState = 'missing'; RestoreFailure = 'exhausted'; SkipOptional = $false }
+        @{ RepositoryState = 'invalid'; RestoreFailure = 'none'; SkipOptional = $false }
+        @{ RepositoryState = 'missing'; RestoreFailure = 'mirror'; SkipOptional = $true }
     ) {
-        $root = Join-Path $TestDrive "bootstrap-$RepositoryState-$RestoreFailure"
+        $root = Join-Path $TestDrive "bootstrap-$RepositoryState-$RestoreFailure-$SkipOptional"
         $moduleRoot = Join-Path $root 'modules'
         $null = New-Item -ItemType Directory -Path $root -Force
         Copy-Item -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) 'build.ps1') -Destination $root
@@ -145,7 +146,10 @@ function global:Start-Sleep {
 #Requires -Modules InvokeBuild
 param($Configuration, [switch]$SkipHelp, [switch]$SkipTests)
 task Bootstrap {
-    foreach ($name in 'InvokeBuild', 'Microsoft.PowerShell.PlatyPS', 'Pester', 'PSReadLine', 'Microsoft.PowerShell.PSResourceGet') {
+    $moduleNames = @('InvokeBuild', 'Microsoft.PowerShell.PSResourceGet')
+    if (-not $SkipTests.IsPresent) { $moduleNames += 'Pester', 'PSReadLine' }
+    if (-not $SkipHelp.IsPresent) { $moduleNames += 'Microsoft.PowerShell.PlatyPS' }
+    foreach ($name in $moduleNames) {
         if (-not (Get-Module $name)) { throw "$name was not imported in the worker." }
     }
     Set-Content -LiteralPath (Join-Path $PSScriptRoot 'worker.txt') -Value $env:PSModulePath
@@ -156,7 +160,7 @@ task Bootstrap {
 '@
         $powerShell = Join-Path $PSHOME $(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' })
         $run = {
-            param($root)
+            param($root, $skipOptional)
             $env:PSModulePath = (Join-Path $root 'modules') + [IO.Path]::PathSeparator + (Join-Path $PSHOME 'Modules')
             $compatibleResourceGet = Get-Module -ListAvailable -FullyQualifiedName @{
                 ModuleName = 'Microsoft.PowerShell.PSResourceGet'
@@ -164,12 +168,12 @@ task Bootstrap {
             } | Where-Object { -not $_.PrivateData.PSData.Prerelease }
             [bool]$compatibleResourceGet | Set-Content -LiteralPath (Join-Path $root 'psresourceget-available.txt')
             . (Join-Path $root 'restore.ps1')
-            & (Join-Path $root 'build.ps1') -Task Bootstrap
+            & (Join-Path $root 'build.ps1') -Task Bootstrap -SkipTests:$skipOptional -SkipHelp:$skipOptional
             exit $LASTEXITCODE
         }
         # Some cases intentionally fail, so assert the child exit code directly.
         $PSNativeCommandUseErrorActionPreference = $false
-        $restoreOutput = & $powerShell -NoProfile -Command $run -args $root 2>&1
+        $restoreOutput = & $powerShell -NoProfile -Command $run -args $root, $SkipOptional 2>&1
         if ($RepositoryState -eq 'invalid') {
             $LASTEXITCODE | Should -Not -Be 0
             ($restoreOutput | Out-String) | Should -Match 'The pwsh.gallery repository must use https://pwsh.gallery/index.json.'
@@ -189,8 +193,15 @@ task Bootstrap {
         ($attempts -join ',') | Should -Be $(if ($RestoreFailure -eq 'mirror') { 'pwsh.gallery,PSGallery' } else { 'pwsh.gallery,PSGallery,pwsh.gallery,PSGallery' })
         $installed = @(Get-Content -LiteralPath (Join-Path $root 'installed.txt'))
         $installed | Should -Contain 'InvokeBuild=5.14.23'
-        $installed | Should -Contain 'Microsoft.PowerShell.PlatyPS=1.0.3'
-        $installed | Should -Contain 'Pester=6.3.0'
+        if ($SkipOptional) {
+            $installed | Should -Not -Contain 'Microsoft.PowerShell.PlatyPS=1.0.3'
+            $installed | Should -Not -Contain 'Pester=6.3.0'
+            $installed | Should -Not -Contain 'PSReadLine=2.4.5'
+        }
+        else {
+            $installed | Should -Contain 'Microsoft.PowerShell.PlatyPS=1.0.3'
+            $installed | Should -Contain 'Pester=6.3.0'
+        }
         $workerVersion = [version](Get-Content -LiteralPath (Join-Path $root 'psresourceget-version.txt'))
         $workerVersion | Should -BeGreaterOrEqual ([version]'1.3.1')
         $compatibleResourceGet = [bool]::Parse((Get-Content -LiteralPath (Join-Path $root 'psresourceget-available.txt')))
@@ -216,7 +227,7 @@ task Bootstrap {
         $previewManifestPath = Join-Path $previewPath 'InvokeBuild.psd1'
         [IO.File]::WriteAllText($previewManifestPath, [IO.File]::ReadAllText($previewManifestPath).Replace('5.14.23', '5.14.25'))
         Update-ModuleManifest -Path $previewManifestPath -Prerelease preview1
-        & $powerShell -NoProfile -Command $run -args $root
+        & $powerShell -NoProfile -Command $run -args $root, $SkipOptional
         $LASTEXITCODE | Should -Be 0 -Because 'The second build must accept newer dependencies without network access.'
         Get-Content -LiteralPath (Join-Path $root 'invoke-build-version.txt') | Should -Be '5.14.24'
         (Get-Content -LiteralPath (Join-Path $root 'installed.txt')) -join ',' | Should -Be ($installed -join ',')

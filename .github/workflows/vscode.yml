@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - '.github/workflows/vscode.yml'
+      - 'build.ps1'
+      - 'fullscreen.build.ps1'
       - 'docs/guides/vscode-designer.md'
       - 'src/fullscreen.Designer.VSCode/**'
       - 'src/fullscreen.Designer.Web/**'
