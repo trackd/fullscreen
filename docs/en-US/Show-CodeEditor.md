@@ -356,7 +356,7 @@ HelpMessage: ''
 
 Choose a built-in theme or customize its colors with a hashtable. Tab completes built-in names. Defaults to the current fullscreen colors.
 
-For example, `-Theme @{ Base = 'Monokai'; Keyword = '#ff79c6'; ChartBlue = '#58d5e6' }` changes individual colors. Unspecified colors inherit from Base. Colors accept #RGB or #RRGGBB.
+For example, `-Theme @{ Base = 'Monokai'; Keyword = '#ff79c6'; String = '#f1fa8c' }` changes syntax highlighting for keywords and string literals. Unspecified colors inherit from Base (Default when omitted). Overrides accept #RGB or #RRGGBB.
 
 Use `(Get-FullscreenTheme Monokai).Colors` to discover the editable color names.
 

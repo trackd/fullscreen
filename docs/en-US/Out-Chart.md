@@ -778,13 +778,12 @@ Partial hashtables inherit unspecified colors from Base (Default when omitted):
 `-Theme @{ Base = 'Monokai'; ChartBlue = '#58d5e6'; ChartGrid = '#555555' }`
 
 Eight series colors repeat in order: ChartBlue, ChartOrange, ChartPurple, ChartGreen, ChartCyan, ChartRed, ChartYellow, ChartPink.
-Explicit series colors take precedence. Success, Warning, and Error remain status colors, not automatic series colors.
+Explicit series colors take precedence over the theme's series colors. Success, Warning and Error control status indicators.
 ChartGrid, ChartAxis, and ChartLabel control lines, axes, and labels.
 Heatmap shades interpolate between ChartSequentialLow and ChartSequentialHigh.
 Gauge colors interpolate through ChartPositive, ChartNeutral, and ChartNegative as load increases.
-The gauge uses 16 precomputed color steps along the arc; RadialBars retains one solid series color per ring.
+The gauge uses 64 color steps along the arc for a smoother gradient. RadialBars retains one solid series color per ring.
 All color overrides accept #RGB or #RRGGBB hex strings; setting one does not change the other roles.
-Syntax colors for the embedded object inspector are also editable; see Get-FullscreenTheme for the complete role list.
 
 ```yaml
 Type: System.Object
