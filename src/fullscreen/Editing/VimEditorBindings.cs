@@ -66,6 +66,20 @@ internal sealed class VimEditorBindings {
 
     internal void ApplyCompletionEdit(int position, int length, string replacement) => Replace(position, length, replacement);
 
+    internal void ApplyLineEndingEdit(string replacement, Action<bool>? restoreSetting) {
+        bool resumeGroup = _history.InGroup;
+        if (resumeGroup) _history.EndGroup();
+        _history.BeginGroup();
+        try {
+            Replace(0, _editor.TextDocument.CurrentSnapshot.Length, replacement);
+            if (restoreSetting is not null) _history.RecordSetting(restoreSetting);
+        }
+        finally {
+            _history.EndGroup();
+            if (resumeGroup) _history.BeginGroup();
+        }
+    }
+
     internal void Toggle() { _history.EndGroup(); _history.BreakTyping(); _enabled = !_enabled; _insert = false; _pending = '\0'; }
     internal void HandleText(string input) {
         for (int index = 0; index < input.Length; index++) {
@@ -144,7 +158,14 @@ internal sealed class VimEditorBindings {
     }
 
     private void EnterInsert(int position) { _history.BeginGroup(); Move(position); _insert = true; }
-    private void ExitInsert() { _insert = false; var text = _editor.Text ?? ""; Move(Previous(text, _editor.CaretIndex)); _history.EndGroup(); }
+    private void ExitInsert() {
+        _insert = false;
+        var snapshot = _editor.TextDocument.CurrentSnapshot;
+        int position = _editor.CaretIndex;
+        var line = snapshot.GetLine(snapshot.GetLineIndexFromPosition(position));
+        Move(Math.Max(line.Start, Previous(_editor.Text ?? "", position)));
+        _history.EndGroup();
+    }
     private void Move(int position) => _editor.GoToPosition(Math.Clamp(position, 0, _editor.TextDocument.CurrentSnapshot.Length));
     private void Replace(int position, int length, string text) {
         bool ownGroup = !_history.InGroup;

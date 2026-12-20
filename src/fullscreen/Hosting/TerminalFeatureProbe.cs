@@ -23,14 +23,7 @@ internal static class TerminalFeatureProbe {
             // The reader keeps these options when the UI starts, so they match what the UI would ask for.
             terminal.StartInput(new TerminalInputOptions { TreatControlCAsInput = true });
         }
-        TerminalGraphicsProbeResult? reply;
-        try {
-            reply = terminal.Graphics.QuerySupportAsync(token).AsTask().GetAwaiter().GetResult();
-        }
-        catch (OperationCanceledException) {
-            s_unanswered = true;
-            throw;
-        }
+        var reply = terminal.Graphics.QuerySupportAsync(token).AsTask().GetAwaiter().GetResult();
         // Null means nothing was sent, so a later attempt is still worthwhile.
         s_unanswered = reply is { DeviceAttributesReceived: false };
         return Answer(terminal);

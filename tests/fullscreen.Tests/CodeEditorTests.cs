@@ -471,6 +471,43 @@ public sealed class CodeEditorTests {
         buffer.Vim.Redo();
         Assert.IsTrue(buffer.Modified);
     }
+
+    [TestMethod]
+    [DataRow("first\r\nsecond", "CRLF", "LF", "first\nsecond")]
+    [DataRow("first\nsecond", "LF", "CRLF", "first\r\nsecond")]
+    [DataRow("first", "LF", "CRLF", "first")]
+    public void UndoAndRedoRestoreLineEndingSetting(string original, string originalFormat, string format, string converted) {
+        using var app = new CodeEditorApp([new(original)], Environment.CurrentDirectory);
+        var buffer = app.Active;
+        app.ChangeLineEnding(format);
+        Assert.AreEqual(converted, buffer.Editor.Text);
+        Assert.AreEqual(format, buffer.LineEndingName);
+        Assert.IsTrue(buffer.Modified);
+        buffer.Vim!.Undo();
+        Assert.AreEqual(original, buffer.Editor.Text);
+        Assert.AreEqual(originalFormat, buffer.LineEndingName);
+        Assert.IsFalse(buffer.Modified);
+        buffer.Vim.Redo();
+        Assert.AreEqual(converted, buffer.Editor.Text);
+        Assert.AreEqual(format, buffer.LineEndingName);
+        Assert.IsTrue(buffer.Modified);
+    }
+
+    [TestMethod]
+    [DataRow("first\nsecond", 6)]
+    [DataRow("first\r\nsecond", 7)]
+    [DoNotParallelize]
+    public async Task VimEscapeAtLineStartKeepsCaretOnThatLine(string text, int start) {
+        using var app = new CodeEditorApp([new(text)], null, 4, false, false, false, 2, 1,
+            Environment.CurrentDirectory, vim: true);
+        var chrome = new fullscreen.Hosting.FullscreenChrome(app, fullscreen.Themes.ThemePalette.Default);
+        await using var ui = new DesignerUxTests.UiSession(chrome, () => app.Tick());
+        ui.Text("i", () => app.Active.Vim!.Mode == "INSERT");
+        ui.Key(TerminalKey.Escape, () => app.Active.Vim!.Mode == "NORMAL");
+        Assert.AreEqual(start, app.Active.Editor.CaretIndex);
+        Assert.AreEqual(text, app.Active.Editor.Text);
+        Assert.IsFalse(app.Active.Vim!.CanUndo);
+    }
     [TestMethod]
     public async Task PowerShellCompletionUsesNativeReplacementRanges() {
         string directory = Directory.CreateTempSubdirectory("fullscreen-completion-").FullName;

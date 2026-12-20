@@ -120,10 +120,13 @@ public sealed partial class CodeEditorApp {
 
     private void SelectEncoding() => Choose("Save with encoding", EditorDocument.EncodingNames, choice => Active.EncodingName = choice);
 
-    private void SelectLineEnding() => Choose("Line endings", ["LF", "CRLF"], choice => {
+    private void SelectLineEnding() => Choose("Line endings", ["LF", "CRLF"], ChangeLineEnding);
+
+    internal void ChangeLineEnding(string choice) {
         var buffer = Active;
+        string previous = buffer.LineEndingName;
         string text = (buffer.Editor.Text ?? "").ReplaceLineEndings(choice == "LF" ? "\n" : "\r\n");
-        buffer.Vim!.ApplyCompletionEdit(0, buffer.Editor.TextDocument.CurrentSnapshot.Length, text);
+        buffer.Vim!.ApplyLineEndingEdit(text, previous == choice ? null : undo => buffer.LineEndingName = undo ? previous : choice);
         buffer.LineEndingName = choice;
-    });
+    }
 }

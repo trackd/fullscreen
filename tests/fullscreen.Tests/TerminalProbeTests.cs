@@ -34,8 +34,8 @@ public sealed partial class TerminalProbeTests {
         private static partial Regex Placeholder();
     }
 
-    private static (TerminalSession Session, Responder Output) Open(string response, TerminalGraphicsCapabilities? passive = null, int timeout = 1500) {
-        TerminalFeatureProbe.Reset();
+    private static (TerminalSession Session, Responder Output) Open(string response, TerminalGraphicsCapabilities? passive = null, int timeout = 1500, bool reset = true) {
+        if (reset) TerminalFeatureProbe.Reset();
         var output = new Responder(response);
         var backend = new VirtualTerminalBackend(output, TextWriter.Null, new TerminalSize(80, 24), new TerminalCapabilities {
             AnsiEnabled = true, IsInputRedirected = false, IsOutputRedirected = false, ColorLevel = TerminalColorLevel.TrueColor,
@@ -169,6 +169,11 @@ public sealed partial class TerminalProbeTests {
         try {
             using (session) {
                 Assert.Throws<OperationCanceledException>(() => TerminalFeatureProbe.Get(session.Instance, stop.Token));
+            }
+            var (next, responder) = Open("\x1b[?65;4c", reset: false);
+            using (next) {
+                Assert.IsTrue(TerminalFeatureProbe.Get(next.Instance, TestContext.CancellationToken)!.Value.SupportsSixel);
+                Assert.AreEqual(1, responder.Queries);
             }
         }
         finally {

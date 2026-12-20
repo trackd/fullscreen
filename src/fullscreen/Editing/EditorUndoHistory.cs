@@ -17,12 +17,13 @@ internal sealed class EditorUndoHistory {
     private int _groupCaret;
 
     private readonly record struct Change(int Position, string Removed, string Inserted);
-    private sealed class Entry(int caret, Change change, bool typing) {
-        public readonly List<Change> Changes = [change];
+    private sealed class Entry(int caret, Change? change = null) {
+        public readonly List<Change> Changes = change is { } edit ? [edit] : [];
         public readonly int BeforeCaret = caret;
-        public int AfterCaret = change.Position + change.Inserted.Length;
-        public int Characters = change.Removed.Length + change.Inserted.Length;
-        public bool Typing = typing;
+        public int AfterCaret = change is { } edit ? edit.Position + edit.Inserted.Length : caret;
+        public int Characters = change is { } edit ? edit.Removed.Length + edit.Inserted.Length : 0;
+        public bool Typing;
+        public Action<bool>? RestoreSetting;
         public long ChangedAt = Environment.TickCount64;
     }
 
@@ -79,15 +80,12 @@ internal sealed class EditorUndoHistory {
         string inserted = e.InsertedTextHint ?? Read(_snapshot, e.Position, e.InsertedLength);
         if (removed == inserted) return;
         var change = new Change(e.Position, removed, inserted);
-        while (_entries.Count > _next) {
-            _characters -= _entries[^1].Characters;
-            _entries.RemoveAt(_entries.Count - 1);
-        }
+        DiscardRedo();
 
         var entry = _group;
         int size = removed.Length + inserted.Length;
         if (entry is null) {
-            entry = new Entry(_grouping ? _groupCaret : Math.Min(_editor.CaretIndex, before.Length), change, false);
+            entry = new Entry(_grouping ? _groupCaret : Math.Min(_editor.CaretIndex, before.Length), change);
             _entries.Add(entry);
             _next++;
             if (_grouping) _group = entry;
@@ -99,6 +97,28 @@ internal sealed class EditorUndoHistory {
             entry.ChangedAt = Environment.TickCount64;
         }
         _characters += size;
+        TrimHistory();
+    }
+
+    public void RecordSetting(Action<bool> restore) {
+        DiscardRedo();
+        if (_group is null) {
+            _group = new Entry(_groupCaret);
+            _entries.Add(_group);
+            _next++;
+        }
+        _group.RestoreSetting = restore;
+        TrimHistory();
+    }
+
+    private void DiscardRedo() {
+        while (_entries.Count > _next) {
+            _characters -= _entries[^1].Characters;
+            _entries.RemoveAt(_entries.Count - 1);
+        }
+    }
+
+    private void TrimHistory() {
         while (_entries.Count > 1 && (_entries.Count > MaxEntries || _characters > MaxCharacters)) {
             _characters -= _entries[0].Characters;
             _entries.RemoveAt(0);
@@ -127,6 +147,7 @@ internal sealed class EditorUndoHistory {
                 _document.Replace(change.Position, undo ? change.Inserted.Length : change.Removed.Length,
                     undo ? change.Removed : change.Inserted);
             }
+            entry.RestoreSetting?.Invoke(undo);
             _editor.GoToPosition(Math.Clamp(undo ? entry.BeforeCaret : entry.AfterCaret, 0, _snapshot.Length));
         }
         finally { _replaying = false; }
