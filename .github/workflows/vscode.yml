@@ -4,6 +4,9 @@ on:
   pull_request:
     paths:
       - '.github/workflows/vscode.yml'
+      - '.github/Get-NextReleaseVersion.ps1'
+      - '.github/Get-DesignerMarketplaceVersion.ps1'
+      - '.github/Set-DesignerVersion.ps1'
       - 'build.ps1'
       - 'fullscreen.build.ps1'
       - 'docs/guides/vscode-designer.md'
@@ -21,6 +24,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ inputs.publish && 'vscode-marketplace-release' || format('vscode-validation-{0}', github.run_id) }}
+  cancel-in-progress: false
+
 defaults:
   run:
     shell: pwsh -NoLogo -NoProfile -NonInteractive -File "{0}"
@@ -28,10 +35,23 @@ defaults:
 jobs:
   package:
     runs-on: windows-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Select Designer release version
+        id: version
+        if: inputs.publish && github.repository == 'trackd/fullscreen' && github.ref == 'refs/heads/main'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $manifest = Get-Content -Raw -LiteralPath src/fullscreen.Designer.VSCode/package.json | ConvertFrom-Json
+          $publishedVersions = ./.github/Get-DesignerMarketplaceVersion.ps1
+          $version = ./.github/Get-NextReleaseVersion.ps1 -Version $manifest.version -PublishedVersion $publishedVersions -Increment Build
+          ./.github/Set-DesignerVersion.ps1 -Version $version
+          "version=$version" >> $env:GITHUB_OUTPUT
+          Write-Host "Designer release version: $version"
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: |
@@ -74,10 +94,10 @@ jobs:
     needs: package
     runs-on: windows-latest
     permissions:
+      contents: write
       id-token: write
-    concurrency:
-      group: vscode-marketplace
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
@@ -85,12 +105,26 @@ jobs:
         with:
           name: fullscreen-designer-vsix
           path: vsix
-      - name: Publish with Marketplace OIDC
+      - name: Commit Designer release version
+        env:
+          DESIGNER_VERSION: ${{ needs.package.outputs.version }}
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
           $package = @(Get-ChildItem -LiteralPath vsix -Filter '*.vsix' -File)
-          if ($package.Count -ne 1) {
-              throw 'Expected exactly one VSIX from the packaging job.'
+          if ($package.Count -ne 1 -or $package[0].Name -ne "fullscreen-designer-$env:DESIGNER_VERSION.vsix") {
+              throw 'The packaged VSIX does not match the selected release version.'
           }
-          npx --yes @vscode/vsce@4.1.1 publish --oidc --pre-release --packagePath $package[0].FullName
+          ./.github/Set-DesignerVersion.ps1 -Version $env:DESIGNER_VERSION
+          git config user.name 'trackd'
+          git config user.email '17672644+trackd@users.noreply.github.com'
+          git add -- src/fullscreen.Designer.VSCode/package.json
+          git commit -m "Release VS Code Designer v$env:DESIGNER_VERSION"
+          git push origin HEAD:refs/heads/main
+      - name: Publish with Marketplace OIDC
+        env:
+          DESIGNER_VERSION: ${{ needs.package.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          npx --yes @vscode/vsce@4.1.1 publish --oidc --pre-release --packagePath "vsix/fullscreen-designer-$env:DESIGNER_VERSION.vsix"
