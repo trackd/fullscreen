@@ -2,9 +2,15 @@ name: Release bugfix (+1 build)
 
 on:
   workflow_dispatch:
+    inputs:
+      publish_designer:
+        description: Also publish the VS Code Designer to the Marketplace (pre-release)
+        type: boolean
+        default: false
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   release:
@@ -12,4 +18,5 @@ jobs:
     uses: ./.github/workflows/release.yml
     with:
       increment: Build
+      publish_designer: ${{ inputs.publish_designer }}
     secrets: inherit

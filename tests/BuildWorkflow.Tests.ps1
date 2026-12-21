@@ -276,7 +276,8 @@ Describe 'CI ownership and release boundaries' {
     }
 
     It 'Delegates bugfix releases to the guarded shared pipeline with a build increment' {
-        [regex]::Match($bugfixWorkflow, '(?ms)^on:\r?\n(?<Triggers>.*?)(?=^[^\s])').Groups['Triggers'].Value.Trim() | Should -BeExactly 'workflow_dispatch:'
+        $triggers = [regex]::Match($bugfixWorkflow, '(?ms)^on:\r?\n(?<Triggers>.*?)(?=^[^\s])').Groups['Triggers'].Value
+        @([regex]::Matches($triggers, '(?m)^  (\w+):') | ForEach-Object { $_.Groups[1].Value }) | Should -Be @('workflow_dispatch')
         $bugfixWorkflow | Should -Match '(?m)^    uses: \./\.github/workflows/release.yml\r?$'
         $bugfixWorkflow | Should -Match '(?m)^      increment: Build\r?$'
         $bugfixWorkflow | Should -Match '(?m)^    secrets: inherit\r?$'
@@ -287,6 +288,19 @@ Describe 'CI ownership and release boundaries' {
         $releaseWorkflow | Should -Match '(?s)workflow_call:.*?increment:.*?type: string\s+default: Minor'
         $releaseWorkflow | Should -Match ([regex]::Escape("VERSION_INCREMENT: `${{ inputs.increment || 'Minor' }}"))
         $releaseWorkflow | Should -Match ([regex]::Escape('./.github/Get-NextReleaseVersion.ps1 -Version $baseVersion -PublishedVersion $publishedVersions -Increment $env:VERSION_INCREMENT'))
+    }
+
+    It 'Publishes the VS Code Designer only by opt-in after the module release succeeds' {
+        foreach ($workflow in @($releaseWorkflow, $bugfixWorkflow)) {
+            $workflow | Should -Match '(?s)workflow_dispatch:\s+inputs:\s+publish_designer:\s+description: [^\r\n]+\s+type: boolean\s+default: false'
+        }
+        $releaseWorkflow | Should -Match '(?s)workflow_call:.*?publish_designer:\s+description: [^\r\n]+\s+type: boolean\s+default: false'
+        $bugfixWorkflow | Should -Match ([regex]::Escape('publish_designer: ${{ inputs.publish_designer }}'))
+        $job = [regex]::Match($releaseWorkflow, '(?ms)^  publish-designer:\r?\n(?<Body>.*?)(?=^  [a-z][a-z0-9_-]*:\r?$|\z)').Groups['Body'].Value
+        $job | Should -Match ([regex]::Escape("if: inputs.publish_designer && github.repository == 'trackd/fullscreen' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)"))
+        $job | Should -Match '(?m)^    needs: publish\r?$'
+        $job | Should -Match '(?m)^      actions: write\r?$'
+        $job | Should -Match ([regex]::Escape('gh workflow run vscode.yml --repo $env:GITHUB_REPOSITORY --ref $env:DEFAULT_BRANCH -f publish=true'))
     }
 }
 

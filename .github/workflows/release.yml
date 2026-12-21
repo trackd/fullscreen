@@ -2,12 +2,21 @@ name: Release
 
 on:
   workflow_dispatch:
+    inputs:
+      publish_designer:
+        description: Also publish the VS Code Designer to the Marketplace (pre-release)
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       increment:
         description: Version component to increment (Minor or Build)
         type: string
         default: Minor
+      publish_designer:
+        description: Also publish the VS Code Designer to the Marketplace (pre-release)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -136,3 +145,21 @@ jobs:
         run: |
           gh release create $env:RELEASE_TAG --target $env:RELEASE_COMMIT --generate-notes $env:PACKAGE_PATH
           if ($LASTEXITCODE -ne 0) { throw 'GitHub release creation failed. The package was already published to PSGallery; use the retained package to finish the release.' }
+
+  publish-designer:
+    name: Start VS Code Designer release
+    if: inputs.publish_designer && github.repository == 'trackd/fullscreen' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch Designer publishing workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          gh workflow run vscode.yml --repo $env:GITHUB_REPOSITORY --ref $env:DEFAULT_BRANCH -f publish=true
+          if ($LASTEXITCODE -ne 0) { throw 'Could not start the VS Code Designer release. Run its publishing workflow separately.' }
