@@ -6,7 +6,7 @@ using fullscreen.Themes;
 
 namespace fullscreen.Commands;
 /// <summary>Run a custom fullscreen TUI from a native PowerShell definition, JSON or PSD1 file.</summary>
-[Cmdlet(VerbsLifecycle.Invoke, "Tui", DefaultParameterSetName = "Definition")]
+[Cmdlet(VerbsLifecycle.Invoke, "Tui", HelpUri = "https://x64.se/fullscreen/cmdlets/invoke-tui/", DefaultParameterSetName = "Definition")]
 [Alias("ftui")]
 [OutputType(typeof(PSObject))]
 public sealed class InvokeTuiCommand : CustomTuiCommand {

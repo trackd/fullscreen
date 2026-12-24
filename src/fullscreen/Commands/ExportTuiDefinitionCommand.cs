@@ -4,7 +4,7 @@ using fullscreen.Custom;
 
 namespace fullscreen.Commands;
 /// <summary>Export a TUI application scaffold or a layout with a companion script.</summary>
-[Cmdlet(VerbsData.Export, "TuiDefinition", SupportsShouldProcess = true)]
+[Cmdlet(VerbsData.Export, "TuiDefinition", HelpUri = "https://x64.se/fullscreen/cmdlets/export-tuidefinition/", SupportsShouldProcess = true)]
 [OutputType(typeof(PSObject))]
 public sealed class ExportTuiDefinitionCommand : TuiDefinitionCommand {
     /// <summary>One version-1 layout to validate and save. Accepts pipeline input.</summary>

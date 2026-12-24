@@ -4,7 +4,7 @@ using fullscreen.Hosting;
 
 namespace fullscreen.Commands;
 /// <summary>Opens a fullscreen file manager with rich previews.</summary>
-[Cmdlet(VerbsCommon.Show, "FileManager")]
+[Cmdlet(VerbsCommon.Show, "FileManager", HelpUri = "https://x64.se/fullscreen/cmdlets/show-filemanager/")]
 [Alias("ffile")]
 [OutputType(typeof(string))]
 public sealed class ShowFileManagerCommand : FullscreenCommand {

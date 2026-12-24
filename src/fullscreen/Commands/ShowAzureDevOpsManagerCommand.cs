@@ -21,7 +21,7 @@ public enum AzureDevOpsView {
 }
 
 /// <summary>Browse Azure DevOps boards, work items and development activity in a fullscreen TUI.</summary>
-[Cmdlet(VerbsCommon.Show, "AzureDevOpsManager")]
+[Cmdlet(VerbsCommon.Show, "AzureDevOpsManager", HelpUri = "https://x64.se/fullscreen/cmdlets/show-azuredevopsmanager/")]
 [Alias("fado")]
 public sealed class ShowAzureDevOpsManagerCommand : ShowDeveloperCommand {
     /// <summary>Required Azure DevOps Services organization name or HTTPS dev.azure.com organization URL.

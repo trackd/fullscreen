@@ -36,7 +36,7 @@ internal static class RemoteSessionOptions {
 }
 
 /// <summary>Opens the interactive fullscreen system monitor.</summary>
-[Cmdlet(VerbsCommon.Show, "SystemMonitor", DefaultParameterSetName = "Local")]
+[Cmdlet(VerbsCommon.Show, "SystemMonitor", HelpUri = "https://x64.se/fullscreen/cmdlets/show-systemmonitor/", DefaultParameterSetName = "Local")]
 [Alias("ftop")]
 public sealed class ShowSystemMonitorCommand : FullscreenCommand {
     /// <summary>Maximum data-presentation refresh rate, 1 to 60 Hz. Default 30. The framework redraws when

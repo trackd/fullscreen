@@ -3,7 +3,7 @@ using fullscreen.Development;
 
 namespace fullscreen.Commands;
 /// <summary>Monitor and review GitHub development activity in a fullscreen TUI.</summary>
-[Cmdlet(VerbsCommon.Show, "GitHubManager")]
+[Cmdlet(VerbsCommon.Show, "GitHubManager", HelpUri = "https://x64.se/fullscreen/cmdlets/show-githubmanager/")]
 [Alias("fgh")]
 public sealed class ShowGitHubManagerCommand : ShowDeveloperCommand {
     /// <summary>GitHub owner/name. Repo is an alias. When omitted, gh infers it from the current Git

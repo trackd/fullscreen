@@ -4,7 +4,7 @@ using fullscreen.Objects;
 
 namespace fullscreen.Commands;
 /// <summary>Explore PowerShell objects in a fullscreen table.</summary>
-[Cmdlet(VerbsCommon.Show, "ObjectTable")]
+[Cmdlet(VerbsCommon.Show, "ObjectTable", HelpUri = "https://x64.se/fullscreen/cmdlets/show-objecttable/")]
 [Alias("fobject")]
 [OutputType(typeof(PSObject))]
 public sealed class ShowObjectTableCommand : FullscreenCommand {

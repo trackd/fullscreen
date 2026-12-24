@@ -4,7 +4,7 @@ using fullscreen.Hosting;
 
 namespace fullscreen.Commands;
 /// <summary>Charts pipeline objects interactively and lets you change fields and graph types.</summary>
-[Cmdlet(VerbsData.Out, "Chart", DefaultParameterSetName = "Objects")]
+[Cmdlet(VerbsData.Out, "Chart", HelpUri = "https://x64.se/fullscreen/cmdlets/out-chart/", DefaultParameterSetName = "Objects")]
 [OutputType(typeof(PSObject))]
 public sealed class OutChartCommand : FullscreenCommand {
     private readonly List<PSObject> _objects = [];

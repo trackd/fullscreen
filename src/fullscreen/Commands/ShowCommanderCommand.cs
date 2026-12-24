@@ -5,7 +5,7 @@ using fullscreen.Themes;
 
 namespace fullscreen.Commands;
 /// <summary>Opens a fullscreen Midnight Commander-inspired dual-pane file manager.</summary>
-[Cmdlet(VerbsCommon.Show, "Commander")]
+[Cmdlet(VerbsCommon.Show, "Commander", HelpUri = "https://x64.se/fullscreen/cmdlets/show-commander/")]
 [Alias("fmc")]
 [OutputType(typeof(string))]
 public sealed class ShowCommanderCommand : FullscreenCommand {

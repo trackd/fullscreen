@@ -4,7 +4,7 @@ using fullscreen.Logs;
 
 namespace fullscreen.Commands;
 /// <summary>Browse and follow text or JSON log files in a fullscreen table.</summary>
-[Cmdlet(VerbsCommon.Show, "LogViewer", DefaultParameterSetName = "Path")]
+[Cmdlet(VerbsCommon.Show, "LogViewer", HelpUri = "https://x64.se/fullscreen/cmdlets/show-logviewer/", DefaultParameterSetName = "Path")]
 [Alias("flog")]
 public sealed class ShowLogViewerCommand : FullscreenCommand {
     /// <summary>One or more filesystem log paths, supporting PowerShell wildcards. Choose at most 64

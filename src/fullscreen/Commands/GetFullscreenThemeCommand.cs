@@ -5,7 +5,7 @@ using XenoAtom.Terminal.UI;
 
 namespace fullscreen.Commands;
 /// <summary>Inspect built-in fullscreen palettes as native PowerShell data.</summary>
-[Cmdlet(VerbsCommon.Get, "FullscreenTheme")]
+[Cmdlet(VerbsCommon.Get, "FullscreenTheme", HelpUri = "https://x64.se/fullscreen/cmdlets/get-fullscreentheme/")]
 [OutputType(typeof(PSObject))]
 public sealed class GetFullscreenThemeCommand : PSCmdlet {
     /// <summary>Built-in palette names or wildcard patterns. Defaults to all themes. Names and historical

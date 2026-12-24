@@ -5,7 +5,7 @@ using fullscreen.Custom;
 
 namespace fullscreen.Commands;
 /// <summary>Create a validated native control definition for composition in custom TUIs.</summary>
-[Cmdlet(VerbsCommon.New, "TuiControl")]
+[Cmdlet(VerbsCommon.New, "TuiControl", HelpUri = "https://x64.se/fullscreen/cmdlets/new-tuicontrol/")]
 [OutputType(typeof(PSObject))]
 public sealed class NewTuiControlCommand : TuiDefinitionCommand {
     /// <summary>A supported control type. Validated names are case-insensitive and tab-complete from the
