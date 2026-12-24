@@ -18,6 +18,7 @@ public sealed partial class DeveloperApp {
             .. View is 0 or 6 ? new[] { "l", "L" } : [], .. View == 1 ? new[] { "t", "T" } : []];
         Surface.FooterHelp = "Q close · " + (View == 5 ? "Enter monitor" : "Enter details") + " · / filter · C columns · S sort · G group · [/] pages";
         Surface.ExtraHelp = "A actions · V preview · F5 refresh" +
+            (View == 4 ? " · Enter details · View file diff" : "") +
             (AzureDevOpsBackend.IsWorkItemView(View) ? " · K kanban · M filter assignee" : "") +
             (View is 1 or 2 or 3 ? " · I sprint" : "");
         var commands = new List<(string, Action)> {
@@ -164,12 +165,6 @@ public sealed partial class DeveloperApp {
     }
 
     private void ShowExpanded(DeveloperItem item, string text) {
-        if (_backend is GitBackend) {
-            _expanded = false;
-            Surface.ShowCodeDetail(text, "change.diff", true);
-            return;
-        }
-
         if (_backend is not AzureDevOpsBackend ado) {
             Surface.SetDocument(text);
             return;

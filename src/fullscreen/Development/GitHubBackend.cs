@@ -26,7 +26,8 @@ public sealed partial class GitHubBackend : IDeveloperBackend {
     private readonly int _pageSize;
     private readonly string _host;
     private string? _repository;
-    private readonly ConcurrentDictionary<int, string> _reviewedHeads = new();
+    private readonly ConcurrentDictionary<int, ReviewedPull> _reviewedHeads = new();
+    private sealed record ReviewedPull(string Head, string Diff, int[] FileOffsets);
     private readonly ConcurrentDictionary<long, (WorkflowRunState Run, long[] Environments, string Names)> _deployments = new();
     private readonly ConcurrentDictionary<long, WorkflowLinks> _workflowLinks = new();
     private readonly ConcurrentDictionary<string, (string Name, string Url)[]> _recentWorkflowRuns = new();
@@ -35,6 +36,7 @@ public sealed partial class GitHubBackend : IDeveloperBackend {
     public string Title => "◈ GITHUB · " + _host + "/" + (_repository ?? "detecting repository");
     /// <summary>Gets the available tab headings.</summary>
     public string[] Tabs { get; } = ["Issues", "Pull requests", "Runs", "Workflows"];
+    internal const string DiffHeading = "\n\nDIFF · GitHub may omit binary/oversized patches\n";
 
     /// <summary>Initializes a new GitHubBackend instance.</summary>
     /// <param name="directory">The parent or working directory.</param>
@@ -313,7 +315,21 @@ public sealed partial class GitHubBackend : IDeveloperBackend {
                 throw new InvalidOperationException("PR head changed while loading the diff. Refresh and inspect again.");
             }
 
-            _reviewedHeads[pr.Number] = head;
+            var offsets = new List<int>();
+            for (int start = 0; start < diff.Length;) {
+                if (diff.AsSpan(start).StartsWith("diff --git ", StringComparison.Ordinal)) {
+                    offsets.Add(start);
+                }
+                int next = diff.IndexOf('\n', start);
+                if (next < 0) {
+                    break;
+                }
+                start = next + 1;
+            }
+            if (_reviewedHeads.Count >= 64) {
+                _reviewedHeads.Clear();
+            }
+            _reviewedHeads[pr.Number] = new(head, diff, [.. offsets]);
             string checkLines = string.Join(
                 '\n',
                 checks.GetProperty("check_runs").EnumerateArray().Select(check =>
@@ -338,7 +354,7 @@ public sealed partial class GitHubBackend : IDeveloperBackend {
                 "\n\nCHECKS (first 100)\n" + checkLines +
                 "\n" + statusLines +
                 "\n\nREVIEWS (first 100)\n" + reviewLines +
-                "\n\nDIFF · GitHub may omit binary/oversized patches\n" + diff;
+                DiffHeading + diff;
         }
 
         if (item.State is WorkflowRunState run) {
@@ -429,7 +445,25 @@ public sealed partial class GitHubBackend : IDeveloperBackend {
             }, "Comment"));
         }
 
-        if (item.State is PullRequestState pr && _reviewedHeads.TryGetValue(pr.Number, out string? head)) {
+        if (item.State is PullRequestState pr && _reviewedHeads.TryGetValue(pr.Number, out var reviewed)) {
+            string head = reviewed.Head;
+            if (reviewed.FileOffsets.Length > 0) {
+                string[] files = reviewed.FileOffsets.Select(start => {
+                    int end = reviewed.Diff.IndexOf('\n', start);
+                    string header = reviewed.Diff[start..(end < 0 ? reviewed.Diff.Length : end)].TrimEnd('\r');
+                    int target = header.LastIndexOf(" b/", StringComparison.Ordinal);
+                    return target < 0 ? header["diff --git ".Length..] : header[(target + 3)..];
+                }).ToArray();
+                operations.Add(DeveloperOperation.FileDiff(files, (index, token) => {
+                    token.ThrowIfCancellationRequested();
+                    if (!_reviewedHeads.TryGetValue(pr.Number, out var current) || !ReferenceEquals(current, reviewed)) {
+                        throw new InvalidOperationException("The inspected patch has changed. Open the pull request again.");
+                    }
+                    int start = reviewed.FileOffsets[index];
+                    int end = index + 1 < files.Length ? reviewed.FileOffsets[index + 1] : reviewed.Diff.Length;
+                    return Task.FromResult(reviewed.Diff[start..end]);
+                }));
+            }
             foreach (var (label, action) in new[]
             {
                 ("Approve PR…", "APPROVE"),

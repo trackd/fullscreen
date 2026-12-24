@@ -36,6 +36,9 @@ Browse repository issues, open pull requests, workflow runs and workflows in a
 fullscreen terminal app. Inspect discussions, diffs, checks and reviews, with
 status colors matching GitHub conventions.
 
+In Pull requests, press Enter to inspect the full patch. Press A and choose
+**View file diff** to jump to one file from the downloaded patch.
+
 Enter opens details or a run monitor with jobs, steps, published logs and artifact
 downloads. GitHub normally makes job logs available after a job completes; this
 is not a live console stream. A or right-click opens actions such as commenting,

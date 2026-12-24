@@ -35,6 +35,10 @@ a fullscreen terminal app. Inspect linked work items, use Kanban boards, review
 pull requests, and monitor pipeline jobs, logs and artifacts. Actions are
 confirmed before changes are sent.
 
+In Pull requests, press Enter and choose **View file diff** to inspect a file
+from the first 100 changes. Fullscreen compares the common ancestor with the
+reviewed source commit. Use the browser for binary or oversized files and inline comments.
+
 Work items, Stories and Tasks start in the team's current sprint. Use Sprint to
 choose another or All sprints, and Type to include Features, Epics or other work
 item types. Backlog spans all sprints and starts in the team's planning order.
