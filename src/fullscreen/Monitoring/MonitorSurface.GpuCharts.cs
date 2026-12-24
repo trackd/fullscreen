@@ -104,6 +104,8 @@ public sealed partial class MonitorSurface {
         }
     }
 
+    internal TimeSeries? SelectedGpuMemoryHistory => SelectedGpuHistory?[GpuColumn.UsedMemory];
+
     private int GpuGraphCount(int height) {
         if (height < 25 || SelectedGpuHistory is not { } histories) {
             return 0;
@@ -126,7 +128,7 @@ public sealed partial class MonitorSurface {
         int smallHeight = count == 0 ? 0 : Math.Clamp(height / 2, 7, 8);
         int mainHeight = height - smallHeight;
         int half = (width - 3) / 2;
-        bool enginesOnly = count > 0 && histories is not null && !histories[GpuColumn.UsedMemory].HasValues && gpu.TotalMemory is null;
+        bool enginesOnly = count > 0 && SelectedGpuMemoryHistory is { HasValues: false } && gpu.TotalMemory is null;
         Draw(1, 2, enginesOnly ? width - 2 : half, mainHeight, GpuColumn.Utilization, "GPU · utilization", Purple);
         if (!enginesOnly) {
             string memory = gpu.TotalMemory is > 0
