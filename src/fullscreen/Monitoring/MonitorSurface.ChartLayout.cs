@@ -77,29 +77,11 @@ public sealed partial class MonitorSurface {
         }
         else if (!Minimal && width >= 76 && height >= 20) {
             if (View is MonitorView.Network or MonitorView.Gpu) {
-                int w = Math.Max(12, (width - 3) / 2), h = DetailChartHeight(height);
                 if (View == MonitorView.Network) {
-                    PanelChart(1, 2, width - 2, h, NetworkGraphReceive, 0, Green, NetworkGraphSend);
+                    PanelChart(1, 2, width - 2, DetailChartHeight(height), NetworkGraphReceive, 0, Green, NetworkGraphSend);
                     return;
                 }
-                PanelChart(
-                    1,
-                    2,
-                    w,
-                    h,
-                    View == MonitorView.Network ? NetworkGraphReceive : _gpuHistory,
-                    View == MonitorView.Network ? 0 : 100,
-                    View == MonitorView.Network ? Green : Purple
-                );
-                PanelChart(
-                    w + 2,
-                    2,
-                    w,
-                    h,
-                    View == MonitorView.Network ? NetworkGraphSend : _vramHistory,
-                    0,
-                    View == MonitorView.Network ? Purple : Green
-                );
+                GpuPanels(null, width, height);
             }
             else {
                 int w = (width - 5) / 4, h = SummaryHeight(height);

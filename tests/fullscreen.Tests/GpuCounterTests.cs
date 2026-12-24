@@ -82,6 +82,26 @@ public sealed class GpuCounterTests {
     }
 
     [TestMethod]
+    public async Task GpuSelectionKeepsAdapterHistoryWhenOrderChanges() {
+        var frame = new CollectorFrame { GpuCount = 2, CapturedAt = DateTimeOffset.UnixEpoch };
+        frame.Gpus[0] = new("Intel", "i915", 10, 1UL << 30, null, null) { Id = "intel" };
+        frame.Gpus[1] = new("NVIDIA", "NVML", 80, 5UL << 30, 12UL << 30, 65) { Id = "nvidia" };
+        var surface = new MonitorSurface { View = MonitorView.Gpu };
+        surface.SetFrame(frame);
+        await using var ui = new DesignerUxTests.UiSession(surface, () => { }, 130, 29);
+        ui.App.Focus(surface);
+        ui.Key(TerminalKey.Down, () => ui.Output.Contains("Temperature", StringComparison.Ordinal));
+        (frame.Gpus[0], frame.Gpus[1]) = (frame.Gpus[1], frame.Gpus[0]);
+        frame.CapturedAt = frame.CapturedAt.AddSeconds(1);
+        frame.Gpus[0] = frame.Gpus[0] with { Utilization = 30, UsedMemory = 2UL << 30 };
+        surface.SetFrame(frame);
+        ui.Tick();
+        Assert.Contains("Temperature", ui.Output);
+        Assert.Contains("5.0 GiB", ui.Output);
+        Assert.DoesNotContain("6.0 GiB", ui.Output);
+    }
+
+    [TestMethod]
     public async Task GpuColumnsScrollToNewCountersAndFilterTheirNumericValues() {
         var frame = new CollectorFrame { GpuCount = 1, Capabilities = CollectorCapabilities.DeviceGraphics };
         frame.Gpus[0] = new("counter-fixture", "provider", 78, null, null, null) {

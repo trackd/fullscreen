@@ -37,7 +37,7 @@ public sealed partial class MonitorSurface {
             }
 
             int y = top + visible++;
-            Fill(buffer, 1, y, Bounds.Width - 2, 1, (i & 1) == 0 ? Panel : Body);
+            Fill(buffer, 1, y, Bounds.Width - 2, 1, !network && matched - 1 == _selectedGpu ? Selected : (i & 1) == 0 ? Panel : Body);
             for (int c = 0; c < names.Length; c++) {
                 x = positions[c];
                 if (x < 0) {
