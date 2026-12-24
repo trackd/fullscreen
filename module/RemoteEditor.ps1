@@ -50,19 +50,27 @@ function Initialize-FullscreenRemoteEditor {
             throw 'Choose a FileSystem path.'
         }
         $file = [System.IO.FileInfo]::new($fullPath)
+        $linkPath = $fullPath
+        $linkTarget = ''
         if ($null -ne $file.LinkTarget) {
-            throw 'Editing symbolic links is not supported.'
+            $linkTarget = $file.ResolveLinkTarget($true).FullName
+            if (-not [System.IO.File]::Exists($linkTarget)) {
+                throw 'The symbolic link must point to an existing file.'
+            }
+            $fullPath = $linkTarget
+            $file = [System.IO.FileInfo]::new($fullPath)
         }
         $exists = $file.Exists
         [byte[]]$original = @()
         if ($exists) {
             $original = Read-EditorFile -FilePath $fullPath
         }
-        [System.IO.Path]::GetFileName($fullPath)
+        [System.IO.Path]::GetFileName($linkPath)
         ,$original
         $exists
+        $linkTarget
     } -Callback {
-        param([string]$FileName, [byte[]]$Original, [bool]$Exists)
+        param([string]$FileName, [byte[]]$Original, [bool]$Exists, [string]$LinkTarget)
 
         if ($Original.Length -gt 1MB) {
             throw 'The built-in editor supports files up to 1 MiB.'
@@ -80,6 +88,7 @@ function Initialize-FullscreenRemoteEditor {
             $editorState = $PSSessionCallbackContext.State
             $startInfo = [System.Diagnostics.ProcessStartInfo]::new($editorState.PowerShellPath)
             $startInfo.UseShellExecute = $false
+            $startInfo.Environment['FULLSCREEN_REMOTE_LINK_TARGET'] = $LinkTarget
             foreach ($argument in '-NoProfile', '-File', $editorState.HostScript, '-ModulePath', $editorState.ModulePath, '-Path', $localPath) {
                 $startInfo.ArgumentList.Add($argument)
             }
@@ -134,8 +143,10 @@ function Initialize-FullscreenRemoteEditor {
             throw 'The built-in editor supports files up to 1 MiB.'
         }
         try {
+            $link = [System.IO.FileInfo]::new($linkPath)
+            $actualTarget = if ($null -ne $link.LinkTarget) { $link.ResolveLinkTarget($true).FullName } else { '' }
             $current = [System.IO.FileInfo]::new($fullPath)
-            $changed = $null -ne $current.LinkTarget -or $current.Exists -ne $exists
+            $changed = $actualTarget -cne $linkTarget -or $null -ne $current.LinkTarget -or $current.Exists -ne $exists
             if ($exists -and -not $changed) {
                 $changed = $current.Length -ne $original.Length -or -not [System.Linq.Enumerable]::SequenceEqual([byte[]](Read-EditorFile -FilePath $fullPath), [byte[]]$original)
             }

@@ -137,6 +137,9 @@ public sealed class ShowCodeEditorCommand : FullscreenCommand {
             }
             var bindings = new EditorKeyBindings(KeyBindings);
             using var app = new CodeEditorApp(documents, Language, IndentationSize, UseTab.IsPresent, NoLineNumber.IsPresent, PassThru.IsPresent, Line, Column, workspace, Vim.IsPresent, bindings, remoteStore);
+            if (remoteStore is null && documents.Count == 1 && SessionState.PSVariable.GetValue("fullscreenRemoteLinkTarget") is string { Length: > 0 } target) {
+                app.SetRemoteLinkHint(documents[0].Path!, target);
+            }
             if (remoteStore is null) app.SetCompletionCaller(Runspace.DefaultRunspace, SessionState.LanguageMode);
             FullscreenHost.Run(app, PipelineStopToken, ResolveTheme(), Minimal.IsPresent);
             if (PassThru.IsPresent && app.Accepted) foreach (var buffer in app.Buffers) {

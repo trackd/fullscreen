@@ -573,7 +573,7 @@ public sealed class CodeEditorTests {
     }
 
     [TestMethod]
-    public async Task EditorRejectsSymbolicLinksOnOpenAndSave() {
+    public async Task EditorShowsAndFollowsSymbolicLinksWithoutReplacingOrRetargetingThem() {
         string directory = Directory.CreateTempSubdirectory("fullscreen-editor-links-").FullName;
         try {
             string path = Path.Combine(directory, "example.txt");
@@ -583,16 +583,37 @@ public sealed class CodeEditorTests {
             await File.WriteAllTextAsync(target, "original");
             var document = await EditorDocument.OpenAsync(path, CancellationToken.None);
             try {
-                File.CreateSymbolicLink(link, target);
+                File.CreateSymbolicLink(link, "target.txt");
             }
             catch (Exception exception) when (exception is UnauthorizedAccessException or IOException) {
                 Assert.Inconclusive($"Cannot create a symbolic link: {exception.Message}");
             }
-            await Assert.ThrowsAsync<IOException>(() => EditorDocument.OpenAsync(link, CancellationToken.None));
+            var linked = await EditorDocument.OpenAsync(link, CancellationToken.None);
+            Assert.AreEqual(link, linked.Path);
+            Assert.AreEqual(target, linked.LinkTarget);
+            using (var app = new CodeEditorApp([linked, document], directory)) {
+                var chrome = new fullscreen.Hosting.FullscreenChrome(app, fullscreen.Themes.ThemePalette.Default);
+                string status = VisualSnapshotRenderer.Render(chrome, 160, 30).ToMarkupLines()[29];
+                Assert.Contains("Link →", status);
+                Assert.Contains("target.txt", status);
+                app.Switch(1);
+                Assert.DoesNotContain("Link →", VisualSnapshotRenderer.Render(chrome, 160, 30).ToMarkupLines()[29]);
+            }
+            linked = await linked.SaveAsync("changed", link, CancellationToken.None);
+            Assert.AreEqual("target.txt", new FileInfo(link).LinkTarget);
+            Assert.AreEqual("changed", await File.ReadAllTextAsync(target));
+            Assert.AreEqual("original", await File.ReadAllTextAsync(linked.RecoveryPath!));
+            await File.WriteAllTextAsync(path, "changed");
+            File.Delete(link);
+            File.CreateSymbolicLink(link, path);
+            await Assert.ThrowsAsync<IOException>(() => linked.SaveAsync("wrong file", link, CancellationToken.None));
+            Assert.AreEqual("changed", await File.ReadAllTextAsync(path));
             File.Delete(path);
-            File.Move(link, path);
+            await Assert.ThrowsAsync<IOException>(() => EditorDocument.OpenAsync(link, CancellationToken.None));
+            File.Delete(link);
+            File.CreateSymbolicLink(path, target);
             await Assert.ThrowsAsync<IOException>(() => document.SaveAsync("changed", path, CancellationToken.None));
-            Assert.AreEqual("original", await File.ReadAllTextAsync(target));
+            Assert.AreEqual("changed", await File.ReadAllTextAsync(target));
         }
         finally { Directory.Delete(directory, recursive: true); }
     }

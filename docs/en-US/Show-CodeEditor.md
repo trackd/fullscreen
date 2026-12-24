@@ -117,6 +117,8 @@ Use the Vim switch to start in Normal mode, or click the mode indicator to toggl
 
 Changes are saved explicitly. Closing with unsaved edits asks for confirmation. Files up to 1 MiB are supported, and Save As creates a new file. Use PassThru and Ctrl+Enter (or Done / return) to return edited text and file information for use in another PowerShell command without saving.
 
+When editing a symbolic link, the status bar shows its target. Saving updates the target and preserves the link. If the link points to a different file before saving, reopen it to review the new target.
+
 Use Session and Path to open a remote file in the local editor, or Session and Workspace to browse a remote directory. Quick Open, file operations and PowerShell completion use that session. Saving writes to the remote session, and a file changed since opening is not overwritten. Session must be open and available; it remains owned by the caller. Relative images in remote Markdown previews are not loaded.
 
 ComputerName opens a temporary WinRM session for the editor and closes it on exit. Credential and ConfigurationName can configure that connection; the default endpoint is PowerShell.7. For SSH, create a PSSession and use Session.

@@ -47,6 +47,37 @@ public sealed class RemoteEditorStoreTests {
     }
 
     [TestMethod]
+    public async Task RemoteLinkSavesToTheTargetAndRejectsRetargeting() {
+        string directory = Directory.CreateTempSubdirectory("fullscreen-remote-link-").FullName;
+        using var runspace = RunspaceFactory.CreateRunspace(InitialSessionState.CreateDefault2());
+        runspace.Open();
+        try {
+            string path = Path.Combine(directory, "link.txt");
+            string target = Path.Combine(directory, "target.txt");
+            await File.WriteAllTextAsync(target, "original");
+            try {
+                File.CreateSymbolicLink(path, target);
+            }
+            catch (Exception exception) when (exception is UnauthorizedAccessException or IOException) {
+                Assert.Inconclusive($"Cannot create a symbolic link: {exception.Message}");
+            }
+            using var store = new RemoteEditorStore(runspace);
+            var document = await EditorDocument.OpenRemoteAsync(store, path, CancellationToken.None);
+            Assert.AreEqual(target, document.LinkTarget);
+            document = await document.SaveAsync("saved", path, CancellationToken.None);
+            Assert.AreEqual("saved", await File.ReadAllTextAsync(target));
+            Assert.AreEqual(target, new FileInfo(path).LinkTarget);
+            string other = Path.Combine(directory, "other.txt");
+            await File.WriteAllTextAsync(other, "saved");
+            File.Delete(path);
+            File.CreateSymbolicLink(path, other);
+            await Assert.ThrowsAsync<IOException>(() => document.SaveAsync("wrong file", path, CancellationToken.None));
+            Assert.AreEqual("saved", await File.ReadAllTextAsync(other));
+        }
+        finally { Directory.Delete(directory, recursive: true); }
+    }
+
+    [TestMethod]
     public async Task RemoteWorkspaceListsAndFindsFiles() {
         string directory = Directory.CreateTempSubdirectory("fullscreen-remote-workspace-").FullName;
         using var runspace = RunspaceFactory.CreateRunspace(InitialSessionState.CreateDefault2());

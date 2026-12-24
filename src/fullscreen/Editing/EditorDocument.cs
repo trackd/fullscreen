@@ -8,6 +8,7 @@ public sealed class EditorDocument {
     public string? Path { get; }
     public string Text { get; }
     public string? RecoveryPath { get; private set; }
+    internal string? LinkTarget => _snapshot?.LinkTarget;
     private readonly FileEditSnapshot? _snapshot;
     private RemoteEditorStore? _remoteStore;
     private RemoteEditorStore.Snapshot? _remoteSnapshot;
@@ -29,7 +30,7 @@ public sealed class EditorDocument {
         if (!Directory.Exists(System.IO.Path.GetDirectoryName(path))) throw new DirectoryNotFoundException("The parent directory must exist.");
         FileAttributes attributes;
         try { attributes = File.GetAttributes(path); }
-        catch (FileNotFoundException) { return new("", path); }
+        catch (FileNotFoundException) when (new FileInfo(path).LinkTarget is null) { return new("", path); }
         if ((attributes & FileAttributes.Directory) != 0) throw new IOException("Choose a file rather than a directory.");
         var snapshot = await FileEditSnapshot.LoadAsync(path, token).ConfigureAwait(false);
         return new(snapshot.Text, path, snapshot);

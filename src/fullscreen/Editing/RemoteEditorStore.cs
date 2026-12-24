@@ -82,12 +82,17 @@ internal sealed class RemoteEditorStore(Runspace runspace) : IDisposable {
         if ($provider.Name -ne 'FileSystem') { throw 'Choose a FileSystem path.' }
         if (-not [System.IO.Directory]::Exists([System.IO.Path]::GetDirectoryName($path))) { throw 'The parent directory does not exist.' }
         $file = [System.IO.FileInfo]::new($path)
-        if ($null -ne $file.LinkTarget) { throw 'Editing symbolic links is not supported.' }
+        $target = $null
+        if ($null -ne $file.LinkTarget) {
+            $target = $file.ResolveLinkTarget($true).FullName
+            if (-not [System.IO.File]::Exists($target)) { throw 'The symbolic link must point to an existing file.' }
+            $file = [System.IO.FileInfo]::new($target)
+        }
         if ([System.IO.Directory]::Exists($path)) { throw 'Choose a file rather than a directory.' }
         $exists = $file.Exists
         $bytes = [byte[]]::new(0)
         if ($exists) {
-            $stream = [System.IO.FileStream]::new($path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
+            $stream = [System.IO.FileStream]::new($file.FullName, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
             try {
                 if ($stream.Length -gt 1MB) { throw 'The built-in editor supports files up to 1 MiB.' }
                 $bytes = [byte[]]::new([int]$stream.Length)
@@ -95,12 +100,16 @@ internal sealed class RemoteEditorStore(Runspace runspace) : IDisposable {
             }
             finally { $stream.Dispose() }
         }
-        [PSCustomObject]@{ Path = $path; Exists = $exists; Content = [Convert]::ToBase64String($bytes) }
+        [PSCustomObject]@{ Path = $path; Target = $target; Exists = $exists; Content = [Convert]::ToBase64String($bytes) }
         """;
     private const string WriteScript = """
-        param([string]$Path, [bool]$Existed, [string]$OriginalContent, [string]$NewContent)
+        param([string]$Path, [string]$ExpectedTarget, [bool]$Existed, [string]$OriginalContent, [string]$NewContent)
         $original = [Convert]::FromBase64String($OriginalContent)
         $edited = [Convert]::FromBase64String($NewContent)
+        $link = [System.IO.FileInfo]::new($Path)
+        $actualTarget = if ($null -ne $link.LinkTarget) { $link.ResolveLinkTarget($true).FullName } else { '' }
+        if ($actualTarget -cne $ExpectedTarget) { throw 'The remote symbolic link changed since it was opened. Reopen before saving.' }
+        if ($ExpectedTarget) { $Path = $ExpectedTarget }
         $current = [System.IO.FileInfo]::new($Path)
         if ($null -ne $current.LinkTarget -or $current.Exists -ne $Existed) { throw 'The remote file changed since it was opened. Reopen before saving.' }
         if ($Existed) {
@@ -227,14 +236,14 @@ internal sealed class RemoteEditorStore(Runspace runspace) : IDisposable {
         string content = (string)item.Properties["Content"].Value;
         if (content.Length > (MaximumBytes + 2) / 3 * 4) throw new IOException("The built-in editor supports files up to 1 MiB.");
         byte[] bytes = Convert.FromBase64String(content);
-        return new(fullPath, exists, bytes, FileEditSnapshot.FromBytes(fullPath, bytes));
+        return new(fullPath, exists, bytes, FileEditSnapshot.FromBytes(fullPath, bytes, item.Properties["Target"].Value as string));
     }
 
     internal async Task<(Snapshot Snapshot, string? RecoveryPath)> SaveAsync(Snapshot snapshot, byte[] content, CancellationToken token) {
-        var result = await InvokeAsync(WriteScript, token, snapshot.Path, snapshot.Exists,
+        var result = await InvokeAsync(WriteScript, token, snapshot.Path, snapshot.Text.LinkTarget ?? "", snapshot.Exists,
             Convert.ToBase64String(snapshot.Bytes), Convert.ToBase64String(content)).ConfigureAwait(false);
         string? recovery = result.Count == 0 ? null : result[0].BaseObject as string;
-        return (new(snapshot.Path, true, content, FileEditSnapshot.FromBytes(snapshot.Path, content)), recovery);
+        return (new(snapshot.Path, true, content, FileEditSnapshot.FromBytes(snapshot.Path, content, snapshot.Text.LinkTarget)), recovery);
     }
 
     private async Task<PSDataCollection<PSObject>> InvokeAsync(string script, CancellationToken token, params object[] arguments) {

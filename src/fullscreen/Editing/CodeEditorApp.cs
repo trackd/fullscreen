@@ -277,14 +277,14 @@ public sealed partial class CodeEditorApp : IFullscreenApp {
     private void Activate(int index) { ActiveIndex = index; SelectTab(index); _message = null; _host.Content = Active.Editor; _revealActiveFile = true; Root.App?.Focus(Active.Editor); UpdatePreview(); UpdateStatus(); }
     public void Switch(int delta) { if (_buffers.Count > 1) Activate((ActiveIndex + delta % _buffers.Count + _buffers.Count) % _buffers.Count); }
     private EditorDocument NewDocument() => _remoteStore is null ? new("") : EditorDocument.NewRemote(_remoteStore);
-    public void NewBuffer() { if (Busy) return; if (_buffers.Count >= 16) { _status.Text = "At most 16 buffers can be open."; return; } Add(NewDocument()); Activate(_buffers.Count - 1); }
+    public void NewBuffer() { if (Busy) return; if (_buffers.Count >= 16) { SetMessage("At most 16 buffers can be open."); return; } Add(NewDocument()); Activate(_buffers.Count - 1); }
     private void RunIo(Func<Task<Action>> work) {
         if (Busy) return;
-        _busy = true; _message = null; _status.Text = "Working…";
+        _busy = true; _message = null; SetStatus("Working…");
         _worker = Task.Run(async () => {
-            try { var apply = await work().ConfigureAwait(false); _completed.Enqueue(() => { _busy = false; _status.Text = ""; apply(); }); }
+            try { var apply = await work().ConfigureAwait(false); _completed.Enqueue(() => { _busy = false; SetStatus(""); apply(); }); }
             catch (OperationCanceledException) when (_stop.IsCancellationRequested) { }
-            catch (Exception error) { _completed.Enqueue(() => { _busy = false; _message = "ERROR · " + FileReader.Sanitize(error.Message); _status.Text = _message; }); }
+            catch (Exception error) { _completed.Enqueue(() => { _busy = false; SetMessage("ERROR · " + FileReader.Sanitize(error.Message)); }); }
         });
     }
     private void Open() {
@@ -326,7 +326,7 @@ public sealed partial class CodeEditorApp : IFullscreenApp {
                 buffer.Document = saved; buffer.Baseline = text; buffer.WasSaved = true;
                 buffer.EncodingName = saved.EncodingName; buffer.LineEndingName = saved.LineEndingName;
                 if (changedPath) { buffer.RefreshHighlighting(); RefreshWorkspace(); }
-                _message = "Saved · " + FileReader.Sanitize(path); UpdateStatus(); _status.Text = _message;
+                SetMessage("Saved · " + FileReader.Sanitize(path)); UpdateStatus();
             };
         });
     }
@@ -437,7 +437,26 @@ public sealed partial class CodeEditorApp : IFullscreenApp {
 
     private void SetMessage(string message) {
         _message = message;
-        _status.Text = message;
+        SetStatus(message);
+    }
+
+    private (string Path, string Target)? _remoteLinkHint;
+    internal void SetRemoteLinkHint(string path, string target) {
+        _remoteLinkHint = (path, target);
+        SetStatus("");
+    }
+
+    private void SetStatus(string message) {
+        string? target = Active.Document.LinkTarget;
+        if (_remoteLinkHint is { } hint && Active.Document.Path == hint.Path) {
+            target = hint.Target;
+        }
+        if (target is null) {
+            _status.Text = message;
+            return;
+        }
+        string link = "Link → " + FileReader.Sanitize(target);
+        _status.Text = message.Length == 0 ? link : link + " · " + message;
     }
 
     private void SelectLanguage() {
@@ -515,7 +534,7 @@ public sealed partial class CodeEditorApp : IFullscreenApp {
         }
         if (buffer.Modified) ConfirmClose(Close); else Close();
     }
-    public void RequestClose() { if (Busy) { _status.Text = "Wait for the file operation to finish."; return; } if (_buffers.Any(buffer => buffer.Modified)) ConfirmClose(() => _exit = true); else _exit = true; }
+    public void RequestClose() { if (Busy) { SetStatus("Wait for the file operation to finish."); return; } if (_buffers.Any(buffer => buffer.Modified)) ConfirmClose(() => _exit = true); else _exit = true; }
     public void Accept() { if (!_passThru || Busy) return; Accepted = true; _exit = true; }
     private (int Index, string? Path, int Line, int Column, bool Busy, bool Modified, int Count, string? Language) _last;
     private void UpdateStatus() {
@@ -525,7 +544,7 @@ public sealed partial class CodeEditorApp : IFullscreenApp {
         string title = Active.Document.Path is { } path ? _remoteStore is null ? Path.GetRelativePath(_workspaceDirectory, Path.GetFullPath(path, _workspaceDirectory)) : _remoteStore.Relative(_workspaceDirectory, path) : "Untitled";
         string breadcrumb = FileReader.Sanitize(title).Replace((_remoteStore?.Separator ?? Path.DirectorySeparatorChar).ToString(), " › ", StringComparison.Ordinal);
         _title.Text = $"{breadcrumb} · {ActiveIndex + 1}/{_buffers.Count}{(Active.Modified ? " ●" : "")}";
-        if (!Busy) _status.Text = _message ?? "";
+        if (!Busy) SetStatus(_message ?? "");
     }
     public bool Tick() {
         if (!_hasFocused && Root.App is { } app) {
