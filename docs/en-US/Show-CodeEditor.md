@@ -1,7 +1,7 @@
 ---
 document type: cmdlet
 external help file: fullscreen.dll-Help.xml
-HelpUri: ''
+HelpUri: https://x64.se/fullscreen/cmdlets/show-codeeditor/
 Locale: en-US
 Module Name: fullscreen
 ms.date: 12-15-2026
@@ -31,6 +31,48 @@ Show-CodeEditor [-InputObject <string>] [-Language <string>] [-IndentationSize <
 Show-CodeEditor [-Path] <string[]> [-Language <string>] [-IndentationSize <int>] [-UseTab]
  [-NoLineNumber] [-Vim] [-KeyBindings <Hashtable>] [-Line <int>] [-Column <int>] [-Workspace <string>] [-PassThru] [-Theme <Object>] [-Minimal]
  [<CommonParameters>]
+```
+
+### RemotePath
+
+```
+Show-CodeEditor [-Path] <string[]> -Session <PSSession> [-Language <string>] [-IndentationSize <int>]
+ [-UseTab] [-NoLineNumber] [-Vim] [-KeyBindings <Hashtable>] [-Line <int>] [-Column <int>]
+ [-Workspace <string>] [-PassThru] [-Theme <Object>] [-Minimal] [<CommonParameters>]
+```
+
+### RemoteSetup
+
+```
+Show-CodeEditor -Session <PSSession> [-Language <string>] [-IndentationSize <int>] [-UseTab]
+ [-NoLineNumber] [-Vim] [-KeyBindings <Hashtable>] [-Line <int>] [-Column <int>]
+ [-PassThru] [-Theme <Object>] [-Minimal] [<CommonParameters>]
+```
+
+### RemoteWorkspace
+
+```
+Show-CodeEditor -Session <PSSession> -Workspace <string> [-Language <string>] [-IndentationSize <int>]
+ [-UseTab] [-NoLineNumber] [-Vim] [-KeyBindings <Hashtable>] [-Line <int>] [-Column <int>]
+ [-PassThru] [-Theme <Object>] [-Minimal] [<CommonParameters>]
+```
+
+### ComputerPath
+
+```
+Show-CodeEditor [-Path] <string[]> -ComputerName <string> [-Credential <PSCredential>]
+ [-ConfigurationName <string>] [-Workspace <string>] [-Language <string>] [-IndentationSize <int>]
+ [-UseTab] [-NoLineNumber] [-Vim] [-KeyBindings <Hashtable>] [-Line <int>] [-Column <int>]
+ [-PassThru] [-Theme <Object>] [-Minimal] [<CommonParameters>]
+```
+
+### ComputerWorkspace
+
+```
+Show-CodeEditor -ComputerName <string> [-Credential <PSCredential>] [-ConfigurationName <string>]
+ [-Workspace <string>] [-Language <string>] [-IndentationSize <int>] [-UseTab] [-NoLineNumber]
+ [-Vim] [-KeyBindings <Hashtable>] [-Line <int>] [-Column <int>] [-PassThru] [-Theme <Object>]
+ [-Minimal] [<CommonParameters>]
 ```
 
 ## ALIASES
@@ -75,7 +117,43 @@ Use the Vim switch to start in Normal mode, or click the mode indicator to toggl
 
 Changes are saved explicitly. Closing with unsaved edits asks for confirmation. Files up to 1 MiB are supported, and Save As creates a new file. Use PassThru and Ctrl+Enter (or Done / return) to return edited text and file information for use in another PowerShell command without saving.
 
+Use Session and Path to open a remote file in the local editor, or Session and Workspace to browse a remote directory. Quick Open, file operations and PowerShell completion use that session. Saving writes to the remote session, and a file changed since opening is not overwritten. Session must be open and available; it remains owned by the caller. Relative images in remote Markdown previews are not loaded.
+
+ComputerName opens a temporary WinRM session for the editor and closes it on exit. Credential and ConfigurationName can configure that connection; the default endpoint is PowerShell.7. For SSH, create a PSSession and use Session.
+
+To use `fedit` after entering a session, first run `fedit -Session $session` locally. This prepares the session without opening an editor. Then enter it normally with `Enter-PSSession -Session $session` and run `fedit` with a remote file path. In this mode, saving writes back after the local editor closes. If the remote file changed, the edit is kept in a recovery file on the remote computer. Both modes require PowerShell 7.2 or newer on the remote computer.
+
 ## EXAMPLES
+
+### Example: Edit a remote file
+
+```powershell
+$session = New-PSSession -HostName server01 -UserName admin
+fedit -Session $session -Path /etc/example.conf
+```
+
+### Example: Open a remote workspace
+
+```powershell
+$session = New-PSSession -HostName server01 -UserName admin
+fedit -Session $session -Workspace /home/admin/project
+```
+
+### Example: Connect with WinRM
+
+```powershell
+$credential = Get-Credential
+fedit -ComputerName server01 -Credential $credential -Workspace C:\Projects
+```
+
+### Example: Edit from an interactive session
+
+```powershell
+$session = New-PSSession -HostName server01 -UserName admin
+fedit -Session $session
+Enter-PSSession -Session $session
+fedit /etc/example.conf
+```
 
 ### Example 1: Edit a PowerShell file
 
@@ -390,6 +468,132 @@ ParameterSets:
   ValueFromPipeline: false
   ValueFromPipelineByPropertyName: true
   ValueFromRemainingArguments: false
+- Name: RemotePath
+  Position: 0
+  IsRequired: true
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: true
+  ValueFromRemainingArguments: false
+- Name: ComputerPath
+  Position: 0
+  IsRequired: true
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: true
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
+```
+
+### -Session
+
+An open, available PSSession. With Path, edits those remote files. Without Path, prepares the session so its interactive `fedit` command opens the local editor. The caller retains ownership of the session.
+
+```yaml
+Type: System.Management.Automation.Runspaces.PSSession
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: RemotePath
+  Position: Named
+  IsRequired: true
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+- Name: RemoteSetup
+  Position: Named
+  IsRequired: true
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+- Name: RemoteWorkspace
+  Position: Named
+  IsRequired: true
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
+```
+
+### -ComputerName
+
+Connect to this computer over WinRM using a temporary session. The session closes when the editor exits.
+
+```yaml
+Type: System.String
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: ComputerPath
+  Position: Named
+  IsRequired: true
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+- Name: ComputerWorkspace
+  Position: Named
+  IsRequired: true
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
+```
+
+### -Credential
+
+Credential for a ComputerName connection. For SSH authentication, create a PSSession and use Session.
+
+```yaml
+Type: System.Management.Automation.PSCredential
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: ComputerPath
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+- Name: ComputerWorkspace
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
+```
+
+### -ConfigurationName
+
+WinRM endpoint for ComputerName. Defaults to PowerShell.7.
+
+```yaml
+Type: System.String
+DefaultValue: PowerShell.7
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: ComputerPath
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+- Name: ComputerWorkspace
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
 DontShow: false
 AcceptedValues: []
 HelpMessage: ''
@@ -443,7 +647,7 @@ HelpMessage: ''
 
 ### -Workspace
 
-Existing literal FileSystem directory to browse in the workspace sidebar. Defaults to the current filesystem location. The workspace can also be changed from the View menu.
+Existing literal FileSystem directory to browse in the workspace sidebar. With Session or ComputerName, the directory is on the remote computer. Defaults to the current filesystem location on the selected computer. The workspace can also be changed from the View menu.
 
 ```yaml
 Type: System.String
@@ -451,7 +655,37 @@ DefaultValue: ''
 SupportsWildcards: false
 Aliases: []
 ParameterSets:
-- Name: (All)
+- Name: Text
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+- Name: Path
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+- Name: RemotePath
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+- Name: RemoteWorkspace
+  Position: Named
+  IsRequired: true
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+- Name: ComputerPath
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+- Name: ComputerWorkspace
   Position: Named
   IsRequired: false
   ValueFromPipeline: false

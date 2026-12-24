@@ -3,6 +3,24 @@ BeforeAll {
 }
 
 Describe 'Show-CodeEditor' {
+    It 'Separates caller-owned sessions and computer connections' {
+        $command = Get-Command Show-CodeEditor
+        $sets = @{}
+        foreach ($parameterSet in $command.ParameterSets) {
+            $sets[$parameterSet.Name] = @($parameterSet.Parameters | Where-Object IsMandatory | ForEach-Object Name)
+        }
+        $sets.RemotePath | Should -Contain 'Session'
+        $sets.RemotePath | Should -Contain 'Path'
+        $sets.RemoteWorkspace | Should -Contain 'Session'
+        $sets.RemoteWorkspace | Should -Contain 'Workspace'
+        $sets.ComputerPath | Should -Contain 'ComputerName'
+        $sets.ComputerPath | Should -Contain 'Path'
+        $sets.ComputerWorkspace | Should -Contain 'ComputerName'
+        $sets.ComputerWorkspace | Should -Not -Contain 'Workspace'
+        $command.Parameters.Credential.ParameterType | Should -Be ([System.Management.Automation.PSCredential])
+        $command.Parameters.Session.ParameterType | Should -Be ([System.Management.Automation.Runspaces.PSSession])
+    }
+
     It 'Lazily inherits imported modules, functions, aliases and registered completers' {
         $serviceType = (Get-Command Show-CodeEditor).ImplementingType.Assembly.GetType('fullscreen.Editing.PowerShellCompletionService')
         $flags = [System.Reflection.BindingFlags]'Instance, NonPublic'

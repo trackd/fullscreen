@@ -23,6 +23,7 @@ public sealed partial class MarkdownView : Visual {
     private string? _loadedPath;
     private string? _loadedBaseDirectory;
     private ImageProtocol _loadedProtocol;
+    internal bool AllowLocalImages { get; set; } = true;
     /// <summary>Transport used for this document's images.</summary>
     [Bindable]
     public partial ImageProtocol Protocol { get; set; }
@@ -268,6 +269,7 @@ public sealed partial class MarkdownView : Visual {
                     }
                     continue;
                 }
+                if (!AllowLocalImages) continue;
                 string directory = Path.Length > 0 ? System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(Path))!
                     : BaseDirectory.Length > 0 ? BaseDirectory : Environment.CurrentDirectory;
                 try {

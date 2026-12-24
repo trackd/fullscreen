@@ -1,0 +1,68 @@
+using System.Management.Automation.Runspaces;
+using fullscreen.Editing;
+
+namespace fullscreen.Tests;
+
+[TestClass]
+public sealed class RemoteEditorStoreTests {
+    [TestMethod]
+    public async Task RemoteDocumentSavesAndDetectsConcurrentChanges() {
+        string directory = Directory.CreateTempSubdirectory("fullscreen-remote-editor-").FullName;
+        using var runspace = RunspaceFactory.CreateRunspace(InitialSessionState.CreateDefault2());
+        runspace.Open();
+        try {
+            string path = Path.Combine(directory, "example.txt");
+            await File.WriteAllTextAsync(path, "original");
+            using var store = new RemoteEditorStore(runspace);
+            var document = await EditorDocument.OpenRemoteAsync(store, path, CancellationToken.None);
+            Assert.AreEqual("original", document.Text);
+            document = await document.SaveAsync("first", path, CancellationToken.None);
+            Assert.AreEqual("first", await File.ReadAllTextAsync(path));
+            Assert.IsNotNull(document.RecoveryPath);
+            Assert.AreEqual("original", await File.ReadAllTextAsync(document.RecoveryPath));
+            await File.WriteAllTextAsync(path, "other");
+            await Assert.ThrowsAsync<IOException>(() => document.SaveAsync("mine", path, CancellationToken.None));
+            Assert.AreEqual("other", await File.ReadAllTextAsync(path));
+        }
+        finally { Directory.Delete(directory, recursive: true); }
+    }
+
+    [TestMethod]
+    public async Task RemoteDocumentCreatesNewFileAndCannotOverwriteSaveAs() {
+        string directory = Directory.CreateTempSubdirectory("fullscreen-remote-editor-").FullName;
+        using var runspace = RunspaceFactory.CreateRunspace(InitialSessionState.CreateDefault2());
+        runspace.Open();
+        try {
+            string path = Path.Combine(directory, "new.txt");
+            string existing = Path.Combine(directory, "existing.txt");
+            await File.WriteAllTextAsync(existing, "keep");
+            using var store = new RemoteEditorStore(runspace);
+            var document = await EditorDocument.OpenRemoteAsync(store, path, CancellationToken.None);
+            document = await document.SaveAsync("created", path, CancellationToken.None);
+            Assert.AreEqual("created", await File.ReadAllTextAsync(path));
+            await Assert.ThrowsAsync<IOException>(() => document.SaveAsync("overwrite", existing, CancellationToken.None));
+            Assert.AreEqual("keep", await File.ReadAllTextAsync(existing));
+        }
+        finally { Directory.Delete(directory, recursive: true); }
+    }
+
+    [TestMethod]
+    public async Task RemoteWorkspaceListsAndFindsFiles() {
+        string directory = Directory.CreateTempSubdirectory("fullscreen-remote-workspace-").FullName;
+        using var runspace = RunspaceFactory.CreateRunspace(InitialSessionState.CreateDefault2());
+        runspace.Open();
+        try {
+            string child = Directory.CreateDirectory(Path.Combine(directory, "nested")).FullName;
+            await File.WriteAllTextAsync(Path.Combine(child, "sample.ps1"), "Get-Process");
+            using var store = new RemoteEditorStore(runspace);
+            string resolved = await store.ResolveWorkspaceAsync(directory, CancellationToken.None);
+            var root = await store.ReadDirectoryAsync(resolved, CancellationToken.None);
+            Assert.IsTrue(root.Entries.Any(entry => entry.Name == "nested" && entry.IsDirectory));
+            var entries = await store.ReadDirectoryAsync(child, CancellationToken.None);
+            Assert.IsTrue(entries.Entries.Any(entry => entry.Name == "sample.ps1" && !entry.IsDirectory));
+            var matches = await store.QuickOpenAsync(resolved, CancellationToken.None);
+            CollectionAssert.Contains(matches, Path.Combine("nested", "sample.ps1"));
+        }
+        finally { Directory.Delete(directory, recursive: true); }
+    }
+}

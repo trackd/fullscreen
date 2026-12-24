@@ -17,10 +17,14 @@ public sealed class FileEditSnapshot {
         if (Text.Contains('\0')) throw new IOException("Binary files cannot be edited as text.");
     }
     public static async Task<FileEditSnapshot> LoadAsync(string path, CancellationToken token) {
-        if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) throw new IOException("Editing symbolic links is not supported.");
+        if (new FileInfo(path).LinkTarget is not null) throw new IOException("Editing symbolic links is not supported.");
         await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, true);
         if (stream.Length > 1024 * 1024) throw new IOException("The built-in editor supports text files up to 1 MiB.");
         byte[] bytes = new byte[(int)stream.Length]; await stream.ReadExactlyAsync(bytes, token).ConfigureAwait(false);
+        return FromBytes(path, bytes);
+    }
+    internal static FileEditSnapshot FromBytes(string path, byte[] bytes) {
+        if (bytes.Length > 1024 * 1024) throw new IOException("The built-in editor supports text files up to 1 MiB.");
         Encoding encoding = new UTF8Encoding(false, true); int prefix = 0;
         if (bytes.AsSpan().StartsWith(new byte[] { 0xef, 0xbb, 0xbf })) prefix = 3;
         else if (bytes.AsSpan().StartsWith(new byte[] { 0xff, 0xfe })) { prefix = 2; encoding = new UnicodeEncoding(false, true, true); }
@@ -28,12 +32,24 @@ public sealed class FileEditSnapshot {
         return new(path, bytes, encoding, prefix != 0, prefix);
     }
     public Task SaveAsync(string text, CancellationToken token) => SaveAsync(text, null, null, token);
+    internal byte[] Encode(string text, Encoding? encoding, string? lineEnding) {
+        if (lineEnding is not null) text = text.ReplaceLineEndings(lineEnding);
+        else if (Text.Contains("\r\n", StringComparison.Ordinal) && !text.Contains("\r\n", StringComparison.Ordinal)) text = text.Replace("\n", "\r\n", StringComparison.Ordinal);
+        if (Encoding.UTF8.GetByteCount(text) > 1024 * 1024) throw new IOException("Edited text exceeds 1 MiB.");
+        byte[] content = (encoding ?? _encoding).GetBytes(text), preamble = encoding?.GetPreamble() ?? (_bom ? _encoding is UTF8Encoding ? new byte[] { 0xef, 0xbb, 0xbf } : _encoding.GetPreamble() : []);
+        if (content.Length + preamble.Length > 1024 * 1024) throw new IOException("Edited text exceeds 1 MiB in its original encoding.");
+        byte[] bytes = new byte[content.Length + preamble.Length];
+        preamble.CopyTo(bytes, 0);
+        content.CopyTo(bytes, preamble.Length);
+        return bytes;
+    }
     internal async Task SaveAsync(string text, Encoding? encoding, string? lineEnding, CancellationToken token) {
         if (lineEnding is not null) text = text.ReplaceLineEndings(lineEnding);
         else if (Text.Contains("\r\n", StringComparison.Ordinal) && !text.Contains("\r\n", StringComparison.Ordinal)) text = text.Replace("\n", "\r\n", StringComparison.Ordinal);
         if (Encoding.UTF8.GetByteCount(text) > 1024 * 1024) throw new IOException("Edited text exceeds 1 MiB.");
         if ((File.GetAttributes(Path) & FileAttributes.ReadOnly) != 0) throw new IOException("The file is read-only.");
-        if ((File.GetAttributes(Path) & FileAttributes.ReparsePoint) != 0 || new FileInfo(Path).Length != _original.Length) throw new IOException("File changed since it was opened. Reopen before saving.");
+        var file = new FileInfo(Path);
+        if (file.LinkTarget is not null || file.Length != _original.Length) throw new IOException("File changed since it was opened. Reopen before saving.");
         var current = await LoadAsync(Path, token).ConfigureAwait(false);
         if (!current._original.AsSpan().SequenceEqual(_original)) throw new IOException("File changed since it was opened. Reopen before saving.");
         string temporary = Path + ".fullscreen-edit-" + Guid.NewGuid().ToString("N");

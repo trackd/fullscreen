@@ -571,6 +571,31 @@ public sealed class CodeEditorTests {
         }
         finally { Directory.Delete(directory, recursive: true); }
     }
+
+    [TestMethod]
+    public async Task EditorRejectsSymbolicLinksOnOpenAndSave() {
+        string directory = Directory.CreateTempSubdirectory("fullscreen-editor-links-").FullName;
+        try {
+            string path = Path.Combine(directory, "example.txt");
+            string link = Path.Combine(directory, "link.txt");
+            string target = Path.Combine(directory, "target.txt");
+            await File.WriteAllTextAsync(path, "original");
+            await File.WriteAllTextAsync(target, "original");
+            var document = await EditorDocument.OpenAsync(path, CancellationToken.None);
+            try {
+                File.CreateSymbolicLink(link, target);
+            }
+            catch (Exception exception) when (exception is UnauthorizedAccessException or IOException) {
+                Assert.Inconclusive($"Cannot create a symbolic link: {exception.Message}");
+            }
+            await Assert.ThrowsAsync<IOException>(() => EditorDocument.OpenAsync(link, CancellationToken.None));
+            File.Delete(path);
+            File.Move(link, path);
+            await Assert.ThrowsAsync<IOException>(() => document.SaveAsync("changed", path, CancellationToken.None));
+            Assert.AreEqual("original", await File.ReadAllTextAsync(target));
+        }
+        finally { Directory.Delete(directory, recursive: true); }
+    }
     [TestMethod]
     [DataRow(80, 24)]
     [DataRow(120, 40)]

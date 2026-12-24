@@ -38,7 +38,7 @@ public sealed partial class CodeEditorApp {
     private readonly GridCell _editorCell = new() { Row = 0, Column = 1 };
     private readonly GridCell _railEditorCell = new() { Row = 0, Column = 1 };
     private readonly HashSet<TreeNode> _unloadedDirectories = [];
-    private readonly Dictionary<string, TreeNode> _workspaceNodes = new(FileManagerModel.PathComparer);
+    private readonly Dictionary<string, TreeNode> _workspaceNodes;
     private string _workspaceDirectory = "";
     private bool _workspaceVisible = true;
     private bool _forceNarrowWorkspace;
@@ -174,9 +174,9 @@ public sealed partial class CodeEditorApp {
     private void NewWorkspaceFile() {
         if (Busy) return;
         string directory = _workspaceTree.SelectedNode?.Data is FileEntry entry
-            ? entry.IsDirectory ? entry.FullPath : Path.GetDirectoryName(entry.FullPath) ?? _workspaceDirectory
+            ? entry.IsDirectory ? entry.FullPath : _remoteStore?.Parent(entry.FullPath) ?? Path.GetDirectoryName(entry.FullPath) ?? _workspaceDirectory
             : _workspaceDirectory;
-        PromptPath("New file", Path.Combine(directory, "untitled.txt"), OpenFile);
+        PromptPath("New file", _remoteStore?.Combine(directory, "untitled.txt") ?? Path.Combine(directory, "untitled.txt"), OpenFile);
     }
 
     private void AddTab(Buffer buffer) {
@@ -217,10 +217,10 @@ public sealed partial class CodeEditorApp {
     }
 
     private string TabLabel(Buffer buffer) {
-        string name = Path.GetFileName(buffer.Document.Path) ?? (_buffers.Count > 1 ? $"Untitled {_buffers.IndexOf(buffer) + 1}" : "Untitled");
+        string name = buffer.Document.Path is { } documentPath ? _remoteStore?.Name(documentPath) ?? Path.GetFileName(documentPath) : (_buffers.Count > 1 ? $"Untitled {_buffers.IndexOf(buffer) + 1}" : "Untitled");
         if (buffer.Document.Path is { } path && _buffers.Any(other => !ReferenceEquals(other, buffer)
-            && FileManagerModel.PathComparer.Equals(Path.GetFileName(other.Document.Path), name))) {
-            name = Path.GetRelativePath(_workspaceDirectory, Path.GetFullPath(path, _workspaceDirectory));
+            && (_remoteStore?.PathComparer ?? FileManagerModel.PathComparer).Equals(other.Document.Path is { } otherPath ? _remoteStore?.Name(otherPath) ?? Path.GetFileName(otherPath) : null, name))) {
+            name = _remoteStore?.Relative(_workspaceDirectory, path) ?? Path.GetRelativePath(_workspaceDirectory, Path.GetFullPath(path, _workspaceDirectory));
         }
         return (buffer.Modified ? "● " : "") + FileReader.Sanitize(name);
     }
@@ -273,12 +273,12 @@ public sealed partial class CodeEditorApp {
     }
 
     private void SetWorkspaceDirectory(string directory) {
-        _workspaceDirectory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
+        _workspaceDirectory = _remoteStore is null ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)) : directory;
         _quickOpenIndex = null;
         _unloadedDirectories.Clear();
         _workspaceNodes.Clear();
         _workspaceTree.Roots.Clear();
-        string name = Path.GetFileName(_workspaceDirectory);
+        string name = _remoteStore?.Name(_workspaceDirectory) ?? Path.GetFileName(_workspaceDirectory);
         var root = CreateWorkspaceNode(new FileEntry(_workspaceDirectory, name.Length == 0 ? _workspaceDirectory : name, true, false, 0, default, false));
         root.IsExpanded = true;
         _workspaceTree.Roots.Add(root);
@@ -322,19 +322,19 @@ public sealed partial class CodeEditorApp {
 
     private void LoadWorkspaceDirectory(TreeNode node, string path) {
         _unloadedDirectories.Remove(node);
-        RunIo(() => {
+        RunIo(async () => {
             try {
-                var snapshot = FileReader.ReadDirectory(path, _stop.Token, includeParent: false);
+                var snapshot = _remoteStore is null ? FileReader.ReadDirectory(path, _stop.Token, includeParent: false) : await _remoteStore.ReadDirectoryAsync(path, _stop.Token).ConfigureAwait(false);
                 FileEntry[] entries = [.. snapshot.Entries.OrderByDescending(entry => entry.IsDirectory)
-                    .ThenBy(entry => entry.Name, FileManagerModel.PathComparer)];
-                return Task.FromResult<Action>(() => {
+                    .ThenBy(entry => entry.Name, _remoteStore?.PathComparer ?? FileManagerModel.PathComparer)];
+                return (Action)(() => {
                     node.Children.Clear();
                     foreach (var entry in entries) node.Children.Add(CreateWorkspaceNode(entry));
                     if (snapshot.Truncated) node.Children.Add(new TreeNode(new TextBlock("… more files omitted")));
                 });
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
-                return Task.FromResult<Action>(() => {
+                return (Action)(() => {
                     node.Children.Clear();
                     node.Children.Add(new TreeNode(new TextBlock("Unable to read directory")));
                     SetMessage(FileReader.Sanitize(error.Message));
@@ -386,11 +386,19 @@ public sealed partial class CodeEditorApp {
     private void ChangeWorkspace() {
         if (Busy) return;
         PromptPath("Choose workspace directory", _workspaceDirectory, path => {
-            if (!Directory.Exists(path)) throw new ArgumentException("Choose an existing directory.");
-            SetWorkspaceDirectory(path);
-            _workspaceVisible = true;
-            _forceNarrowWorkspace = Root.Bounds.Width is > 0 and < MinimumWorkspaceColumns;
-            UpdateWorkspaceLayout();
+            if (_remoteStore is null) {
+                if (!Directory.Exists(path)) throw new ArgumentException("Choose an existing directory.");
+                SetWorkspaceDirectory(path);
+                _workspaceVisible = true;
+                _forceNarrowWorkspace = Root.Bounds.Width is > 0 and < MinimumWorkspaceColumns;
+                UpdateWorkspaceLayout();
+            }
+            else {
+                RunIo(async () => {
+                    string resolved = await _remoteStore.ResolveWorkspaceAsync(path, _stop.Token).ConfigureAwait(false);
+                    return () => { SetWorkspaceDirectory(resolved); _workspaceVisible = true; UpdateWorkspaceLayout(); };
+                });
+            }
         });
     }
 
