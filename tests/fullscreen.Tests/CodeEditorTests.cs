@@ -71,6 +71,21 @@ public sealed class CodeEditorTests {
     }
 
     [TestMethod]
+    [DoNotParallelize]
+    public async Task QuitShortcutLetsTheEditorCancelClosingAnUnsavedBuffer() {
+        using var editor = new CodeEditorApp([new("original")], Environment.CurrentDirectory);
+        var chrome = new fullscreen.Hosting.FullscreenChrome(editor, fullscreen.Themes.ThemePalette.Default);
+        await using var ui = new DesignerUxTests.UiSession(chrome, () => editor.Tick());
+        editor.Active.Editor.TextDocument.Replace(0, 0, "edit ");
+        ui.Tick();
+        bool HasDialog() => ui.App.Root.EnumerateVisualsDepthFirst().OfType<Dialog>().Any();
+        ui.Key(TerminalKey.Unknown, HasDialog, TerminalModifiers.Ctrl, TerminalChar.CtrlQ);
+        ui.Key(TerminalKey.Escape, () => !HasDialog());
+        Assert.IsTrue(editor.Tick());
+        Assert.AreEqual("edit original", editor.Active.Editor.Text);
+    }
+
+    [TestMethod]
     public void CompletionLayoutReservesSpaceForDetailsAndChoosesLargerSide() {
         var viewport = new XenoAtom.Terminal.UI.Geometry.Rectangle(29, 2, 91, 27);
         var nearTop = CodeEditorApp.CompletionLayout(viewport, 4, 8, 2);

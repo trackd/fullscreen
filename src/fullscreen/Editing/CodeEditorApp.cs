@@ -548,6 +548,8 @@ public sealed partial class CodeEditorApp : IFullscreenApp {
     }
     public bool Tick() {
         if (!_hasFocused && Root.App is { } app) {
+            // The global quit gesture runs before editor commands and bypasses the unsaved-changes dialog.
+            app.RemoveGlobalCommand(TerminalApp.DefaultQuitCommandId);
             app.Focus(Active.Editor);
             _hasFocused = true;
         }
