@@ -13,21 +13,44 @@ internal static class RemoteEditorEndpoint {
     internal sealed record Settings(string? Language, int IndentationSize, bool UseTab, bool NoLineNumber,
         bool PassThru, int Line, int Column, bool Vim, string? Workspace);
 
-    internal static PSObject? Edit(string path, Settings settings, Hashtable? keyBindings,
+    internal sealed record BufferResult(string? Path, string Text, bool Modified, bool WasSaved, string? RecoveryPath) {
+        internal static BufferResult From(CodeEditorApp.Buffer buffer) =>
+            new(buffer.Document.Path, buffer.Editor.Text ?? "", buffer.Modified, buffer.WasSaved, buffer.Document.RecoveryPath);
+
+        internal PSObject ToPowerShell() {
+            var result = new PSObject();
+            result.Properties.Add(new PSNoteProperty(nameof(Path), Path));
+            result.Properties.Add(new PSNoteProperty(nameof(Text), Text));
+            result.Properties.Add(new PSNoteProperty(nameof(Modified), Modified));
+            result.Properties.Add(new PSNoteProperty(nameof(WasSaved), WasSaved));
+            result.Properties.Add(new PSNoteProperty(nameof(RecoveryPath), RecoveryPath));
+            return result;
+        }
+    }
+
+    internal static BufferResult[] Edit(string? path, Settings settings, Hashtable? keyBindings,
         Hashtable options, PSEventManager events, CancellationToken token) {
-        var snapshot = Open(path, token);
+        var snapshot = path is null || Directory.Exists(path) ? null : Open(path, token);
+        if (snapshot is null) settings = settings with { Workspace = path ?? settings.Workspace ?? "." };
         options["Settings"] = JsonSerializer.Serialize(settings);
         if (keyBindings is not null) options["KeyBindings"] = PSSerializer.Serialize(keyBindings, 2);
-        options["Path"] = path;
-        options["Content"] = snapshot.Text.Original;
-        options["Target"] = snapshot.Text.LinkTarget ?? "";
+        if (snapshot is not null) {
+            options["Path"] = snapshot.Path;
+            options["Content"] = snapshot.Text.Original;
+            options["Target"] = snapshot.Text.LinkTarget ?? "";
+        }
         var response = RemoteSessionBridge.Open("Editor", options, events, token);
-        if (response["Content"] is not byte[] edited) return Result(response, path, null);
+        var results = response["Buffers"] is string json ? JsonSerializer.Deserialize<BufferResult[]>(json)! : [];
+        if (snapshot is null || response["Content"] is not byte[] edited) return results;
         try {
-            return Result(response, path, Save(snapshot, edited, token));
+            string? recovery = Save(snapshot, edited, token);
+            for (int i = 0; i < results.Length; i++) {
+                if (results[i].Path == path) results[i] = results[i] with { RecoveryPath = recovery };
+            }
+            return results;
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException) {
-            string destination = snapshot.Text.LinkTarget ?? path;
+            string destination = snapshot.Text.LinkTarget ?? snapshot.Path;
             string recovery = destination + ".fullscreen-unsaved-" + Guid.NewGuid().ToString("N");
             try {
                 File.WriteAllBytes(recovery, edited);
@@ -40,38 +63,28 @@ internal static class RemoteEditorEndpoint {
         }
     }
 
-    private static PSObject? Result(Hashtable response, string path, string? recovery) {
-        if (response["Text"] is not string text) return null;
-        var result = new PSObject();
-        result.Properties.Add(new PSNoteProperty("Path", path));
-        result.Properties.Add(new PSNoteProperty("Text", text));
-        result.Properties.Add(new PSNoteProperty("Modified", response["Modified"]));
-        result.Properties.Add(new PSNoteProperty("WasSaved", response["Content"] is byte[]));
-        result.Properties.Add(new PSNoteProperty("RecoveryPath", recovery));
-        return result;
-    }
-
     internal static void Run(RemoteSessionTransport transport, Hashtable options, Hashtable reply,
         ThemePalette theme, bool minimal, CancellationToken token) {
-        string path = (string)options["Path"]!;
-        string target = (string)options["Target"]!;
-        var snapshot = FileEditSnapshot.FromBytes(path, (byte[])options["Content"]!, target.Length == 0 ? null : target);
         var store = new RemoteEditorStore(transport);
-        var document = EditorDocument.InteractiveRemote(store, snapshot);
+        var documents = new List<EditorDocument>();
+        if (options["Path"] is string path) {
+            string target = (string)options["Target"]!;
+            var snapshot = FileEditSnapshot.FromBytes(path, (byte[])options["Content"]!, target.Length == 0 ? null : target);
+            documents.Add(EditorDocument.InteractiveRemote(store, snapshot));
+        }
         var settings = JsonSerializer.Deserialize<Settings>((string)options["Settings"]!)
             ?? throw new InvalidDataException("Invalid remote editor settings.");
         var bindings = new EditorKeyBindings(options["KeyBindings"] is { } serialized
             ? LanguagePrimitives.ConvertTo<Hashtable>(PSSerializer.Deserialize(LanguagePrimitives.ConvertTo<string>(serialized))) : null);
         string workspace = store.ResolveWorkspaceAsync(settings.Workspace ?? ".", token).GetAwaiter().GetResult();
-        using var app = new CodeEditorApp([document], settings.Language, settings.IndentationSize,
+        using var app = new CodeEditorApp(documents, settings.Language, settings.IndentationSize,
             settings.UseTab, settings.NoLineNumber, settings.PassThru, settings.Line, settings.Column,
-            settings.Workspace is null ? store.Parent(path) : workspace, settings.Vim, bindings, store);
-        var buffer = app.Buffers[0];
+            settings.Workspace is null ? store.Parent(documents[0].Path!) : workspace, settings.Vim, bindings, store);
+        var buffer = documents.Count == 0 ? null : app.Buffers[0];
         FullscreenHost.Run(app, token, theme, minimal);
-        if (buffer.WasSaved) reply["Content"] = buffer.Document.SavedBytes;
+        if (buffer?.WasSaved == true) reply["Content"] = buffer.Document.SavedBytes;
         if (settings.PassThru && app.Accepted) {
-            reply["Text"] = buffer.Editor.Text ?? "";
-            reply["Modified"] = buffer.Modified;
+            reply["Buffers"] = JsonSerializer.Serialize(app.Buffers.Select(BufferResult.From));
         }
     }
 
@@ -84,6 +97,7 @@ internal static class RemoteEditorEndpoint {
             "QuickOpen" => new { Files = CodeEditorApp.FindWorkspaceFiles(path, token) },
             "Complete" => Complete(path, request, state),
             "Read" => Read(path, token),
+            "OpenPath" => Directory.Exists(path) ? ResolveWorkspace(path) : Read(path, token),
             "Save" => Save(path, request, token),
             _ => throw new ArgumentException("Unknown remote editor operation.")
         };

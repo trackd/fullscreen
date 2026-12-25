@@ -97,6 +97,19 @@ Describe 'Remote editor session' -Skip:(-not $IsWindows) {
             Should -Throw '*require ComputerName*'
     }
 
+    It 'routes bare and dot invocations to the remote workspace before opening the terminal' {
+        {
+            Invoke-Command -Session $remoteSession -ScriptBlock {
+                Show-CodeEditor -ErrorAction Stop
+            } -ErrorAction Stop
+        } | Should -Throw '*fedit -Session*'
+        {
+            Invoke-Command -Session $remoteSession -ScriptBlock {
+                Show-CodeEditor -Path . -ErrorAction Stop
+            } -ErrorAction Stop
+        } | Should -Throw '*fedit -Session*'
+    }
+
     It 'requires a local terminal connection for a remote file manager' {
         {
             Invoke-Command -Session $remoteSession -ArgumentList $workspacePath -ScriptBlock {

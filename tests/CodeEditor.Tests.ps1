@@ -203,10 +203,23 @@ Export-ModuleMember -Function Get-FullscreenCompletionModuleItem
             Should -Throw '*Choose an existing FileSystem workspace directory*' -ErrorId 'FullscreenCodeEditorFailed*'
     }
 
-    It 'Resolves bracketed paths literally without wildcard expansion' {
+    It 'Resolves a bracketed directory literally as a workspace' {
         $directory = New-Item -ItemType Directory -Path (Join-Path $TestDrive '[literal]')
-        { Show-CodeEditor -LiteralPath $directory.FullName -ErrorAction Stop } |
-            Should -Throw '*Choose a file rather than a directory*' -ErrorId 'FullscreenCodeEditorFailed*'
+        { Show-CodeEditor -LiteralPath $directory.FullName -KeyBindings @{ MissingAction = 'F2' } -ErrorAction Stop } |
+            Should -Throw '*Unknown editor shortcut action*' -ErrorId 'FullscreenCodeEditorFailed*'
+    }
+
+    It 'Opens the current directory as a workspace and keeps piped text separate' {
+        Push-Location -LiteralPath $TestDrive
+        try {
+            { fedit . -KeyBindings @{ MissingAction = 'F2' } -ErrorAction Stop } |
+                Should -Throw '*Unknown editor shortcut action*'
+            { '.' | Show-CodeEditor -Workspace (Join-Path $TestDrive 'missing') -ErrorAction Stop } |
+                Should -Throw '*Choose an existing FileSystem workspace directory*'
+        }
+        finally {
+            Pop-Location
+        }
     }
 
     It 'Rejects invalid <Name> during parameter binding' -ForEach @(

@@ -91,6 +91,15 @@ internal sealed class RemoteEditorStore : IDisposable {
         return ParseSnapshot(result[0]);
     }
 
+    internal async Task<(string? Workspace, Snapshot? File)> OpenPathAsync(string path, CancellationToken token) {
+        var result = await InvokeAsync("OpenPath", path, token).ConfigureAwait(false);
+        if (result.Count != 1) throw new IOException("Remote path request returned an invalid response.");
+        var item = result[0];
+        return item.Properties["Separator"] is not null
+            ? ((string)item.Properties["Path"].Value, null)
+            : (null, ParseSnapshot(item));
+    }
+
     private static Snapshot ParseSnapshot(PSObject item) {
         string fullPath = (string)item.Properties["Path"].Value;
         bool exists = (bool)item.Properties["Exists"].Value;

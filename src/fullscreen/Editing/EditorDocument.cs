@@ -39,6 +39,9 @@ public sealed class EditorDocument {
     }
     internal static async Task<EditorDocument> OpenRemoteAsync(RemoteEditorStore store, string path, CancellationToken token) {
         var snapshot = await store.OpenAsync(path, token).ConfigureAwait(false);
+        return FromRemoteSnapshot(store, snapshot);
+    }
+    internal static EditorDocument FromRemoteSnapshot(RemoteEditorStore store, RemoteEditorStore.Snapshot snapshot) {
         return new(snapshot.Text.Text, snapshot.Path, snapshot.Text) {
             _remoteStore = store,
             _remoteSnapshot = snapshot

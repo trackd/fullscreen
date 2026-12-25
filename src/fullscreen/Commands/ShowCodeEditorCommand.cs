@@ -105,13 +105,16 @@ public sealed class ShowCodeEditorCommand : FullscreenCommand, IDynamicParameter
                 return;
             }
             if (IsRemoteHost) {
-                if (ParameterSetName != "Path" || _paths.Count != 1) {
-                    throw new ArgumentException("Inside a remote session, use fedit with one file path.");
+                bool openWorkspace = ParameterSetName == "Text" && !MyInvocation.BoundParameters.ContainsKey(nameof(InputObject));
+                if (!openWorkspace && (ParameterSetName != "Path" || _paths.Count != 1)) {
+                    throw new ArgumentException("Inside a remote session, use fedit with no arguments or one file or directory path.");
                 }
                 var settings = new RemoteEditorEndpoint.Settings(Language, IndentationSize, UseTab.IsPresent,
                     NoLineNumber.IsPresent, PassThru.IsPresent, Line, Column, Vim.IsPresent, Workspace);
-                var edited = RemoteEditorEndpoint.Edit(_paths[0], settings, KeyBindings, RemoteOptions(), Events, PipelineStopToken);
-                if (edited is not null) WriteObject(edited, false);
+                string? path = openWorkspace ? null : _paths[0];
+                foreach (var edited in RemoteEditorEndpoint.Edit(path, settings, KeyBindings, RemoteOptions(), Events, PipelineStopToken)) {
+                    WriteObject(edited.ToPowerShell(), false);
+                }
                 return;
             }
             if (ComputerName is not null) {
@@ -137,7 +140,16 @@ public sealed class ShowCodeEditorCommand : FullscreenCommand, IDynamicParameter
                 }
             }
             var documents = new List<EditorDocument>();
-            if (ParameterSetName is "Path" or "RemotePath" or "ComputerPath") {
+            if (_paths.Count == 1 && remoteStore is not null) {
+                string path = remoteStore.Combine(workspace, _paths[0]);
+                var (directory, file) = remoteStore.OpenPathAsync(path, PipelineStopToken).GetAwaiter().GetResult();
+                if (directory is not null) workspace = directory;
+                else documents.Add(EditorDocument.FromRemoteSnapshot(remoteStore, file!));
+            }
+            else if (_paths.Count == 1 && Directory.Exists(_paths[0])) {
+                workspace = _paths[0];
+            }
+            else if (ParameterSetName is "Path" or "RemotePath" or "ComputerPath") {
                 foreach (string path in _paths) {
                     var document = remoteStore is null
                         ? EditorDocument.OpenAsync(path, PipelineStopToken).GetAwaiter().GetResult()
@@ -145,10 +157,7 @@ public sealed class ShowCodeEditorCommand : FullscreenCommand, IDynamicParameter
                     if (!documents.Any(existing => (remoteStore?.PathComparer ?? Files.FileManagerModel.PathComparer).Equals(existing.Path, document.Path))) documents.Add(document);
                 }
             }
-            else if (remoteStore is not null) {
-                documents.Add(EditorDocument.NewRemote(remoteStore));
-            }
-            else {
+            else if (remoteStore is null) {
                 if (System.Text.Encoding.UTF8.GetByteCount(InputObject) > 1024 * 1024) throw new ArgumentException("Editor input is limited to 1 MiB.");
                 documents.Add(new(InputObject));
             }
@@ -157,13 +166,7 @@ public sealed class ShowCodeEditorCommand : FullscreenCommand, IDynamicParameter
             if (remoteStore is null) app.SetCompletionCaller(Runspace.DefaultRunspace, SessionState.LanguageMode);
             FullscreenHost.Run(app, PipelineStopToken, ResolveTheme(), Minimal.IsPresent);
             if (PassThru.IsPresent && app.Accepted) foreach (var buffer in app.Buffers) {
-                var result = new PSObject();
-                result.Properties.Add(new PSNoteProperty("Path", buffer.Document.Path));
-                result.Properties.Add(new PSNoteProperty("Text", buffer.Editor.Text ?? ""));
-                result.Properties.Add(new PSNoteProperty("Modified", buffer.Modified));
-                result.Properties.Add(new PSNoteProperty("WasSaved", buffer.WasSaved));
-                result.Properties.Add(new PSNoteProperty("RecoveryPath", buffer.Document.RecoveryPath));
-                WriteObject(result, false);
+                WriteObject(RemoteEditorEndpoint.BufferResult.From(buffer).ToPowerShell(), false);
             }
         }
         catch (PipelineStoppedException) { throw; }

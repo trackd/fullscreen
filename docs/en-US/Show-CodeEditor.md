@@ -82,7 +82,7 @@ This cmdlet has the following aliases,
 
 ## DESCRIPTION
 
-Open up to 16 files or start with an empty editor. The workspace sidebar browses the current directory or the directory supplied with Workspace. Open files from the tree or use Ctrl+P or Alt+O to find them by name. Switch between tabs with the mouse or Ctrl+PageUp and Ctrl+PageDown. Tabs show unsaved changes. Press F9 or click the workspace collapse control to reclaim screen space.
+Open up to 16 files or start with an empty editor. Both `fedit` and `fedit .` open the current directory as a workspace. Pass one directory path to browse that directory. Open files from the tree or use Ctrl+P or Alt+O to find them by name. Switch between tabs with the mouse or Ctrl+PageUp and Ctrl+PageDown. Tabs show unsaved changes. Press F9 or click the workspace collapse control to reclaim screen space.
 
 PowerShell, C# and JSON have built-in syntax highlighting. Install the optional TextMate module for more languages. The editor detects the language from each filename. Press F6 to change it, or F8 to toggle the rendered preview for a Markdown file.
 
@@ -123,7 +123,7 @@ Remote editing requires compatible versions of fullscreen on both computers and 
 
 ComputerName opens a temporary WinRM session for the editor and closes it on exit. Credential and ConfigurationName can configure that connection; the default endpoint is PowerShell.7. For SSH, create a PSSession and use Session.
 
-To use `fedit` after entering a session, first run `fedit -Session $session` locally to connect the editor to the remote module. Enter the session with `Enter-PSSession -Session $session` and run `fedit` with one remote file path. The installed `fedit` alias opens the local editor. Saving writes back after the editor closes. If the remote file changed, the edit is kept in a recovery file on the remote computer.
+To use `fedit` after entering a session, first run `fedit -Session $session` locally to connect the editor to the remote module. Enter the session with `Enter-PSSession -Session $session` and run `fedit` or `fedit .` to browse the current remote directory. You can also pass one remote file or directory path. Workspace saves write directly to the remote session. A single-file edit writes back when the editor closes and keeps a remote recovery file if the original changed.
 
 The same connection lets `ftop`, `fobject`, `ffile`, `fmc`, `flog`, `Out-Chart` and `Invoke-Tui` use the local terminal from inside that session. Run the setup once per session.
 
@@ -140,7 +140,7 @@ fedit -Session $session -Path /etc/example.conf
 
 ```powershell
 $session = New-PSSession -HostName server01 -UserName admin
-fedit -Session $session -Workspace /home/admin/project
+fedit -Session $session -Path /home/admin/project
 ```
 
 ### Example: Connect with WinRM
@@ -175,7 +175,7 @@ In a directory containing a PowerShell script and its README, open both in the s
 Show-CodeEditor -Path ./Get-DeploymentReport.ps1, ./README.md -Workspace . -Theme 'Dark Modern'
 ```
 
-To open an empty buffer in the current directory, run `Show-CodeEditor -Workspace .` and choose files from the sidebar.
+To open an empty buffer in the current directory, run `fedit .` and choose files from the sidebar.
 
 ### Example 3: Return edited text without saving a file
 
@@ -455,7 +455,7 @@ HelpMessage: ''
 
 ### -Path
 
-One to sixteen literal FileSystem file paths. Native FileInfo and PathInfo values are accepted. Pipe files or objects with a Path, FullName, LiteralPath or PSPath property to open their unique paths in one editor session. Piped strings are editor text. Missing files start empty buffers if their parent directory exists; opening never creates a file. Duplicate paths are opened once. LiteralPath, FullName and PSPath are aliases.
+One directory or up to sixteen literal FileSystem file paths. A single directory opens as the workspace with an untitled buffer. Native FileInfo, DirectoryInfo and PathInfo values are accepted. Pipe files or objects with a Path, FullName, LiteralPath or PSPath property to open their unique paths in one editor session. Piped strings are editor text. Missing files start empty buffers if their parent directory exists; opening never creates a file. Duplicate paths are opened once. LiteralPath, FullName and PSPath are aliases.
 
 ```yaml
 Type: System.String[]

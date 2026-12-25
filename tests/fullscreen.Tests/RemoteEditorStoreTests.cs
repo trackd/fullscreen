@@ -98,6 +98,12 @@ public sealed class RemoteEditorStoreTests {
             await File.WriteAllTextAsync(Path.Combine(child, "sample.ps1"), "Get-Process");
             using var store = new RemoteEditorStore(runspace);
             string resolved = await store.ResolveWorkspaceAsync(directory, CancellationToken.None);
+            var (workspace, file) = await store.OpenPathAsync(store.Combine(resolved, "."), CancellationToken.None);
+            Assert.AreEqual(resolved, workspace);
+            Assert.IsNull(file);
+            var (fileWorkspace, snapshot) = await store.OpenPathAsync(Path.Combine(child, "sample.ps1"), CancellationToken.None);
+            Assert.IsNull(fileWorkspace);
+            Assert.AreEqual("Get-Process", snapshot!.Text.Text);
             var root = await store.ReadDirectoryAsync(resolved, CancellationToken.None);
             Assert.IsTrue(root.Entries.Any(entry => entry.Name == "nested" && entry.IsDirectory));
             var entries = await store.ReadDirectoryAsync(child, CancellationToken.None);
