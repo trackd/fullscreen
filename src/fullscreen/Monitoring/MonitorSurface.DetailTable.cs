@@ -29,7 +29,7 @@ public sealed partial class MonitorSurface {
             );
         }
 
-        int offset = Math.Clamp(_detailOffset, 0, Math.Max(0, DetailCount - page));
+        int offset = network ? Math.Clamp(_detailOffset, 0, Math.Max(0, DetailCount - page)) : GpuSummaryOffset;
         int count = network ? Frame.NetworkCount : Frame.GpuCount;
         for (int i = 0, matched = 0, visible = 0; i < count && visible < page; i++) {
             if (!(network ? NetworkMatches(Frame.Networks[i]) : GpuMatches(Frame.Gpus[i])) || matched++ < offset) {

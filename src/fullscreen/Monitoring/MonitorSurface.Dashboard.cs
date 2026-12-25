@@ -62,7 +62,6 @@ public sealed partial class MonitorSurface {
         if (View == MonitorView.Gpu) {
             _selectedGpu = (int)Math.Clamp((long)_selectedGpu + delta, 0, Math.Max(0, DetailCount - 1));
             RememberSelectedGpu();
-            _detailOffset = GpuSummaryOffset;
             return;
         }
         _detailOffset = (int)Math.Clamp((long)_detailOffset + delta, 0, Math.Max(0, DetailCount - PageSize));

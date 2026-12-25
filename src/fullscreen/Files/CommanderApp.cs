@@ -209,7 +209,7 @@ public sealed class CommanderApp : IFullscreenApp {
             return () => ShowViewer(
                 entry.Name,
                 preview.Kind is PreviewKind.Markdown or PreviewKind.Text
-                    ? _remote is null ? SyntaxPreview.File(preview.Text, entry.FullPath) : SyntaxPreview.Code(preview.Text, entry.Name)
+                    ? _remote is null ? SyntaxPreview.File(preview.Text, entry.FullPath) : SyntaxPreview.RemoteFile(preview.Text, entry.Name)
                     : new TextBlock(preview.Text)
             );
         });

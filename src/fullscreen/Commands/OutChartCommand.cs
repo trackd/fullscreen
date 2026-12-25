@@ -459,15 +459,16 @@ public sealed class OutChartCommand : RemoteDataCommand {
         options["Renderer"] = (int)ChartRenderer;
         options["PassThru"] = PassThru.IsPresent;
         options["RefreshInterval"] = Refresh is null ? 0 : RefreshInterval;
-        var current = app.Data;
+        var snapshots = new RemoteChartData.Snapshots(app.Data);
         object? Handle(Hashtable request, CancellationToken token) {
             token.ThrowIfCancellationRequested();
             if (request["Action"] is "Refresh" && Refresh is not null) {
-                current = new ObjectChartData(ReadRefresh(), token);
-                return PSSerializer.Serialize(current.Objects.ToArray(), 2);
+                var candidate = new ObjectChartData(ReadRefresh(), token);
+                snapshots.Refresh((long)request["Displayed"]!, (long)request["Version"]!, candidate);
+                return PSSerializer.Serialize(candidate.Objects.ToArray(), 2);
             }
             if (request["Action"] is "Calculate") {
-                return RemoteChartData.Calculate(app.Data, current, request, token);
+                return RemoteChartData.Calculate(app.Data, snapshots.Get((long)request["Version"]!), request, token);
             }
             string path = SessionState.Path.GetUnresolvedProviderPathFromPSPath((string)request["Path"]!, out var provider, out _);
             if (provider.Name != "FileSystem") throw new ArgumentException("Choose a FileSystem path.");
@@ -479,6 +480,7 @@ public sealed class OutChartCommand : RemoteDataCommand {
         }
         var result = RemoteSessionBridge.Open("Chart", options, Events, PipelineStopToken, Handle);
         if (PassThru.IsPresent && result["Selected"] is string json) {
+            var current = snapshots.Get((long)result["Version"]!);
             foreach (int index in JsonSerializer.Deserialize<int[]>(json)!) WriteObject(current.Objects[index], false);
         }
     }
@@ -497,9 +499,14 @@ public sealed class OutChartCommand : RemoteDataCommand {
         if (interval > 0) {
             app.RefreshInterval = interval;
             app.RefreshSource = () => RemoteSessionBridge.ReadObjects(
-                (string)transport.InvokeActionAsync(new() { ["Action"] = "Refresh" }, token).GetAwaiter().GetResult()!);
+                (string)transport.InvokeActionAsync(new() {
+                    ["Action"] = "Refresh", ["Displayed"] = app.Data.RemoteVersion, ["Version"] = ++app.PendingRemoteVersion
+                }, token).GetAwaiter().GetResult()!);
         }
         FullscreenHost.Run(app, token, theme, minimal, (ChartRenderer)(int)options["Renderer"]!);
-        if (app.Surface.PassThru && app.Surface.Accepted) reply["Selected"] = JsonSerializer.Serialize(app.ChosenIndices());
+        if (app.Surface.PassThru && app.Surface.Accepted) {
+            reply["Version"] = app.Data.RemoteVersion;
+            reply["Selected"] = JsonSerializer.Serialize(app.ChosenIndices());
+        }
     }
 }

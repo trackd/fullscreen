@@ -23,6 +23,7 @@ internal sealed partial class ObjectChartApp {
     internal int RefreshInterval { get; set; } = 1000;
     internal string WorkingDirectory { get; set; } = Environment.CurrentDirectory;
     internal RemoteSessionTransport? Remote { get; set; }
+    internal long PendingRemoteVersion { get; set; }
 
     private TimeProvider _clock = TimeProvider.System;
     internal TimeProvider Clock {
@@ -131,7 +132,7 @@ internal sealed partial class ObjectChartApp {
     }
 
     internal void ReplaceObjects(IReadOnlyList<PSObject> objects) {
-        var next = new ObjectChartData(objects, _token) { Remote = Remote };
+        var next = new ObjectChartData(objects, _token) { Remote = Remote, RemoteVersion = PendingRemoteVersion };
         foreach (var column in Data.Calculated) {
             next.Store(next.Calculate(column.Definition, column.Key, _token));
         }

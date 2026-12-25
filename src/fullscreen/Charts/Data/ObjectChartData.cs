@@ -20,6 +20,7 @@ internal sealed partial class ObjectChartData {
     private readonly string[] _sourceProperties, _sourceNumericProperties;
     internal IReadOnlyCollection<ObjectChartCalculated> Calculated => _calculated.Values;
     internal RemoteSessionTransport? Remote { get; init; }
+    internal long RemoteVersion { get; init; }
     internal IReadOnlyList<PSObject> Objects { get; }
     internal string[] Properties { get; private set; }
     internal string[] NumericProperties { get; private set; }
@@ -184,7 +185,7 @@ internal sealed partial class ObjectChartData {
         }
 
         if (Remote is not null) {
-            return RemoteChartData.ReadCalculation(Remote, property, key, Objects.Count, token);
+            return RemoteChartData.ReadCalculation(Remote, RemoteVersion, property, key, Objects.Count, token);
         }
 
         var values = new object?[Objects.Count];

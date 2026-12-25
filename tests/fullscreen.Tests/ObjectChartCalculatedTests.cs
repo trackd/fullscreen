@@ -12,6 +12,19 @@ namespace fullscreen.Tests;
 [DoNotParallelize]
 public sealed class ObjectChartCalculatedTests {
     [TestMethod]
+    public void RemoteSelectionKeepsDisplayedRowsWhenRefreshIsRejected() {
+        var first = Item(1, "first");
+        var second = Item(2, "second");
+        var snapshots = new RemoteChartData.Snapshots(new ObjectChartData([first]));
+        snapshots.Refresh(0, 1, new ObjectChartData([first, second]));
+        snapshots.Refresh(1, 2, new ObjectChartData([Item(42, "rejected")]));
+        Assert.AreSame(second, snapshots.Get(1).Objects[1]);
+        snapshots.Refresh(1, 3, new ObjectChartData([Item(3, "next")]));
+        Assert.AreSame(second, snapshots.Get(1).Objects[1]);
+        Assert.ThrowsExactly<InvalidDataException>(() => snapshots.Get(2));
+    }
+
+    [TestMethod]
     public void RemoteSelectorsPreserveScriptsAndLiteralNamesAcrossRefresh() {
         using var session = new ScriptSession();
         session.Runspace.SessionStateProxy.SetVariable("calls", 0);

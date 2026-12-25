@@ -145,7 +145,7 @@ public sealed partial class FileManagerSurface : Themes.ThemedSurface {
         _previewLines = [];
         if (preview is { Kind: PreviewKind.Markdown or PreviewKind.Text }) {
             var content = Remote is null ? SyntaxPreview.File(preview.Text, preview.Path, language)
-                : new TextMatePreview(preview.Text, language ?? Path.GetExtension(preview.Path), forced: language is not null);
+                : SyntaxPreview.RemoteFile(preview.Text, preview.Path, language);
             _previewVisual = new ScrollViewer(content) {
                 HorizontalScrollEnabled = false
             };

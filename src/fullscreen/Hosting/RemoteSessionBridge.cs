@@ -25,6 +25,10 @@ internal sealed class RemoteSessionBridge : IDisposable {
     private readonly Runspace _runspace;
     private readonly string _eventName = "Fullscreen.Remote." + Guid.NewGuid().ToString("N");
     private readonly CancellationTokenSource _stop = new();
+    private readonly object _invocationLock = new();
+    private Guid _activeId;
+    private CancellationTokenSource? _active;
+    private Task _worker = Task.CompletedTask;
 
     private RemoteSessionBridge(Runspace runspace) {
         _runspace = runspace;
@@ -80,9 +84,16 @@ internal sealed class RemoteSessionBridge : IDisposable {
             return server.Response;
         }
         finally {
-            server.Pending = Guid.Empty;
-            server.Response = null;
-            server.Handler = null;
+            try {
+                if (server.Response is null) {
+                    events.GenerateEvent(server.Subscriber.SourceIdentifier, null, [server.Pending, "Cancel"], null);
+                }
+            }
+            finally {
+                server.Pending = Guid.Empty;
+                server.Response = null;
+                server.Handler = null;
+            }
         }
     }
 
@@ -130,10 +141,36 @@ internal sealed class RemoteSessionBridge : IDisposable {
                 }
             }
         }
-        _ = Task.Run(() => RunApplication(args.SourceArgs));
+        var id = (Guid)args.SourceArgs[0];
+        lock (_invocationLock) {
+            if (args.SourceArgs[1] is "Cancel") {
+                if (_activeId == id) _active?.Cancel();
+                return;
+            }
+            if (_stop.IsCancellationRequested) return;
+            _active?.Cancel();
+            var invocation = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+            _activeId = id;
+            _active = invocation;
+            // A stopped command may release the remote prompt before its local UI has disposed the terminal.
+            _worker = _worker.ContinueWith(_ => {
+                try {
+                    if (!invocation.IsCancellationRequested) RunApplication(args.SourceArgs, invocation.Token);
+                }
+                finally {
+                    lock (_invocationLock) {
+                        if (_active == invocation) {
+                            _active = null;
+                            _activeId = Guid.Empty;
+                        }
+                        invocation.Dispose();
+                    }
+                }
+            }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+        }
     }
 
-    private void RunApplication(object[] arguments) {
+    private void RunApplication(object[] arguments, CancellationToken token) {
         using var transport = new RemoteSessionTransport(_runspace, (Guid)arguments[0]);
         var reply = new Hashtable { ["Id"] = arguments[0] };
         try {
@@ -146,28 +183,28 @@ internal sealed class RemoteSessionBridge : IDisposable {
             bool minimal = (bool)options["Minimal"]!;
             switch (arguments[1]) {
                 case "Editor":
-                    RemoteEditorEndpoint.Run(transport, options, reply, theme, minimal, _stop.Token);
+                    RemoteEditorEndpoint.Run(transport, options, reply, theme, minimal, token);
                     break;
                 case "Monitor":
-                    InteractiveMonitorSource.Run(transport, options, theme, minimal, _stop.Token);
+                    InteractiveMonitorSource.Run(transport, options, theme, minimal, token);
                     break;
                 case "Objects":
-                    ShowObjectTableCommand.RunRemote(options, reply, theme, minimal, _stop.Token);
+                    ShowObjectTableCommand.RunRemote(options, reply, theme, minimal, token);
                     break;
                 case "Chart":
-                    OutChartCommand.RunRemote(transport, options, reply, theme, minimal, _stop.Token);
+                    OutChartCommand.RunRemote(transport, options, reply, theme, minimal, token);
                     break;
                 case "Tui":
-                    InvokeTuiCommand.RunRemote(transport, options, reply, theme, minimal, _stop.Token);
+                    InvokeTuiCommand.RunRemote(transport, options, reply, theme, minimal, token);
                     break;
                 case "Files":
-                    RemoteFileSystem.Run(transport, options, reply, theme, minimal, _stop.Token);
+                    RemoteFileSystem.Run(transport, options, reply, theme, minimal, token);
                     break;
                 case "Logs":
                     using (var app = new LogViewerApp(new LogReader(transport, (int)options["PollInterval"]!),
                         (bool)options["Follow"]!, (int)options["MaximumCount"]!,
                         (LogLevel)(int)options["MinimumLevel"]!, (string)options["Filter"]!)) {
-                        FullscreenHost.Run(app, _stop.Token, theme, minimal);
+                        FullscreenHost.Run(app, token, theme, minimal);
                     }
                     break;
                 default:
@@ -177,9 +214,11 @@ internal sealed class RemoteSessionBridge : IDisposable {
         catch (Exception error) {
             reply["Error"] = error.Message;
         }
+        if (token.IsCancellationRequested) return;
         try {
-            transport.InvokeAsync("Reply", reply, _stop.Token).GetAwaiter().GetResult();
+            transport.InvokeAsync("Reply", reply, token).GetAwaiter().GetResult();
         }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception error) {
             Console.Error.WriteLine(error.Message);
         }
@@ -204,7 +243,9 @@ internal sealed class RemoteSessionBridge : IDisposable {
         }
         _runspace.Events.ReceivedEvents.PSEventReceived -= OnRequest;
         _runspace.StateChanged -= OnStateChanged;
-        _stop.Cancel();
-        _stop.Dispose();
+        lock (_invocationLock) {
+            _stop.Cancel();
+            _stop.Dispose();
+        }
     }
 }

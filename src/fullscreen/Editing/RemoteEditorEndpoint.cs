@@ -53,14 +53,21 @@ internal static class RemoteEditorEndpoint {
             string destination = snapshot.Text.LinkTarget ?? snapshot.Path;
             string recovery = destination + ".fullscreen-unsaved-" + Guid.NewGuid().ToString("N");
             try {
-                File.WriteAllBytes(recovery, edited);
+                WriteRecovery(recovery, edited);
             }
             catch (Exception writeError) when (writeError is IOException or UnauthorizedAccessException) {
                 recovery = Path.Combine(Path.GetTempPath(), Path.GetFileName(recovery));
-                File.WriteAllBytes(recovery, edited);
+                WriteRecovery(recovery, edited);
             }
             throw new IOException($"{failure.Message} Your edit is available at '{recovery}'.", failure);
         }
+    }
+
+    internal static void WriteRecovery(string path, byte[] content) {
+        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
+        if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        using var stream = new FileStream(path, options);
+        stream.Write(content);
     }
 
     internal static void Run(RemoteSessionTransport transport, Hashtable options, Hashtable reply,

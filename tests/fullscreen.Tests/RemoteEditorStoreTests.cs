@@ -7,6 +7,21 @@ namespace fullscreen.Tests;
 
 [TestClass]
 public sealed class RemoteEditorStoreTests {
+    [TestMethod]
+    public void RecoveryFilesArePrivateAndNeverOverwriteAnExistingFile() {
+        string directory = Directory.CreateTempSubdirectory("fullscreen-recovery-").FullName;
+        try {
+            string path = Path.Combine(directory, "recovery");
+            RemoteEditorEndpoint.WriteRecovery(path, [1, 2, 3]);
+            if (!OperatingSystem.IsWindows()) {
+                Assert.AreEqual(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(path));
+            }
+            Assert.ThrowsExactly<IOException>(() => RemoteEditorEndpoint.WriteRecovery(path, [4]));
+            CollectionAssert.AreEqual(new byte[] { 1, 2, 3 }, File.ReadAllBytes(path));
+        }
+        finally { Directory.Delete(directory, recursive: true); }
+    }
+
     private static Runspace CreateEditorRunspace() {
         var state = InitialSessionState.CreateDefault2();
         state.ImportPSModule([typeof(ShowCodeEditorCommand).Assembly.Location]);

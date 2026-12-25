@@ -86,7 +86,7 @@ internal sealed partial class ObjectChartApp {
         }
         settings.Tasks.Validate();
 
-        var next = new ObjectChartData(Data.Objects, _token) { Remote = Remote };
+        var next = new ObjectChartData(Data.Objects, _token) { Remote = Remote, RemoteVersion = Data.RemoteVersion };
         foreach (var calculation in settings.Calculations) {
             next.Store(next.Calculate(new(calculation.Name, ObjectChartProperty.ParseBody(calculation.Body)), null, _token));
         }
