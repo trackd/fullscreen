@@ -73,6 +73,10 @@ public sealed class InvokeTuiCommand : CustomTuiCommand {
                 ? CreateDispatcher(document, Handler, OnEvent, OnTick) : null;
             bool ticks = OnTick is not null || Handler is not null && Handler.Keys.Cast<object>()
                 .Any(key => string.Equals(key as string, ":Tick", StringComparison.OrdinalIgnoreCase));
+            if (IsRemoteHost) {
+                RunRemoteTui(document, dispatch, ticks, stop);
+                return;
+            }
             using var app = new CustomTuiApp(
                 document,
                 State,
@@ -83,13 +87,81 @@ public sealed class InvokeTuiCommand : CustomTuiCommand {
                 cancellationToken: stop
             );
             FullscreenHost.Run(app, stop, theme, Minimal.IsPresent, ChartRenderer);
-            var result = new PSObject();
-            result.Properties.Add(new PSNoteProperty("State", app.State.Clone()));
-            result.Properties.Add(new PSNoteProperty("Value", app.Value));
-            result.Properties.Add(new PSNoteProperty("Cancelled", app.Cancelled || stop.IsCancellationRequested));
-            result.Properties.Add(new PSNoteProperty("LastEvent", app.LastEvent));
-            WriteObject(result, false);
+            WriteResult((Hashtable)app.State.Clone(), app.Value, app.Cancelled || stop.IsCancellationRequested, app.LastEvent);
         }, "FullscreenInvokeTuiFailed");
+    }
+
+    private void WriteResult(Hashtable state, object? value, bool cancelled, string lastEvent) {
+        var result = new PSObject();
+        result.Properties.Add(new PSNoteProperty("State", state));
+        result.Properties.Add(new PSNoteProperty("Value", value));
+        result.Properties.Add(new PSNoteProperty("Cancelled", cancelled));
+        result.Properties.Add(new PSNoteProperty("LastEvent", lastEvent));
+        WriteObject(result, false);
+    }
+
+    private void RunRemoteTui(TuiDocument document, Func<TuiEvent, Hashtable, TuiReply?>? dispatch, bool ticks, CancellationToken token) {
+        ValidateRemoteControls(document.Root);
+        var options = RemoteOptions();
+        options["Document"] = document.ToJson();
+        options["State"] = PSSerializer.Serialize(State ?? new Hashtable(), 4);
+        options["Events"] = dispatch is not null;
+        options["Ticks"] = ticks;
+        options["Interval"] = TickInterval;
+        options["Renderer"] = (int)ChartRenderer;
+        object? accepted = null;
+        object Handle(Hashtable request, CancellationToken cancellation) {
+            cancellation.ThrowIfCancellationRequested();
+            var data = DeserializeTable((string)request["Event"]!);
+            var state = LanguagePrimitives.ConvertTo<Hashtable>(data["State"]);
+            var ev = new TuiEvent((string)data["Id"]!, (string)data["Kind"]!, Unwrap(data["Value"]));
+            var result = dispatch!(ev, state);
+            if (result?.Close == true) accepted = result.Value;
+            if (result?.State is not null) {
+                foreach (DictionaryEntry pair in result.State) state[pair.Key] = pair.Value;
+            }
+            return PSSerializer.Serialize(new Hashtable {
+                ["State"] = state, ["Close"] = result?.Close ?? false, ["Value"] = result?.Value
+            }, 4);
+        }
+        var reply = RemoteSessionBridge.Open("Tui", options, Events, token, dispatch is null ? null : Handle);
+        WriteResult(DeserializeTable((string)reply["State"]!), accepted, (bool)reply["Cancelled"]!, (string)reply["LastEvent"]!);
+    }
+
+    private static Hashtable DeserializeTable(string serialized) =>
+        LanguagePrimitives.ConvertTo<Hashtable>(PSSerializer.Deserialize(serialized));
+
+    private static void ValidateRemoteControls(TuiNode node) {
+        if (node.Type is "Image" or "FileBrowser" or "FileCommander" or "PerformanceMonitor" or "UserList" or "Spectre"
+            || node.Type == "Markdown" && node.Path.Length > 0) {
+            throw new ArgumentException($"The {node.Type} control requires a local TUI host.");
+        }
+        foreach (var child in node.Children) ValidateRemoteControls(child);
+    }
+
+    internal static void RunRemote(RemoteSessionTransport transport, Hashtable options, Hashtable reply,
+        ThemePalette theme, bool minimal, CancellationToken token) {
+        var document = TuiDocument.FromJson((string)options["Document"]!);
+        var initial = DeserializeTable((string)options["State"]!);
+        TuiReply? Dispatch(TuiEvent ev, Hashtable state) {
+            var request = new Hashtable {
+                ["Id"] = ev.Id, ["Kind"] = ev.Kind, ["Value"] = ev.Value, ["State"] = state
+            };
+            string response = (string)transport.InvokeActionAsync(new() {
+                ["Event"] = PSSerializer.Serialize(request, 4)
+            }, token).GetAwaiter().GetResult()!;
+            var result = DeserializeTable(response);
+            state.Clear();
+            foreach (DictionaryEntry pair in LanguagePrimitives.ConvertTo<Hashtable>(result["State"])) state[pair.Key] = pair.Value;
+            return new(null, LanguagePrimitives.IsTrue(result["Close"]), Unwrap(result["Value"]));
+        }
+        using var app = new CustomTuiApp(document, initial, (bool)options["Events"]! ? Dispatch : null,
+            (bool)options["Ticks"]! ? Dispatch : null, (int)options["Interval"]!, preview: false,
+            directory: null, remote: true, cancellationToken: token);
+        FullscreenHost.Run(app, token, theme, minimal, (Charts.ChartRenderer)(int)options["Renderer"]!);
+        reply["State"] = PSSerializer.Serialize(app.State, 4);
+        reply["Cancelled"] = app.Cancelled;
+        reply["LastEvent"] = app.LastEvent;
     }
 
     internal static Func<TuiEvent, Hashtable, TuiReply?> CreateDispatcher(

@@ -47,6 +47,7 @@ public sealed partial class CustomTuiApp : IFullscreenApp {
     private readonly Func<TuiEvent, Hashtable, TuiReply?>? _onTick;
     private readonly TimeSpan _interval;
     private readonly bool _preview;
+    private readonly bool _remote;
     private readonly CancellationToken _cancellationToken;
     private long _lastTick = Stopwatch.GetTimestamp();
     private bool _closed;
@@ -89,7 +90,20 @@ public sealed partial class CustomTuiApp : IFullscreenApp {
         bool preview = false,
         string? directory = null,
         CancellationToken cancellationToken = default
+    ) : this(document, state, handler, onTick, tickInterval, preview, directory, remote: false, cancellationToken) { }
+
+    internal CustomTuiApp(
+        TuiDocument document,
+        IDictionary? state,
+        Func<TuiEvent, Hashtable, TuiReply?>? handler,
+        Func<TuiEvent, Hashtable, TuiReply?>? onTick,
+        int tickInterval,
+        bool preview,
+        string? directory,
+        bool remote,
+        CancellationToken cancellationToken
     ) {
+        _remote = remote;
         _cancellationToken = cancellationToken;
         _document = document;
         _directory = directory ?? Environment.CurrentDirectory;
@@ -249,7 +263,11 @@ public sealed partial class CustomTuiApp : IFullscreenApp {
                     control = new CodeControl(text, node.Language ?? "markdown", forced: node.Language is not null) { PreferTextMate = true };
                     break;
                 case "Markdown":
-                    control = new Media.MarkdownView(text, ImagePath(node.Path), string.IsNullOrEmpty(node.BaseDirectory) ? _directory : ImagePath(node.BaseDirectory)) { Protocol = Enum.Parse<Media.ImageProtocol>(node.Protocol ?? "Auto", true) };
+                    string baseDirectory = _remote ? "" : string.IsNullOrEmpty(node.BaseDirectory) ? _directory : ImagePath(node.BaseDirectory);
+                    control = new Media.MarkdownView(text, ImagePath(node.Path), baseDirectory) {
+                        AllowLocalImages = !_remote,
+                        Protocol = Enum.Parse<Media.ImageProtocol>(node.Protocol ?? "Auto", true)
+                    };
                     break;
                 case "Image":
                     control = new ImageControl(ImagePath(value is null ? node.Path : text), node.Text.Length == 0 ? null : node.Text) { AllowUpscale = node.AllowUpscale, Protocol = Enum.Parse<Media.ImageProtocol>(node.Protocol ?? "Auto", true) };

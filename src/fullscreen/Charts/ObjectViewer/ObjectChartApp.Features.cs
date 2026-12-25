@@ -4,6 +4,7 @@ using System.Management.Automation;
 using System.Text;
 using System.Text.Json;
 using fullscreen.Tables;
+using fullscreen.Hosting;
 using XenoAtom.Terminal;
 using XenoAtom.Terminal.UI;
 using XenoAtom.Terminal.UI.Controls;
@@ -21,6 +22,7 @@ internal sealed partial class ObjectChartApp {
     internal Func<IReadOnlyList<PSObject>>? RefreshSource { get; set; }
     internal int RefreshInterval { get; set; } = 1000;
     internal string WorkingDirectory { get; set; } = Environment.CurrentDirectory;
+    internal RemoteSessionTransport? Remote { get; set; }
 
     private TimeProvider _clock = TimeProvider.System;
     internal TimeProvider Clock {
@@ -471,6 +473,19 @@ internal sealed partial class ObjectChartApp {
         var path = new TextBox("chart.svg");
         var replace = new CheckBox("Replace existing file", false);
         Editor("Export chart", [Field("Format", format), Field("Path", path), replace], () => {
+            if (Remote is not null) {
+                byte[] content = format.SelectedIndex switch {
+                    0 => Encoding.UTF8.GetBytes(Surface.Plot.ExportSvg()),
+                    1 => Surface.Plot.ExportPng(),
+                    2 => Encoding.UTF8.GetBytes(ExportConfiguration()),
+                    _ => Encoding.UTF8.GetBytes(ExportCsv())
+                };
+                Remote.InvokeActionAsync(new() {
+                    ["Action"] = "Export", ["Path"] = path.Text ?? "chart.svg",
+                    ["Replace"] = replace.IsChecked, ["Content"] = content
+                }, _token).GetAwaiter().GetResult();
+                return;
+            }
             string target = Path.GetFullPath(path.Text ?? "chart.svg", WorkingDirectory);
             if (File.Exists(target) && !replace.IsChecked) {
                 throw new IOException("File exists. Choose another path or enable Replace existing file.");

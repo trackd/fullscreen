@@ -1,4 +1,5 @@
 using System.Management.Automation;
+using System.Management.Automation.Remoting;
 using System.Collections;
 using fullscreen.Themes;
 
@@ -16,6 +17,9 @@ public abstract class FullscreenCommand : PSCmdlet {
     /// <summary>Gets or sets whether reduced-chrome layout is enabled.</summary>
     [Parameter]
     public SwitchParameter Minimal { get; set; }
+
+    internal bool IsRemoteHost => SessionState.PSVariable.GetValue("PSSenderInfo") is PSSenderInfo;
+    internal Hashtable RemoteOptions() => new() { ["Theme"] = Theme, ["Minimal"] = Minimal.IsPresent };
 
     /// <summary>Resolves the cmdlet&apos;s named or custom theme.</summary>
     /// <returns>The palette used to render the application.</returns>

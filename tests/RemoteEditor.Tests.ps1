@@ -14,8 +14,12 @@ Describe 'Remote editor session' -Skip:(-not $IsWindows) {
             $remoteRunspace.Open()
             $constructor = [System.Management.Automation.Runspaces.PSSession].GetConstructors([System.Reflection.BindingFlags]'Instance,NonPublic')[0]
             $remoteSession = $constructor.Invoke(@($remoteRunspace))
+            $manifestPath = (Resolve-Path (Join-Path $PSScriptRoot '../output/fullscreen.psd1')).Path
+            Invoke-Command -Session $remoteSession -ScriptBlock {
+                $env:PSModulePath = $PSHOME
+            }
             $storeType = (Get-Command Show-CodeEditor).ImplementingType.Assembly.GetType('fullscreen.Editing.RemoteEditorStore', $true)
-            $storeConstructor = $storeType.GetConstructors([System.Reflection.BindingFlags]'Instance,Public,NonPublic')[0]
+            $storeConstructor = $storeType.GetConstructor([System.Reflection.BindingFlags]'Instance,NonPublic', $null, @([runspace]), $null)
             $remoteStore = $storeConstructor.Invoke(@($remoteRunspace))
             $flags = [System.Reflection.BindingFlags]'Instance,NonPublic'
             $resolveWorkspace = $storeType.GetMethod('ResolveWorkspaceAsync', $flags)
@@ -42,7 +46,19 @@ Describe 'Remote editor session' -Skip:(-not $IsWindows) {
         if ($helper) { $helper.Dispose() }
     }
 
+    It 'requires the remote module for direct editing and interactive setup' {
+        { Show-CodeEditor -Session $remoteSession -Path $workspacePath -ErrorAction Stop } | Should -Throw '*fullscreen*remote*'
+        { Show-CodeEditor -Session $remoteSession -ErrorAction Stop } | Should -Throw '*fullscreen*remote*'
+        Invoke-Command -Session $remoteSession -ScriptBlock {
+            [bool](Get-Command fedit -ErrorAction SilentlyContinue)
+        } | Should -BeFalse
+    }
+
     It 'lists and searches the remote workspace through PSRP' {
+        Invoke-Command -Session $remoteSession -ArgumentList $manifestPath -ScriptBlock {
+            param($modulePath)
+            Import-Module $modulePath -Global -ErrorAction Stop
+        }
         $none = [Threading.CancellationToken]::None
         [string]$resolved = $resolveWorkspace.Invoke($remoteStore, @([string]$workspacePath, $none)).GetAwaiter().GetResult()
         $snapshot = $readDirectory.Invoke($remoteStore, @($resolved, $none)).GetAwaiter().GetResult()
@@ -53,26 +69,29 @@ Describe 'Remote editor session' -Skip:(-not $IsWindows) {
         $completion.CompletionMatches.CompletionText | Should -Contain 'Get-ChildItem'
     }
 
-    It 'does not replace an existing remote fedit command' {
-        Invoke-Command -Session $remoteSession -ScriptBlock { Set-Item -Path Function:\global:fedit -Value { 'existing' } }
-        try {
-            { Show-CodeEditor -Session $remoteSession -ErrorAction Stop } | Should -Throw '*already exists*'
-            Invoke-Command -Session $remoteSession -ScriptBlock { fedit } | Should -Be 'existing'
-            @(Get-EventSubscriber -Force | Where-Object SourceIdentifier -like 'Fullscreen.RemoteEdit.*').Count | Should -Be 0
-        }
-        finally {
-            Invoke-Command -Session $remoteSession -ScriptBlock { Remove-Item -LiteralPath Function:\fedit }
-        }
+    It 'requires a local terminal connection for a remote file manager' {
+        {
+            Invoke-Command -Session $remoteSession -ArgumentList $workspacePath -ScriptBlock {
+                param($directory)
+                Show-FileManager -Path $directory -ErrorAction Stop
+            } -ErrorAction Stop
+        } | Should -Throw '*fedit -Session*'
     }
 
-    It 'prepares fedit in the existing session and removes subscriptions when it closes' {
+    It 'connects the installed alias without defining a remote function' {
         Show-CodeEditor -Session $remoteSession
         Show-CodeEditor -Session $remoteSession
-        $remoteCommand = Invoke-Command -Session $remoteSession -ScriptBlock { (Get-Command fedit).CommandType }
-        [int]$remoteCommand | Should -Be ([int][System.Management.Automation.CommandTypes]::Function)
-        @(Get-EventSubscriber -Force | Where-Object SourceIdentifier -like 'Fullscreen.RemoteEdit.*').Count | Should -Be 2
+        $remoteCommand = Invoke-Command -Session $remoteSession -ScriptBlock {
+            $alias = Get-Command fedit
+            $alias.ResolvedCommand.Name
+            $alias.ResolvedCommand.CommandType.ToString()
+            Test-Path -LiteralPath Function:\fedit
+        }
+        $remoteCommand[0] | Should -Be 'Show-CodeEditor'
+        $remoteCommand[1] | Should -Be 'Cmdlet'
+        $remoteCommand[2] | Should -BeFalse
         $remoteRunspace.Dispose()
         $remoteRunspace = $null
-        @(Get-EventSubscriber -Force | Where-Object SourceIdentifier -like 'Fullscreen.RemoteEdit.*').Count | Should -Be 0
+        @(Get-EventSubscriber -Force | Where-Object SourceIdentifier -like 'Fullscreen.Remote.*').Count | Should -Be 0
     }
 }

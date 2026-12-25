@@ -1,4 +1,7 @@
 using System.Management.Automation;
+using System.Collections;
+using System.Text.Json;
+using fullscreen.Themes;
 using fullscreen.Hosting;
 using fullscreen.Objects;
 
@@ -117,21 +120,31 @@ public sealed class ShowObjectTableCommand : FullscreenCommand {
         }
 
         try {
-            using var app = new ObjectTableApp(
-                _objects,
-                new ObjectTableOptions {
-                    Property = Property,
-                    ExcludeProperty = ExcludeProperty,
-                    Title = Tables.TableModel.Text(Title),
-                    Filter = Filter ?? "",
-                    SortBy = SortBy,
-                    GroupBy = GroupBy,
-                    Descending = Descending.IsPresent,
-                    PassThru = PassThru.IsPresent,
-                    View = View,
-                    JsonDepth = JsonDepth
+            var options = new ObjectTableOptions {
+                Property = Property,
+                ExcludeProperty = ExcludeProperty,
+                Title = Tables.TableModel.Text(Title),
+                Filter = Filter ?? "",
+                SortBy = SortBy,
+                GroupBy = GroupBy,
+                Descending = Descending.IsPresent,
+                PassThru = PassThru.IsPresent,
+                View = View,
+                JsonDepth = JsonDepth
+            };
+            if (IsRemoteHost) {
+                var request = RemoteOptions();
+                request["Settings"] = JsonSerializer.Serialize(options);
+                request["Objects"] = PSSerializer.Serialize(_objects.ToArray(), 2);
+                var response = RemoteSessionBridge.Open("Objects", request, Events, PipelineStopToken);
+                if (PassThru.IsPresent && response["Selected"] is string indices) {
+                    foreach (int index in JsonSerializer.Deserialize<int[]>(indices)!) {
+                        WriteObject(_objects[index], false);
+                    }
                 }
-            );
+                return;
+            }
+            using var app = new ObjectTableApp(_objects, options);
             FullscreenHost.Run(app, PipelineStopToken, ResolveTheme(), Minimal.IsPresent);
             if (PassThru.IsPresent) {
                 foreach (object item in app.Chosen) {
@@ -148,5 +161,14 @@ public sealed class ShowObjectTableCommand : FullscreenCommand {
         finally {
             _objects.Clear();
         }
+    }
+
+    internal static void RunRemote(Hashtable request, Hashtable reply, ThemePalette theme, bool minimal, CancellationToken token) {
+        var options = JsonSerializer.Deserialize<ObjectTableOptions>((string)request["Settings"]!)
+            ?? throw new InvalidDataException("Invalid remote table settings.");
+        var rows = RemoteSessionBridge.ReadObjects((string)request["Objects"]!);
+        using var app = new ObjectTableApp(rows, options);
+        FullscreenHost.Run(app, token, theme, minimal);
+        if (options.PassThru) reply["Selected"] = JsonSerializer.Serialize(app.ChosenIndices);
     }
 }

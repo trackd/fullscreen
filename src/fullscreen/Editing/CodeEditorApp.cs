@@ -440,17 +440,8 @@ public sealed partial class CodeEditorApp : IFullscreenApp {
         SetStatus(message);
     }
 
-    private (string Path, string Target)? _remoteLinkHint;
-    internal void SetRemoteLinkHint(string path, string target) {
-        _remoteLinkHint = (path, target);
-        SetStatus("");
-    }
-
     private void SetStatus(string message) {
         string? target = Active.Document.LinkTarget;
-        if (_remoteLinkHint is { } hint && Active.Document.Path == hint.Path) {
-            target = hint.Target;
-        }
         if (target is null) {
             _status.Text = message;
             return;

@@ -100,6 +100,28 @@ public sealed class ShowLogViewerCommand : FullscreenCommand {
                 }
             }
 
+            if (IsRemoteHost) {
+                var options = RemoteOptions();
+                options["Follow"] = Follow.IsPresent;
+                options["MaximumCount"] = MaximumCount;
+                options["PollInterval"] = PollInterval;
+                options["MinimumLevel"] = (int)MinimumLevel;
+                options["Filter"] = Filter ?? "";
+                using var reader = new LogReader(files, Follow.IsPresent, MaximumCount, PollInterval);
+                var batches = new Queue<LogBatch>();
+                object? ReadBatch(System.Collections.Hashtable request, CancellationToken token) {
+                    if (batches.Count == 0 && reader.Batches.TryRead(out var batch)) {
+                        foreach (var entries in batch.Entries.Chunk(256)) {
+                            batches.Enqueue(new(entries));
+                        }
+                        if (batch.Status is not null) batches.Enqueue(new([], batch.Status));
+                    }
+                    if (batches.TryDequeue(out var next)) return System.Text.Json.JsonSerializer.Serialize(next);
+                    return reader.Batches.Completion.IsCompleted ? "" : null;
+                }
+                RemoteSessionBridge.Open("Logs", options, Events, PipelineStopToken, ReadBatch);
+                return;
+            }
             using var app = new LogViewerApp(files, Follow.IsPresent, MaximumCount, PollInterval, MinimumLevel, Filter ?? "");
             FullscreenHost.Run(app, PipelineStopToken, ResolveTheme(), Minimal.IsPresent);
         }

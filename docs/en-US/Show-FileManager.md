@@ -46,6 +46,8 @@ Markdown rendering is built in. Image previews use Kitty/iTerm2 directly, or
 the optional Sixel module in a Sixel-capable terminal; a
 notice is shown otherwise.
 
+For `ffile` inside `Enter-PSSession`, install fullscreen on both computers and run `fedit -Session $session` locally before entering. Paths, selections and file operations belong to the remote computer. Use Ctrl+R to refresh the listing. Remote images show file information.
+
 ## EXAMPLES
 
 ### Example 1: Browse the current directory

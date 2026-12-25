@@ -71,6 +71,13 @@ public sealed class ShowFileManagerCommand : FullscreenCommand {
                 throw new DirectoryNotFoundException($"File or directory not found: {path}");
             }
 
+            if (IsRemoteHost) {
+                var selection = RemoteFileSystem.Open(new(path, null, File.Exists(path), ShowHidden.IsPresent,
+                    SortBy, Descending.IsPresent, !NoPreview.IsPresent), RemoteOptions(), Events, PipelineStopToken);
+                if (SetLocation.IsPresent && selection.Directory.Length > 0) SessionState.Path.SetLocation(selection.Directory);
+                if (PassThru.IsPresent) WriteObject(selection.Paths, true);
+                return;
+            }
             using var app = new FileManagerApp(
                 path,
                 ShowHidden.IsPresent,

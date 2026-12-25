@@ -1,14 +1,25 @@
+using System.Management.Automation.Remoting;
 using System.Management.Automation.Runspaces;
+using fullscreen.Commands;
 using fullscreen.Editing;
 
 namespace fullscreen.Tests;
 
 [TestClass]
 public sealed class RemoteEditorStoreTests {
+    private static Runspace CreateEditorRunspace() {
+        var state = InitialSessionState.CreateDefault2();
+        state.ImportPSModule([typeof(ShowCodeEditorCommand).Assembly.Location]);
+        var identity = new PSIdentity("Test", true, "RemoteUser", null);
+        var sender = new PSSenderInfo(new PSPrincipal(identity, null), "test");
+        state.Variables.Add(new SessionStateVariableEntry("PSSenderInfo", sender, "Remote editor test"));
+        return RunspaceFactory.CreateRunspace(state);
+    }
+
     [TestMethod]
     public async Task RemoteDocumentSavesAndDetectsConcurrentChanges() {
         string directory = Directory.CreateTempSubdirectory("fullscreen-remote-editor-").FullName;
-        using var runspace = RunspaceFactory.CreateRunspace(InitialSessionState.CreateDefault2());
+        using var runspace = CreateEditorRunspace();
         runspace.Open();
         try {
             string path = Path.Combine(directory, "example.txt");
@@ -30,7 +41,7 @@ public sealed class RemoteEditorStoreTests {
     [TestMethod]
     public async Task RemoteDocumentCreatesNewFileAndCannotOverwriteSaveAs() {
         string directory = Directory.CreateTempSubdirectory("fullscreen-remote-editor-").FullName;
-        using var runspace = RunspaceFactory.CreateRunspace(InitialSessionState.CreateDefault2());
+        using var runspace = CreateEditorRunspace();
         runspace.Open();
         try {
             string path = Path.Combine(directory, "new.txt");
@@ -49,7 +60,7 @@ public sealed class RemoteEditorStoreTests {
     [TestMethod]
     public async Task RemoteLinkSavesToTheTargetAndRejectsRetargeting() {
         string directory = Directory.CreateTempSubdirectory("fullscreen-remote-link-").FullName;
-        using var runspace = RunspaceFactory.CreateRunspace(InitialSessionState.CreateDefault2());
+        using var runspace = CreateEditorRunspace();
         runspace.Open();
         try {
             string path = Path.Combine(directory, "link.txt");
@@ -80,7 +91,7 @@ public sealed class RemoteEditorStoreTests {
     [TestMethod]
     public async Task RemoteWorkspaceListsAndFindsFiles() {
         string directory = Directory.CreateTempSubdirectory("fullscreen-remote-workspace-").FullName;
-        using var runspace = RunspaceFactory.CreateRunspace(InitialSessionState.CreateDefault2());
+        using var runspace = CreateEditorRunspace();
         runspace.Open();
         try {
             string child = Directory.CreateDirectory(Path.Combine(directory, "nested")).FullName;

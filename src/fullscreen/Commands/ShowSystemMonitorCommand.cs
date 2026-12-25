@@ -205,6 +205,14 @@ public sealed class ShowSystemMonitorCommand : FullscreenCommand {
                 if (preparation == SudoPreparation.Failed) { WriteWarning("Sudo authentication failed; continuing with unprivileged telemetry."); }
             }
             int interval = session is not null && !MyInvocation.BoundParameters.ContainsKey(nameof(SampleInterval)) ? 2000 : SampleInterval;
+            if (session is null && IsRemoteHost) {
+                var settings = new InteractiveMonitorSource.Settings(
+                    RefreshRate, interval, Filter, SortBy, View, Column, ExcludeColumn, Tree.IsPresent,
+                    NetworkColumn, ExcludeNetworkColumn, GpuColumn, ExcludeGpuColumn,
+                    GraphType, ChartRenderer, TimeoutSeconds, source.Label);
+                InteractiveMonitorSource.Open((LocalMonitorSource)source, settings, RemoteOptions(), Events, PipelineStopToken);
+                return;
+            }
             using var app = new MonitorApp(
                 RefreshRate,
                 interval,

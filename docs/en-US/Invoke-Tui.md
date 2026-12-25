@@ -42,10 +42,12 @@ Runs a validated TUI definition with shared state and optional event/tick handle
 Bound controls read and update the supplied state. Handlers can request closure
 and return a result; see the callback parameters for their contracts.
 
-Callbacks run on the UI thread. Keep them short, avoid host output, and use
+Local callbacks run on the UI thread. Keep them short, avoid host output, and use
 background jobs for sustained work. Runtime objects belong in State rather than
 saved layout files. See the custom TUI guide for commands, trees, linked charts,
 styling and export workflows.
+
+For `Invoke-Tui` inside `Enter-PSSession`, install fullscreen on both computers and run `fedit -Session $session` locally before entering. The UI runs locally and handlers execute in the remote session. Use serializable state. Image, file-backed Markdown, FileBrowser, FileCommander, PerformanceMonitor, UserList and Spectre controls require a local invocation.
 
 ## EXAMPLES
 

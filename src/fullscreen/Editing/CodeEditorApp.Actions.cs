@@ -109,18 +109,7 @@ public sealed partial class CodeEditorApp {
             return;
         }
         RunIo(() => {
-            var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint | FileAttributes.Hidden | FileAttributes.System };
-            var files = new List<string>();
-            var pending = new Queue<string>();
-            pending.Enqueue(root);
-            options.RecurseSubdirectories = false;
-            while (pending.TryDequeue(out string? directory) && files.Count < 10000) {
-                _stop.Token.ThrowIfCancellationRequested();
-                files.AddRange(Directory.EnumerateFiles(directory, "*", options).Take(10000 - files.Count).Select(path => Path.GetRelativePath(root, path)));
-                foreach (string child in Directory.EnumerateDirectories(directory, "*", options)) {
-                    if (Path.GetFileName(child) is not (".git" or ".local" or "node_modules" or "bin" or "obj")) pending.Enqueue(child);
-                }
-            }
+            var files = FindWorkspaceFiles(root, _stop.Token);
             string[] sorted = [.. files.OrderBy(path => path.Count(character => character == Path.DirectorySeparatorChar))
                 .ThenBy(path => path, StringComparer.OrdinalIgnoreCase)];
             return Task.FromResult<Action>(() => {
@@ -128,6 +117,27 @@ public sealed partial class CodeEditorApp {
                 Choose("Quick Open", sorted, path => OpenFile(Path.Combine(root, path)), preferredWidth: 72);
             });
         });
+    }
+
+    internal static string[] FindWorkspaceFiles(string root, CancellationToken token) {
+        var options = new EnumerationOptions {
+            IgnoreInaccessible = true,
+            AttributesToSkip = FileAttributes.ReparsePoint | FileAttributes.Hidden | FileAttributes.System
+        };
+        var files = new List<string>();
+        var pending = new Queue<string>();
+        pending.Enqueue(root);
+        while (pending.TryDequeue(out string? directory) && files.Count < 10000) {
+            token.ThrowIfCancellationRequested();
+            files.AddRange(Directory.EnumerateFiles(directory, "*", options).Take(10000 - files.Count)
+                .Select(path => Path.GetRelativePath(root, path)));
+            foreach (string child in Directory.EnumerateDirectories(directory, "*", options)) {
+                if (Path.GetFileName(child) is not (".git" or ".local" or "node_modules" or "bin" or "obj")) {
+                    pending.Enqueue(child);
+                }
+            }
+        }
+        return [.. files];
     }
 
     private void CommandPalette() {

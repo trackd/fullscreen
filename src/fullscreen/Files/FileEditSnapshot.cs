@@ -5,6 +5,7 @@ namespace fullscreen.Files;
 /// <summary>Bounded UTF text editing with encoding preservation and stale-content checks.</summary>
 public sealed class FileEditSnapshot {
     private readonly byte[] _original;
+    internal byte[] Original => _original;
     private readonly Encoding _encoding;
     private readonly bool _bom;
     public string Path { get; }
@@ -56,9 +57,11 @@ public sealed class FileEditSnapshot {
         return bytes;
     }
     internal async Task SaveAsync(string text, Encoding? encoding, string? lineEnding, CancellationToken token) {
-        if (lineEnding is not null) text = text.ReplaceLineEndings(lineEnding);
-        else if (Text.Contains("\r\n", StringComparison.Ordinal) && !text.Contains("\r\n", StringComparison.Ordinal)) text = text.Replace("\n", "\r\n", StringComparison.Ordinal);
-        if (Encoding.UTF8.GetByteCount(text) > 1024 * 1024) throw new IOException("Edited text exceeds 1 MiB.");
+        await SaveBytesAsync(Encode(text, encoding, lineEnding), token).ConfigureAwait(false);
+    }
+
+    internal async Task SaveBytesAsync(byte[] content, CancellationToken token) {
+        if (content.Length > 1024 * 1024) throw new IOException("Edited text exceeds 1 MiB.");
         string destination = LinkTarget ?? Path;
         if (!FileManagerModel.PathComparer.Equals(ResolveLink(Path), LinkTarget)) {
             throw new IOException("The symbolic link changed since it was opened. Reopen before saving.");
@@ -69,11 +72,9 @@ public sealed class FileEditSnapshot {
         var current = await LoadAsync(Path, token).ConfigureAwait(false);
         if (!FileManagerModel.PathComparer.Equals(current.LinkTarget, LinkTarget) || !current._original.AsSpan().SequenceEqual(_original)) throw new IOException("File changed since it was opened. Reopen before saving.");
         string temporary = destination + ".fullscreen-edit-" + Guid.NewGuid().ToString("N");
-        byte[] content = (encoding ?? _encoding).GetBytes(text), preamble = encoding?.GetPreamble() ?? (_bom ? _encoding is UTF8Encoding ? new byte[] { 0xef, 0xbb, 0xbf } : _encoding.GetPreamble() : []);
-        if (content.Length + preamble.Length > 1024 * 1024) throw new IOException("Edited text exceeds 1 MiB in its original encoding.");
         try {
             await using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, true)) {
-                await stream.WriteAsync(preamble, token).ConfigureAwait(false); await stream.WriteAsync(content, token).ConfigureAwait(false);
+                await stream.WriteAsync(content, token).ConfigureAwait(false);
             }
             if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(temporary, File.GetUnixFileMode(destination));
             token.ThrowIfCancellationRequested();

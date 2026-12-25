@@ -9,9 +9,11 @@ public sealed class EditorDocument {
     public string Text { get; }
     public string? RecoveryPath { get; private set; }
     internal string? LinkTarget => _snapshot?.LinkTarget;
+    internal byte[] SavedBytes => _snapshot!.Original;
     private readonly FileEditSnapshot? _snapshot;
     private RemoteEditorStore? _remoteStore;
     private RemoteEditorStore.Snapshot? _remoteSnapshot;
+    private bool _interactiveRemote;
     internal string EncodingName => _snapshot?.EncodingName ?? "UTF-8";
     internal string LineEndingName { get; }
     internal static string[] EncodingNames => ["UTF-8", "UTF-8 BOM", "UTF-16 LE", "UTF-16 BE"];
@@ -43,8 +45,16 @@ public sealed class EditorDocument {
         };
     }
     internal static EditorDocument NewRemote(RemoteEditorStore store) => new("") { _remoteStore = store };
+    internal static EditorDocument InteractiveRemote(RemoteEditorStore store, FileEditSnapshot snapshot) =>
+        new(snapshot.Text, snapshot.Path, snapshot) { _interactiveRemote = true, _remoteStore = store };
     public Task<EditorDocument> SaveAsync(string text, string path, CancellationToken token) => SaveAsync(text, path, null, null, token);
     internal async Task<EditorDocument> SaveAsync(string text, string path, string? encodingName, string? lineEnding, CancellationToken token) {
+        if (_interactiveRemote) {
+            token.ThrowIfCancellationRequested();
+            if (path != Path) throw new IOException("Use fedit -Session with a workspace to save to another remote file.");
+            var bytes = _snapshot!.Encode(text, encodingName is null ? null : GetEncoding(encodingName), lineEnding);
+            return InteractiveRemote(_remoteStore!, FileEditSnapshot.FromBytes(path, bytes, _snapshot.LinkTarget));
+        }
         if (_remoteStore is not null) {
             var target = _remoteSnapshot;
             if (target is null || !string.Equals(path, Path, StringComparison.Ordinal)) {

@@ -51,6 +51,8 @@ bookmarks. F toggles following new entries; Q closes the viewer.
 Supports following growing files and detecting rotation. Reads and retained
 entries are bounded; oversized lines are truncated.
 
+For `flog` inside `Enter-PSSession`, install fullscreen on both computers and run `fedit -Session $session` locally before entering. The remote reader follows files and sends parsed entries to the local viewer.
+
 ## EXAMPLES
 
 ### Example 1: Browse existing log files

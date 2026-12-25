@@ -155,7 +155,11 @@ internal sealed partial class ObjectChartApp {
         Editor(
             "Load chart configuration",
             [Field("Path", path)],
-            () => ImportConfiguration(File.ReadAllText(Path.GetFullPath(path.Text ?? "chart.json", WorkingDirectory)))
+            () => ImportConfiguration(Remote is null
+                ? File.ReadAllText(Path.GetFullPath(path.Text ?? "chart.json", WorkingDirectory))
+                : (string)Remote.InvokeActionAsync(new() {
+                    ["Action"] = "Load", ["Path"] = path.Text ?? "chart.json"
+                }, _token).GetAwaiter().GetResult()!)
         );
     }
 }

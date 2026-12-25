@@ -42,7 +42,9 @@ public sealed class LogViewerApp : IFullscreenApp {
         int pollMilliseconds = 250,
         LogLevel minimumLevel = LogLevel.Trace,
         string filter = ""
-    ) {
+    ) : this(new LogReader(paths, follow, maximumCount, pollMilliseconds), follow, maximumCount, minimumLevel, filter) { }
+
+    internal LogViewerApp(LogReader reader, bool follow, int maximumCount, LogLevel minimumLevel, string filter) {
         _maximumCount = maximumCount;
         MinimumLevel = minimumLevel;
         FollowTail = follow;
@@ -79,7 +81,7 @@ public sealed class LogViewerApp : IFullscreenApp {
 
             Surface.Refresh();
         };
-        _reader = new(paths, follow, maximumCount, pollMilliseconds);
+        _reader = reader;
     }
 
     private bool Include(TableRow row) =>

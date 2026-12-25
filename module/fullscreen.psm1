@@ -25,10 +25,6 @@ else {
 
 $mainModule = [fullscreen.ALC.LoadContext]::Initialize()
 $innerMod = &$importModule -Assembly $mainModule -PassThru
-$script:fullscreenRemoteSessions = [System.Collections.Generic.Dictionary[guid, System.WeakReference]]::new()
-. (Join-Path $PSScriptRoot 'RemoteSessionCallback.ps1')
-. (Join-Path $PSScriptRoot 'RemoteEditor.ps1')
-
 
 if ($isReload) {
     # https://github.com/PowerShell/PowerShell/issues/20710

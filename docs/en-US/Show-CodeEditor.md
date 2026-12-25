@@ -119,11 +119,13 @@ Changes are saved explicitly. Closing with unsaved edits asks for confirmation. 
 
 When editing a symbolic link, the status bar shows its target. Saving updates the target and preserves the link. If the link points to a different file before saving, reopen it to review the new target.
 
-Use Session and Path to open a remote file in the local editor, or Session and Workspace to browse a remote directory. Quick Open, file operations and PowerShell completion use that session. Saving writes to the remote session, and a file changed since opening is not overwritten. Session must be open and available; it remains owned by the caller. Relative images in remote Markdown previews are not loaded.
+Remote editing requires compatible versions of fullscreen on both computers and PowerShell 7.6 or newer. Use Session and Path to open a remote file in the local editor, or Session and Workspace to browse a remote directory. Quick Open, file operations and PowerShell completion use that session. Saving writes to the remote session, and a file changed since opening is not overwritten. Session must be open and available; it remains owned by the caller. Relative images in remote Markdown previews are not loaded.
 
 ComputerName opens a temporary WinRM session for the editor and closes it on exit. Credential and ConfigurationName can configure that connection; the default endpoint is PowerShell.7. For SSH, create a PSSession and use Session.
 
-To use `fedit` after entering a session, first run `fedit -Session $session` locally. This prepares the session without opening an editor. Then enter it normally with `Enter-PSSession -Session $session` and run `fedit` with a remote file path. In this mode, saving writes back after the local editor closes. If the remote file changed, the edit is kept in a recovery file on the remote computer. Both modes require PowerShell 7.2 or newer on the remote computer.
+To use `fedit` after entering a session, first run `fedit -Session $session` locally to connect the editor to the remote module. Enter the session with `Enter-PSSession -Session $session` and run `fedit` with one remote file path. The installed `fedit` alias opens the local editor. Saving writes back after the editor closes. If the remote file changed, the edit is kept in a recovery file on the remote computer.
+
+The same connection lets `ftop`, `fobject`, `ffile`, `fmc`, `flog`, `Out-Chart` and `Invoke-Tui` use the local terminal from inside that session. Run the setup once per session.
 
 ## EXAMPLES
 

@@ -234,6 +234,12 @@ public sealed partial class ObjectTableApp : IFullscreenApp {
     /// <summary>Gets the original objects accepted by the user.</summary>
     public IEnumerable<object> Chosen {
         get {
+            foreach (int index in ChosenIndices) yield return _objects[index];
+        }
+    }
+
+    internal IEnumerable<int> ChosenIndices {
+        get {
             if (!Surface.Accepted) {
                 yield break;
             }
@@ -242,12 +248,12 @@ public sealed partial class ObjectTableApp : IFullscreenApp {
             if (_marked.Count > 0) {
                 for (int i = 0; i < _objects.Count; i++) {
                     if (_marked.Contains(i)) {
-                        yield return _objects[i];
+                        yield return i;
                     }
                 }
             }
             else if (_selected is { } selected && selected >= 0 && selected < _objects.Count) {
-                yield return _objects[(int)selected];
+                yield return (int)selected;
             }
         }
     }

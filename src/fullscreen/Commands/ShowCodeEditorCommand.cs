@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Management.Automation;
 using System.Management.Automation.Runspaces;
 using fullscreen.Editing;
@@ -8,7 +9,16 @@ namespace fullscreen.Commands;
 [Cmdlet(VerbsCommon.Show, "CodeEditor", HelpUri = "https://x64.se/fullscreen/cmdlets/show-codeeditor/", DefaultParameterSetName = "Text")]
 [Alias("fedit")]
 [OutputType(typeof(PSObject))]
-public sealed class ShowCodeEditorCommand : FullscreenCommand {
+public sealed class ShowCodeEditorCommand : FullscreenCommand, IDynamicParameters {
+    private RuntimeDefinedParameter? _remoteRequest;
+
+    object? IDynamicParameters.GetDynamicParameters() {
+        if (!IsRemoteHost) return null;
+        _remoteRequest = new RuntimeDefinedParameter("RemoteRequest", typeof(Hashtable), [
+            new ParameterAttribute { ParameterSetName = "RemoteRequest", Mandatory = true, DontShow = true }
+        ]);
+        return new RuntimeDefinedParameterDictionary { ["RemoteRequest"] = _remoteRequest };
+    }
     private readonly List<string> _paths = [];
     private int _records;
     [Parameter(Mandatory = true, Position = 0, ParameterSetName = "Path", ValueFromPipelineByPropertyName = true)]
@@ -47,7 +57,7 @@ public sealed class ShowCodeEditorCommand : FullscreenCommand {
     [ValidateNotNullOrEmpty] public string? Workspace { get; set; }
     [Parameter] public SwitchParameter PassThru { get; set; }
     protected override void ProcessRecord() {
-        if (ParameterSetName is "RemoteSetup" or "RemoteWorkspace" or "ComputerWorkspace") return;
+        if (ParameterSetName is "RemoteRequest" or "RemoteSetup" or "RemoteWorkspace" or "ComputerWorkspace") return;
         if (ParameterSetName == "Text") {
             if (++_records > 1) {
                 ThrowTerminatingError(new ErrorRecord(new ArgumentException("Supply one text value; use Get-Content -Raw for a whole file."), "FullscreenMultipleEditorInputs", ErrorCategory.InvalidArgument, InputObject));
@@ -87,21 +97,26 @@ public sealed class ShowCodeEditorCommand : FullscreenCommand {
     protected override void EndProcessing() {
         PSSession? ownedSession = null;
         try {
+            if (ParameterSetName == "RemoteRequest" && _remoteRequest?.Value is Hashtable request) {
+                var result = RemoteSessionBridge.Handle(request, SessionState, Events, PipelineStopToken);
+                if (result is not null) WriteObject(result);
+                return;
+            }
+            if (IsRemoteHost) {
+                if (ParameterSetName != "Path" || _paths.Count != 1) {
+                    throw new ArgumentException("Inside a remote session, use fedit with one file path.");
+                }
+                RemoteEditorEndpoint.Edit(_paths[0], RemoteOptions(), Events, PipelineStopToken);
+                return;
+            }
             if (ComputerName is not null) {
-                var sessions = InvokeCommand.InvokeScript(false, ScriptBlock.Create("""
-                    param($Options)
-                    Microsoft.PowerShell.Core\New-PSSession @Options
-                    """), null, RemoteSessionOptions.Build(ComputerName, Credential, ConfigurationName ?? "PowerShell.7"));
-                ownedSession = (PSSession)sessions[0].BaseObject;
+                using var shell = PowerShell.Create(RunspaceMode.CurrentRunspace);
+                shell.AddCommand("Microsoft.PowerShell.Core\\New-PSSession")
+                    .AddParameters(RemoteSessionOptions.Build(ComputerName, Credential, ConfigurationName ?? "PowerShell.7"));
+                ownedSession = shell.Invoke<PSSession>().Single();
             }
             if (ParameterSetName == "RemoteSetup" && Session is not null) {
-                InvokeCommand.InvokeScript(false, ScriptBlock.Create("""
-                    param($RemoteSession)
-                    & (Get-Module -Name fullscreen) {
-                        param($RemoteSession)
-                        Initialize-FullscreenRemoteEditor -Session $RemoteSession
-                    } $RemoteSession
-                    """), null, Session);
+                RemoteSessionBridge.Connect(Session.Runspace, PipelineStopToken);
                 return;
             }
             var remoteSession = Session ?? ownedSession;
@@ -137,9 +152,6 @@ public sealed class ShowCodeEditorCommand : FullscreenCommand {
             }
             var bindings = new EditorKeyBindings(KeyBindings);
             using var app = new CodeEditorApp(documents, Language, IndentationSize, UseTab.IsPresent, NoLineNumber.IsPresent, PassThru.IsPresent, Line, Column, workspace, Vim.IsPresent, bindings, remoteStore);
-            if (remoteStore is null && documents.Count == 1 && SessionState.PSVariable.GetValue("fullscreenRemoteLinkTarget") is string { Length: > 0 } target) {
-                app.SetRemoteLinkHint(documents[0].Path!, target);
-            }
             if (remoteStore is null) app.SetCompletionCaller(Runspace.DefaultRunspace, SessionState.LanguageMode);
             FullscreenHost.Run(app, PipelineStopToken, ResolveTheme(), Minimal.IsPresent);
             if (PassThru.IsPresent && app.Accepted) foreach (var buffer in app.Buffers) {
@@ -156,11 +168,14 @@ public sealed class ShowCodeEditorCommand : FullscreenCommand {
         catch (Exception error) { ThrowEditorError(error, ParameterSetName is "Path" or "RemotePath" or "ComputerPath" ? (string[])[.. _paths] : ComputerName); }
         finally {
             if (ownedSession is not null) {
-                ownedSession.Runspace.Dispose();
                 try {
-                    InvokeCommand.InvokeScript(false, ScriptBlock.Create("param($OwnedSession) Microsoft.PowerShell.Core\\Remove-PSSession -Session $OwnedSession -ErrorAction SilentlyContinue"), null, ownedSession);
+                    using var shell = PowerShell.Create(RunspaceMode.CurrentRunspace);
+                    shell.AddCommand("Microsoft.PowerShell.Core\\Remove-PSSession")
+                        .AddParameter("Session", ownedSession).AddParameter("ErrorAction", ActionPreference.SilentlyContinue);
+                    shell.Invoke();
                 }
                 catch (PipelineStoppedException) { }
+                finally { ownedSession.Runspace.Dispose(); }
             }
         }
     }

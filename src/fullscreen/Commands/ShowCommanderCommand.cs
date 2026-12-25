@@ -41,6 +41,15 @@ public sealed class ShowCommanderCommand : FullscreenCommand {
         try {
             string left = ResolveDirectory(LeftPath ?? SessionState.Path.CurrentFileSystemLocation.Path);
             string right = ResolveDirectory(RightPath ?? left);
+            if (IsRemoteHost) {
+                var options = RemoteOptions();
+                options["Classic"] = !MyInvocation.BoundParameters.ContainsKey(nameof(Theme));
+                var selection = RemoteFileSystem.Open(new(left, right, false, ShowHidden.IsPresent,
+                    FileSort.Name, false, false), options, Events, PipelineStopToken);
+                if (SetLocation.IsPresent && selection.Directory.Length > 0) SessionState.Path.SetLocation(selection.Directory);
+                if (PassThru.IsPresent) WriteObject(selection.Paths, true);
+                return;
+            }
             using var app = new CommanderApp(left, right, ShowHidden.IsPresent);
             var theme = MyInvocation.BoundParameters.ContainsKey(nameof(Theme)) ? ResolveTheme() : CommanderSurface.ClassicTheme;
             FullscreenHost.Run(app, PipelineStopToken, theme, Minimal.IsPresent);

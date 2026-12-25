@@ -33,6 +33,8 @@ Browse two independent directory panes with Tab, arrows or hjkl. F3 opens a text
 
 Press F12 to toggle diagnostics.
 
+For `fmc` inside `Enter-PSSession`, install fullscreen on both computers and run `fedit -Session $session` locally before entering. Both panes, transfers, trash and the selected paths use the remote filesystem.
+
 ## EXAMPLES
 
 ### Example 1: Browse two directories

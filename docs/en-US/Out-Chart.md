@@ -58,6 +58,8 @@ for each format.
 With PassThru, Q or F10 accepts the current filtered objects; Escape cancels.
 Otherwise the viewer produces no pipeline output.
 
+For `Out-Chart` inside `Enter-PSSession`, install fullscreen on both computers and run `fedit -Session $session` locally before entering. The local chart displays serialized data. Refresh blocks and configuration and export paths use the remote session.
+
 ## EXAMPLES
 
 ### Example 1: Choose properties interactively

@@ -44,6 +44,8 @@ Browsing method declarations does not invoke them.
 
 See the object exploration guide for navigation, filtering and JSON folding.
 
+For `fobject` inside `Enter-PSSession`, install fullscreen on both computers and run `fedit -Session $session` locally before entering. The local table displays serialized snapshots. PassThru returns the selected original objects to the remote pipeline.
+
 ## EXAMPLES
 
 ### Example 1: Pick processes as original objects
