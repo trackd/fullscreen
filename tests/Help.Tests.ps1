@@ -177,11 +177,34 @@ Describe 'Cmdlet help' {
         Compare-Object -ReferenceObject $actual -DifferenceObject $documented | Should -BeNullOrEmpty
     }
 
+    It 'Embeds the license texts in fullscreen.dll without loose copies' {
+        $output = Join-Path $PSScriptRoot '../output'
+        $assembly = (Get-Command fullscreen\Show-CodeEditor).ImplementingType.Assembly
+        $licenses = @{
+            Fullscreen = 'LICENSE'
+            XenoAtom   = 'src/fullscreen/LICENSE.XenoAtom.txt'
+            Wcwidth    = 'src/fullscreen/LICENSE.Wcwidth.txt'
+            Unicode    = 'src/fullscreen/LICENSE.Unicode.txt'
+            VSCode     = 'src/fullscreen/LICENSE.VSCode.txt'
+        }
+        foreach ($name in $licenses.Keys) {
+            $stream = $assembly.GetManifestResourceStream("fullscreen.Licenses.$name")
+            $stream | Should -Not -BeNullOrEmpty
+            try {
+                $expected = Get-FileHash -LiteralPath (Join-Path $PSScriptRoot '..' $licenses[$name])
+                (Get-FileHash -InputStream $stream).Hash | Should -BeExactly $expected.Hash
+            }
+            finally {
+                $stream.Dispose()
+            }
+        }
+        Get-ChildItem -LiteralPath $output -Recurse -File -Include 'LICENSE*', '*.txt' | Should -BeNullOrEmpty
+    }
+
     It 'Packages a single help file at the module root' {
         $output = Join-Path $PSScriptRoot '../output'
         Join-Path $output 'en-US/fullscreen.dll-Help.xml' | Should -Exist
         Join-Path $output 'lib/en-US' | Should -Not -Exist
-        Join-Path $output 'LICENSE' | Should -Not -Exist
         @(Get-ChildItem $output -Filter '*.xml' -File -Recurse).Count | Should -Be 1
         @(Get-ChildItem (Join-Path $PSScriptRoot '../docs/en-US') -Filter '*.md').Count | Should -Be 18
         $xml = [xml](Get-Content (Join-Path $output 'en-US/fullscreen.dll-Help.xml') -Raw)

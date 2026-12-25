@@ -26,7 +26,7 @@ try {
     Copy-Item -LiteralPath (Join-Path $repoRoot 'docs/guides/vscode-designer.md') -Destination (Join-Path $staging 'README.md')
     Copy-Item -LiteralPath (Join-Path $repoRoot 'LICENSE') -Destination $staging
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'icon.png') -Destination (Join-Path $media 'designer-logo.png')
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'editor.js'), (Join-Path $repoRoot 'module/lib/XenoAtom.txt') -Destination $media
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'editor.js') -Destination $media
 
     $packageArguments = @('--yes', '@vscode/vsce@4.1.1', 'package', '--no-dependencies', '--out', $vsix)
     if ($PreRelease.IsPresent) {

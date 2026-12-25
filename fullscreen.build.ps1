@@ -76,7 +76,6 @@ task Build {
 task ModuleFiles {
     Get-ChildItem -LiteralPath $folders.ModuleSourcePath -File |
         Copy-Item -Destination $folders.OutputPath -Force
-    Copy-Item -LiteralPath (Join-Path $folders.ModuleSourcePath 'lib' 'XenoAtom.txt') -Destination $folders.LibraryPath -Force
 }
 
 task GenerateHelp -If (-not $SkipHelp.IsPresent) {
