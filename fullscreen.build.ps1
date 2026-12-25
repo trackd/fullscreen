@@ -137,6 +137,7 @@ task CleanAfter {
 task Test -If (-not $SkipTests.IsPresent) {
     if ($SkipHelp.IsPresent) { throw 'Pester tests require generated help. Omit SkipHelp or use SkipTests.' }
     Import-Module Pester -MinimumVersion 6.3.0 -ErrorAction Stop
+    Write-Output "Pester version: $((Get-Module Pester).Version)"
     $pesterConfig = New-PesterConfiguration
     $pesterConfig.Run.Path = $folders.TestPath
     $pesterConfig.Run.Throw = $true

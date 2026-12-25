@@ -11,6 +11,18 @@ BeforeAll {
 }
 
 Describe 'Cmdlet help' {
+    It 'Links <CommandName> to its online help from the cmdlet attribute and PlatyPS metadata' -ForEach $commands {
+        $command = Get-Command "fullscreen\$CommandName"
+        $attribute = $command.ImplementingType.GetCustomAttributes([System.Management.Automation.CmdletAttribute], $false)[0]
+        $expected = "https://x64.se/fullscreen/cmdlets/$($CommandName.ToLowerInvariant())/"
+        $attribute.HelpUri | Should -BeExactly $expected
+        $command.HelpUri | Should -BeExactly $expected
+
+        $path = Join-Path $PSScriptRoot "../docs/en-US/$CommandName.md"
+        $help = Import-MarkdownCommandHelp -LiteralPath $path -ErrorAction Stop
+        $help.Metadata['HelpUri'] | Should -BeExactly $expected
+    }
+
     It 'Documents color overrides relevant to each cmdlet on every Theme parameter' {
         $examples = @{
             'Invoke-Tui' = @('Accent', 'Panel')
