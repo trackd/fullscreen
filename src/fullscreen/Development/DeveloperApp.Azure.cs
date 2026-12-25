@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using System.Text.Json;
 using fullscreen.Files;
 using XenoAtom.Terminal;
@@ -207,7 +206,7 @@ public sealed partial class DeveloperApp {
             }
 
             string result = value.ValueKind == JsonValueKind.Object && value.TryGetProperty("displayName", out var display) ? display.GetString() ?? "" : value.ToString();
-            return FileReader.Sanitize(WorkItemText(result), true);
+            return FileReader.Sanitize(AzureDevOpsMarkup.WorkItemText(result), true);
         }
 
         var metadata = new VStack(
@@ -387,20 +386,6 @@ public sealed partial class DeveloperApp {
             }
         });
         dialog.Show();
-    }
-
-    internal static string WorkItemText(string text) {
-        // A missing closing tag must not make the regex engine rescan the rest of the field for every opening tag.
-        const RegexOptions options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking;
-        text = Regex.Replace(text, @"<script\b[^>]*>.*?</script\s*>|<style\b[^>]*>.*?</style\s*>", " ", options | RegexOptions.Singleline);
-        text = Regex.Replace(text, @"<\s*li\b[^>]*>", "\n• ", options);
-        text = Regex.Replace(text, @"<\s*(?:br|p|div|h[1-6]|tr)\b[^>]*>|<\s*/(?:p|div|li|h[1-6]|tr|table)\s*>", "\n", options);
-        text = Regex.Replace(text, "<[^>]*>", " ", options);
-        text = System.Net.WebUtility.HtmlDecode(text);
-        var lines = text.Replace("\r", "", StringComparison.Ordinal).Split('\n')
-            .Select(line => Regex.Replace(line, @"[ \t]+", " ", RegexOptions.NonBacktracking).Trim())
-            .ToArray();
-        return string.Join("\n", lines).Trim();
     }
 
     private void ShowKanban() {

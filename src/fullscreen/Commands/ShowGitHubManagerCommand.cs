@@ -10,7 +10,7 @@ public sealed class ShowGitHubManagerCommand : ShowDeveloperCommand {
     /// checkout.</summary>
     [Parameter(ValueFromPipelineByPropertyName = true)]
     [Alias("Repo")]
-    [ValidatePattern(@"\A[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+\z", ErrorMessage = "Repository must use owner/name syntax.")]
+    [ValidateRepositoryName]
     [ValidateNotNullOrEmpty]
     public string? Repository { get; set; }
 

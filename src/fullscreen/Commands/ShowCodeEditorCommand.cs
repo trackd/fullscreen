@@ -40,7 +40,8 @@ public sealed class ShowCodeEditorCommand : FullscreenCommand, IDynamicParameter
     [ValidateNotNullOrEmpty] public string? ConfigurationName { get; set; }
     [Parameter(ValueFromPipeline = true, ParameterSetName = "Text")] [AllowEmptyString] [ValidateNotNull] public string InputObject { get; set; } = "";
     [Parameter] [ArgumentCompletions("plaintext", "powershell", "csharp", "json", "yaml", "xml", "markdown", "javascript", "typescript", "python", "shellscript", "sql", "toml", "diff")]
-    [ValidatePattern(@"\A[A-Za-z0-9.][A-Za-z0-9_.+#-]{0,63}\z")] public string? Language { get; set; }
+    [ValidateEditorLanguage]
+    public string? Language { get; set; }
     [Parameter] [ValidateRange(1, 16)] public int IndentationSize { get; set; } = 4;
     [Parameter] public SwitchParameter UseTab { get; set; }
     [Parameter] public SwitchParameter NoLineNumber { get; set; }

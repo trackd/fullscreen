@@ -2,6 +2,9 @@ using System.Collections;
 using System.Management.Automation;
 using System.Management.Automation.Remoting;
 using System.Management.Automation.Language;
+using System.Text.RegularExpressions;
+using fullscreen.Custom;
+using fullscreen.Development;
 using fullscreen.Themes;
 
 namespace fullscreen.Commands;
@@ -52,6 +55,33 @@ public sealed class ThemeInputTransformationAttribute : ArgumentTransformationAt
         }
 
         return colors;
+    }
+}
+
+internal sealed class ValidateControlIdAttribute : ValidateArgumentsAttribute {
+    protected override void Validate(object arguments, EngineIntrinsics engineIntrinsics) {
+        if (arguments is not string id || !TuiDocument.ControlIdPattern().IsMatch(id)) {
+            throw new ValidationMetadataException("Use a control ID of 1–64 characters starting with a letter or underscore. Only letters, digits, underscores, periods and hyphens are allowed.");
+        }
+    }
+}
+
+internal sealed class ValidateRepositoryNameAttribute : ValidateArgumentsAttribute {
+    protected override void Validate(object arguments, EngineIntrinsics engineIntrinsics) {
+        if (arguments is not string repository || !GitHubBackend.RepositoryNamePattern().IsMatch(repository)) {
+            throw new ValidationMetadataException("Repository must use owner/name syntax.");
+        }
+    }
+}
+
+internal sealed partial class ValidateEditorLanguageAttribute : ValidateArgumentsAttribute {
+    [GeneratedRegex(@"\A[A-Za-z0-9.][A-Za-z0-9_.+#-]{0,63}\z", RegexOptions.CultureInvariant)]
+    private static partial Regex LanguagePattern();
+
+    protected override void Validate(object arguments, EngineIntrinsics engineIntrinsics) {
+        if (arguments is not string language || !LanguagePattern().IsMatch(language)) {
+            throw new ValidationMetadataException("Use a language identifier of 1–64 characters starting with a letter, digit or period. Only letters, digits, periods, underscores, plus signs, # and hyphens are allowed.");
+        }
     }
 }
 

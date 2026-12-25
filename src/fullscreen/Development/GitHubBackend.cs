@@ -709,5 +709,5 @@ public sealed partial class GitHubBackend : IDeveloperBackend {
     }
 
     [GeneratedRegex(@"\A[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+\z", RegexOptions.CultureInvariant)]
-    private static partial Regex RepositoryNamePattern();
+    internal static partial Regex RepositoryNamePattern();
 }

@@ -17,7 +17,7 @@ public sealed class NewTuiControlCommand : TuiDefinitionCommand {
     /// <summary>Unique control ID: 1–64 characters, beginning with a letter or underscore. IDs must be
     /// unique in the composed document.</summary>
     [Parameter(Mandatory = true)]
-    [ValidatePattern("^[A-Za-z_][A-Za-z0-9_.-]{0,63}$")]
+    [ValidateControlId]
     public string Id { get; set; } = "";
 
     /// <summary>Display text, title, initial input text or Markdown. Defaults to an empty string.</summary>
