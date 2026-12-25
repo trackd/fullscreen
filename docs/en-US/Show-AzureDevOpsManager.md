@@ -1,7 +1,7 @@
 ---
 document type: cmdlet
 external help file: fullscreen.dll-Help.xml
-HelpUri: ''
+HelpUri: https://x64.se/fullscreen/cmdlets/show-azuredevopsmanager/
 Locale: en-US
 Module Name: fullscreen
 ms.date: 10-28-2026
@@ -34,6 +34,10 @@ Browse Azure DevOps boards, work items, backlogs, pull requests and pipelines in
 a fullscreen terminal app. Inspect linked work items, use Kanban boards, review
 pull requests, and monitor pipeline jobs, logs and artifacts. Actions are
 confirmed before changes are sent.
+
+In Pull requests, press Enter and choose **View file diff** to inspect a file
+from the first 100 changes. Fullscreen compares the common ancestor with the
+reviewed source commit. Use the browser for binary or oversized files and inline comments.
 
 Work items, Stories and Tasks start in the team's current sprint. Use Sprint to
 choose another or All sprints, and Type to include Features, Epics or other work
@@ -134,7 +138,7 @@ ParameterSets:
   Position: Named
   IsRequired: true
   ValueFromPipeline: false
-  ValueFromPipelineByPropertyName: false
+  ValueFromPipelineByPropertyName: true
   ValueFromRemainingArguments: false
 DontShow: false
 AcceptedValues: []
@@ -175,12 +179,14 @@ DefaultValue: ''
 SupportsWildcards: false
 Aliases:
 - LiteralPath
+- FullName
+- PSPath
 ParameterSets:
 - Name: (All)
   Position: 0
   IsRequired: false
   ValueFromPipeline: false
-  ValueFromPipelineByPropertyName: false
+  ValueFromPipelineByPropertyName: true
   ValueFromRemainingArguments: false
 DontShow: false
 AcceptedValues: []
@@ -201,7 +207,7 @@ ParameterSets:
   Position: Named
   IsRequired: true
   ValueFromPipeline: false
-  ValueFromPipelineByPropertyName: false
+  ValueFromPipelineByPropertyName: true
   ValueFromRemainingArguments: false
 DontShow: false
 AcceptedValues: []
@@ -291,7 +297,7 @@ ParameterSets:
   Position: Named
   IsRequired: false
   ValueFromPipeline: false
-  ValueFromPipelineByPropertyName: false
+  ValueFromPipelineByPropertyName: true
   ValueFromRemainingArguments: false
 DontShow: false
 AcceptedValues: []
@@ -314,7 +320,7 @@ ParameterSets:
   Position: Named
   IsRequired: false
   ValueFromPipeline: false
-  ValueFromPipelineByPropertyName: false
+  ValueFromPipelineByPropertyName: true
   ValueFromRemainingArguments: false
 DontShow: false
 AcceptedValues: []

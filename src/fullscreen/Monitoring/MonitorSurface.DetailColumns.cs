@@ -128,6 +128,7 @@ public sealed partial class MonitorSurface {
     ) {
         ConfigureDetail(_networkColumns, network, excludedNetwork);
         ConfigureDetail(_gpuColumns, gpu, excludedGpu);
+        _customGpuColumns = gpu is not null || excludedGpu is not null;
     }
 
     private static void ConfigureDetail<T>(bool[] selected, T[]? requested, T[]? excluded)
@@ -199,6 +200,9 @@ public sealed partial class MonitorSurface {
     }
 
     private void ToggleActiveColumn(int index) {
+        if (_pickerView == MonitorView.Gpu) {
+            _customGpuColumns = true;
+        }
         if (_pickerView is MonitorView.Network or MonitorView.Gpu) {
             var columns = _pickerView == MonitorView.Network ? _networkColumns : _gpuColumns;
             int mapped = _pickerView == MonitorView.Gpu ? (int)_pickerGpu[index] : index;
@@ -213,6 +217,10 @@ public sealed partial class MonitorSurface {
     }
 
     private void ResetActiveColumns() {
+        if (_pickerView == MonitorView.Gpu) {
+            _customGpuColumns = false;
+            _firstGpuColumn = 0;
+        }
         if (_pickerView is MonitorView.Network or MonitorView.Gpu) {
             Array.Fill(_pickerView == MonitorView.Network ? _networkColumns : _gpuColumns, true);
         }

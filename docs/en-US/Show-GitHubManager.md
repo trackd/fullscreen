@@ -1,7 +1,7 @@
 ---
 document type: cmdlet
 external help file: fullscreen.dll-Help.xml
-HelpUri: ''
+HelpUri: https://x64.se/fullscreen/cmdlets/show-githubmanager/
 Locale: en-US
 Module Name: fullscreen
 ms.date: 10-28-2026
@@ -35,6 +35,9 @@ fgh
 Browse repository issues, open pull requests, workflow runs and workflows in a
 fullscreen terminal app. Inspect discussions, diffs, checks and reviews, with
 status colors matching GitHub conventions.
+
+In Pull requests, press Enter to inspect the full patch. Press A and choose
+**View file diff** to jump to one file from the downloaded patch.
 
 Enter opens details or a run monitor with jobs, steps, published logs and artifact
 downloads. GitHub normally makes job logs available after a job completes; this
@@ -88,7 +91,7 @@ ParameterSets:
   Position: Named
   IsRequired: false
   ValueFromPipeline: false
-  ValueFromPipelineByPropertyName: false
+  ValueFromPipelineByPropertyName: true
   ValueFromRemainingArguments: false
 DontShow: false
 AcceptedValues: []
@@ -151,12 +154,14 @@ DefaultValue: ''
 SupportsWildcards: false
 Aliases:
 - LiteralPath
+- FullName
+- PSPath
 ParameterSets:
 - Name: (All)
   Position: 0
   IsRequired: false
   ValueFromPipeline: false
-  ValueFromPipelineByPropertyName: false
+  ValueFromPipelineByPropertyName: true
   ValueFromRemainingArguments: false
 DontShow: false
 AcceptedValues: []
@@ -224,7 +229,7 @@ ParameterSets:
   Position: Named
   IsRequired: false
   ValueFromPipeline: false
-  ValueFromPipelineByPropertyName: false
+  ValueFromPipelineByPropertyName: true
   ValueFromRemainingArguments: false
 DontShow: false
 AcceptedValues: []

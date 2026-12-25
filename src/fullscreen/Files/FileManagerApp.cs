@@ -8,6 +8,7 @@ namespace fullscreen.Files;
 /// <summary>One cancellable I/O worker; only Tick mutates visuals. Obsolete reads never publish.</summary>
 public sealed class FileManagerApp : IFullscreenApp {
     private readonly FileManagerSurface _surface;
+    private readonly RemoteFileSystem? _remote;
     private readonly CancellationTokenSource _stop = new();
     private readonly Channel<Work> _requests = Channel.CreateUnbounded<Work>(new() {
         SingleReader = true,
@@ -55,9 +56,13 @@ public sealed class FileManagerApp : IFullscreenApp {
         bool descending,
         bool preview,
         bool minimal,
-        bool commander
+        bool commander,
+        RemoteFileSystem? remote = null,
+        bool remoteFile = false
     ) {
+        _remote = remote;
         _surface = new FileManagerSurface {
+            Remote = remote,
             PreviewEnabled = preview,
             Minimal = minimal,
             CommanderPane = commander
@@ -108,9 +113,9 @@ public sealed class FileManagerApp : IFullscreenApp {
             catch (OperationCanceledException) when (_stop.IsCancellationRequested) {
             }
         });
-        string full = Path.GetFullPath(path);
-        if (File.Exists(full)) {
-            Navigate(Path.GetDirectoryName(full)!, true, full);
+        string full = remote is null ? Path.GetFullPath(path) : path;
+        if (remote is null ? File.Exists(full) : remoteFile) {
+            Navigate(remote is null ? Path.GetDirectoryName(full)! : remote.Parent(full)!, true, full);
         }
         else {
             Navigate(full, true, null);
@@ -134,19 +139,21 @@ public sealed class FileManagerApp : IFullscreenApp {
         bool parent = _parentVisible = !_surface.CommanderPane && !_surface.Minimal && !_surface.ParentPaneCollapsed
             && _surface.Bounds.Width >= 100
             && _surface.Bounds.Height >= 12;
-        _requests.Writer.TryWrite(new(version, token => {
-            var snapshot = FileReader.ReadDirectory(path, token, parent);
-            if (_surface.CommanderPane && Directory.GetParent(snapshot.Path) is { } up) {
+        _requests.Writer.TryWrite(new(version, async token => {
+            var snapshot = _remote is null ? FileReader.ReadDirectory(path, token, parent)
+                : await _remote.ListAsync(path, parent, token).ConfigureAwait(false);
+            string? up = _remote is null ? Directory.GetParent(snapshot.Path)?.FullName : _remote.Parent(snapshot.Path);
+            if (_surface.CommanderPane && up is not null) {
                 snapshot = snapshot with {
-                    Entries = [new(up.FullName, "..", true, false, 0, default, false), .. snapshot.Entries]
+                    Entries = [new(up, "..", true, false, 0, default, false), .. snapshot.Entries]
                 };
             }
 
-            return Task.FromResult<Action?>(() => {
+            return () => {
                 var old = _surface.Model.Selected;
                 _surface.Model.Apply(snapshot, history, selected);
                 _surface.Busy = false;
-                Watch(snapshot.Path);
+                if (_remote is null) Watch(snapshot.Path);
                 _surface.Status = snapshot.Truncated ? "First 100,000 entries · listing truncated" : "Ready";
                 if (error is not null) {
                     _hasError = true;
@@ -160,7 +167,7 @@ public sealed class FileManagerApp : IFullscreenApp {
                 else {
                     _surface.Refresh();
                 }
-            });
+            };
         }));
     }
 
@@ -188,7 +195,9 @@ public sealed class FileManagerApp : IFullscreenApp {
                 return null;
             }
 
-            var result = await FileReader.ReadPreviewAsync(entry.Value, hidden, token).ConfigureAwait(false);
+            var result = _remote is null
+                ? await FileReader.ReadPreviewAsync(entry.Value, hidden, token).ConfigureAwait(false)
+                : await _remote.PreviewAsync(entry.Value, hidden, token).ConfigureAwait(false);
             return () => {
                 if (_surface.PreviewVisible) {
                     _surface.SetPreview(result);
@@ -208,26 +217,9 @@ public sealed class FileManagerApp : IFullscreenApp {
         _surface.Refresh();
         Interlocked.Increment(ref _readVersion);
         _requests.Writer.TryWrite(new(0, async token => {
-            string[] items = operation.Kind == FileOperationKind.CreateDirectory ? [operation.Destination] : operation.Sources;
-            var (failed, error) = await FileOperations.EachAsync(items, async source => {
-                switch (operation.Kind) {
-                    case FileOperationKind.Copy:
-                        await FileOperations.CopyAsync(source, Path.Combine(operation.Destination, Path.GetFileName(source)), token).ConfigureAwait(false);
-                        break;
-                    case FileOperationKind.Move:
-                        FileOperations.Move(source, Path.Combine(operation.Destination, Path.GetFileName(source)));
-                        break;
-                    case FileOperationKind.Rename:
-                        FileOperations.Rename(source, operation.Destination);
-                        break;
-                    case FileOperationKind.Trash:
-                        FileOperations.Trash(source);
-                        break;
-                    case FileOperationKind.CreateDirectory:
-                        FileOperations.CreateDirectory(operation.Directory, source);
-                        break;
-                }
-            }, token).ConfigureAwait(false);
+            var (failed, error) = _remote is null
+                ? await ExecuteOperationAsync(operation, token).ConfigureAwait(false)
+                : await _remote.OperateAsync(operation, token).ConfigureAwait(false);
             return () => {
                 _surface.Busy = false;
                 _surface.Model.Marked.IntersectWith(failed); // Leave only failures marked so they can be retried.
@@ -235,6 +227,32 @@ public sealed class FileManagerApp : IFullscreenApp {
                 Navigate(_surface.Model.CurrentPath, false, null, error);
             };
         }, Operation: true));
+    }
+
+    internal static async Task<RemoteFileSystem.Result> ExecuteOperationAsync(FileOperation operation, CancellationToken token) {
+        string[] items = operation.Kind == FileOperationKind.CreateDirectory ? [operation.Destination] : operation.Sources;
+        var (failed, error) = await FileOperations.EachAsync(items, async source => {
+            switch (operation.Kind) {
+                case FileOperationKind.Copy:
+                    await FileOperations.CopyAsync(source, Path.Combine(operation.Destination, Path.GetFileName(source)), token).ConfigureAwait(false);
+                    break;
+                case FileOperationKind.Move:
+                    FileOperations.Move(source, Path.Combine(operation.Destination, Path.GetFileName(source)));
+                    break;
+                case FileOperationKind.Rename:
+                    FileOperations.Rename(source, operation.Destination);
+                    break;
+                case FileOperationKind.Trash:
+                    FileOperations.Trash(source);
+                    break;
+                case FileOperationKind.CreateDirectory:
+                    FileOperations.CreateDirectory(operation.Directory, source);
+                    break;
+                default:
+                    throw new ArgumentException("Unknown file operation.");
+            }
+        }, token).ConfigureAwait(false);
+        return new(failed, error);
     }
 
     private void Watch(string path) {

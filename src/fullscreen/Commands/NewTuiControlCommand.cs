@@ -5,7 +5,7 @@ using fullscreen.Custom;
 
 namespace fullscreen.Commands;
 /// <summary>Create a validated native control definition for composition in custom TUIs.</summary>
-[Cmdlet(VerbsCommon.New, "TuiControl")]
+[Cmdlet(VerbsCommon.New, "TuiControl", HelpUri = "https://x64.se/fullscreen/cmdlets/new-tuicontrol/")]
 [OutputType(typeof(PSObject))]
 public sealed class NewTuiControlCommand : TuiDefinitionCommand {
     /// <summary>A supported control type. Validated names are case-insensitive and tab-complete from the
@@ -17,7 +17,7 @@ public sealed class NewTuiControlCommand : TuiDefinitionCommand {
     /// <summary>Unique control ID: 1–64 characters, beginning with a letter or underscore. IDs must be
     /// unique in the composed document.</summary>
     [Parameter(Mandatory = true)]
-    [ValidatePattern("^[A-Za-z_][A-Za-z0-9_.-]{0,63}$")]
+    [ValidateControlId]
     public string Id { get; set; } = "";
 
     /// <summary>Display text, title, initial input text or Markdown. Defaults to an empty string.</summary>

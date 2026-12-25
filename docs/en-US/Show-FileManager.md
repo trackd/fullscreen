@@ -1,7 +1,7 @@
 ---
 document type: cmdlet
 external help file: fullscreen.dll-Help.xml
-HelpUri: ''
+HelpUri: https://x64.se/fullscreen/cmdlets/show-filemanager/
 Locale: en-US
 Module Name: fullscreen
 ms.date: 10-28-2026
@@ -21,7 +21,9 @@ Opens a fullscreen file manager with rich previews.
 
 ```
 Show-FileManager [[-Path] <string>] [-ShowHidden] [-SortBy <FileSort>] [-Descending] [-NoPreview]
- [-PassThru] [-SetLocation] [-Theme <Object>] [-Minimal] [<CommonParameters>]
+ [-PassThru] [-SetLocation] [-Theme <Object>] [-Minimal]
+ [-Session <PSSession>] [-ComputerName <string>] [-Credential <pscredential>]
+ [-ConfigurationName <string>] [<CommonParameters>]
 ```
 
 ## ALIASES
@@ -45,6 +47,10 @@ highlighting uses the optional TextMate module (L chooses the language), and
 Markdown rendering is built in. Image previews use Kitty/iTerm2 directly, or
 the optional Sixel module in a Sixel-capable terminal; a
 notice is shown otherwise.
+
+For a direct remote invocation, use Session or ComputerName from the local prompt. Paths and SetLocation use the target session.
+
+For `ffile` inside `Enter-PSSession`, install fullscreen on both computers and run `fedit -Session $session` locally before entering. Paths, selections and file operations belong to the remote computer. Use Ctrl+R to refresh the listing. Remote images show file information.
 
 ## EXAMPLES
 
@@ -71,6 +77,13 @@ Minimal mode avoids loading hidden preview panes.
 
 ```powershell
 Show-FileManager -Minimal -ShowHidden -SortBy Modified -Descending
+```
+
+### Example 4: Use a remote target
+
+```powershell
+$credential = Get-Credential
+ffile -ComputerName server01 -Credential $credential -Path C:\Logs
 ```
 
 ## PARAMETERS
@@ -174,6 +187,8 @@ DefaultValue: ''
 SupportsWildcards: false
 Aliases:
 - LiteralPath
+- FullName
+- PSPath
 ParameterSets:
 - Name: (All)
   Position: 0
@@ -272,6 +287,90 @@ ParameterSets:
   IsRequired: false
   ValueFromPipeline: false
   ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
+```
+
+### -Session
+
+An open PowerShell session created over SSH or WinRM. Fullscreen must be available on both computers. The command renders locally and leaves the session open. Specify either Session or ComputerName.
+
+```yaml
+Type: System.Management.Automation.Runspaces.PSSession
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: true
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
+```
+
+### -ComputerName
+
+A WinRM target. Fullscreen creates a temporary PowerShell session and removes it when the command finishes. Specify either ComputerName or Session.
+
+```yaml
+Type: System.String
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: true
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
+```
+
+### -Credential
+
+Optional credential for ComputerName. The default is the current identity. Use Session for SSH authentication.
+
+```yaml
+Type: System.Management.Automation.PSCredential
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: true
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
+```
+
+### -ConfigurationName
+
+WinRM endpoint for ComputerName. Defaults to PowerShell.7. The endpoint must support the installed version of Fullscreen.
+
+```yaml
+Type: System.String
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: true
   ValueFromRemainingArguments: false
 DontShow: false
 AcceptedValues: []

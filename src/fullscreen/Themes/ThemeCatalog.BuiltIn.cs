@@ -1,7 +1,7 @@
 namespace fullscreen.Themes;
 /// <summary>Loads built-in themes and creates palettes from custom color dictionaries.</summary>
 public static partial class ThemeCatalog {
-    // Palette colors converted from VS Code b3ce41974e82428b77417f6654976737e4d0b2a7; see licenses/VSCode.txt.
+    // Palette colors converted from VS Code b3ce41974e82428b77417f6654976737e4d0b2a7; see fullscreen.Licenses.VSCode.
     // Extended rows follow ThemeRole: syntax, categorical series, chart furniture/ramps, extra shell syntax.
     // Resolve includes and token/semantic-token scopes; chart overrides > theme ANSI > registered chart defaults.
     // Alpha colors are composited onto Background. Sequential/diverging ramps derive from chart colors.

@@ -76,7 +76,6 @@ task Build {
 task ModuleFiles {
     Get-ChildItem -LiteralPath $folders.ModuleSourcePath -File |
         Copy-Item -Destination $folders.OutputPath -Force
-    Copy-Item -LiteralPath (Join-Path $folders.ModuleSourcePath 'lib' 'XenoAtom.txt') -Destination $folders.LibraryPath -Force
 }
 
 task GenerateHelp -If (-not $SkipHelp.IsPresent) {
@@ -137,6 +136,7 @@ task CleanAfter {
 task Test -If (-not $SkipTests.IsPresent) {
     if ($SkipHelp.IsPresent) { throw 'Pester tests require generated help. Omit SkipHelp or use SkipTests.' }
     Import-Module Pester -MinimumVersion 6.3.0 -ErrorAction Stop
+    Write-Output "Pester version: $((Get-Module Pester).Version)"
     $pesterConfig = New-PesterConfiguration
     $pesterConfig.Run.Path = $folders.TestPath
     $pesterConfig.Run.Throw = $true

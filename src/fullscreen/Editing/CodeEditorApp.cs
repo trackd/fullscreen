@@ -98,6 +98,7 @@ public sealed partial class CodeEditorApp : IFullscreenApp {
     private readonly TextBlock _title = new("");
     private readonly MenuBar _menuBar;
     private readonly EditorKeyBindings _keyBindings;
+    private readonly RemoteEditorStore? _remoteStore;
     private readonly Button _paletteButton;
     public bool HandlesMinimalShortcut => true;
     private readonly Grid _top;
@@ -116,7 +117,9 @@ public sealed partial class CodeEditorApp : IFullscreenApp {
     public CodeEditorApp(IEnumerable<EditorDocument> documents, string directory, string? language = null, int indentationSize = 4, bool useTab = false, bool noLineNumber = false, bool passThru = false, int line = 1, int column = 1)
         : this(documents, language, indentationSize, useTab, noLineNumber, passThru, line, column, directory) { }
 
-    internal CodeEditorApp(IEnumerable<EditorDocument> documents, string? language, int indentationSize, bool useTab, bool noLineNumber, bool passThru, int line, int column, string workspace, bool vim = false, EditorKeyBindings? keyBindings = null) {
+    internal CodeEditorApp(IEnumerable<EditorDocument> documents, string? language, int indentationSize, bool useTab, bool noLineNumber, bool passThru, int line, int column, string workspace, bool vim = false, EditorKeyBindings? keyBindings = null, RemoteEditorStore? remoteStore = null) {
+        _remoteStore = remoteStore;
+        _workspaceNodes = new(remoteStore?.PathComparer ?? FileManagerModel.PathComparer);
         _keyBindings = keyBindings ?? new();
         _vim = vim;
         _language = language; _indentationSize = indentationSize; _useTab = useTab; _noLineNumber = noLineNumber; _passThru = passThru;
@@ -155,7 +158,7 @@ public sealed partial class CodeEditorApp : IFullscreenApp {
         _layout.Cells.Add(new(CreateStatusBar()) { Row = 2, Column = 0 });
         Root = _layout;
         foreach (var document in documents) Add(document);
-        if (_buffers.Count == 0) Add(new(""));
+        if (_buffers.Count == 0) Add(NewDocument());
         Activate(0);
         var snapshot = Active.Editor.TextDocument.CurrentSnapshot;
         var initialLine = snapshot.GetLine(Math.Clamp(line - 1, 0, snapshot.LineCount - 1));
@@ -273,29 +276,34 @@ public sealed partial class CodeEditorApp : IFullscreenApp {
     }
     private void Activate(int index) { ActiveIndex = index; SelectTab(index); _message = null; _host.Content = Active.Editor; _revealActiveFile = true; Root.App?.Focus(Active.Editor); UpdatePreview(); UpdateStatus(); }
     public void Switch(int delta) { if (_buffers.Count > 1) Activate((ActiveIndex + delta % _buffers.Count + _buffers.Count) % _buffers.Count); }
-    public void NewBuffer() { if (Busy) return; if (_buffers.Count >= 16) { _status.Text = "At most 16 buffers can be open."; return; } Add(new("")); Activate(_buffers.Count - 1); }
+    private EditorDocument NewDocument() => _remoteStore is null ? new("") : EditorDocument.NewRemote(_remoteStore);
+    public void NewBuffer() { if (Busy) return; if (_buffers.Count >= 16) { SetMessage("At most 16 buffers can be open."); return; } Add(NewDocument()); Activate(_buffers.Count - 1); }
     private void RunIo(Func<Task<Action>> work) {
         if (Busy) return;
-        _busy = true; _message = null; _status.Text = "Working…";
+        _busy = true; _message = null; SetStatus("Working…");
         _worker = Task.Run(async () => {
-            try { var apply = await work().ConfigureAwait(false); _completed.Enqueue(() => { _busy = false; _status.Text = ""; apply(); }); }
+            try { var apply = await work().ConfigureAwait(false); _completed.Enqueue(() => { _busy = false; SetStatus(""); apply(); }); }
             catch (OperationCanceledException) when (_stop.IsCancellationRequested) { }
-            catch (Exception error) { _completed.Enqueue(() => { _busy = false; _message = "ERROR · " + FileReader.Sanitize(error.Message); _status.Text = _message; }); }
+            catch (Exception error) { _completed.Enqueue(() => { _busy = false; SetMessage("ERROR · " + FileReader.Sanitize(error.Message)); }); }
         });
     }
     private void Open() {
         if (Busy) return;
-        PromptPath("Open file (missing files start a new buffer)", _workspaceDirectory + Path.DirectorySeparatorChar, OpenFile);
+        PromptPath("Open file (missing files start a new buffer)", _workspaceDirectory + (_remoteStore?.Separator ?? Path.DirectorySeparatorChar), OpenFile);
     }
     internal void OpenFile(string path) {
         if (Busy) return;
-        path = Path.GetFullPath(path);
-        int existing = _buffers.FindIndex(buffer => FileManagerModel.PathComparer.Equals(buffer.Document.Path, path));
+        path = _remoteStore is null ? Path.GetFullPath(path) : _remoteStore.Combine(_workspaceDirectory, path);
+        int existing = _buffers.FindIndex(buffer => (_remoteStore?.PathComparer ?? FileManagerModel.PathComparer).Equals(buffer.Document.Path, path));
         if (existing >= 0) { Activate(existing); return; }
         if (_buffers.Count >= 16) { SetMessage("At most 16 buffers can be open."); return; }
         RunIo(async () => {
-            var document = await EditorDocument.OpenAsync(path, _stop.Token).ConfigureAwait(false);
+            var document = _remoteStore is null
+                ? await EditorDocument.OpenAsync(path, _stop.Token).ConfigureAwait(false)
+                : await EditorDocument.OpenRemoteAsync(_remoteStore, path, _stop.Token).ConfigureAwait(false);
             return () => {
+                int duplicate = _buffers.FindIndex(buffer => (_remoteStore?.PathComparer ?? FileManagerModel.PathComparer).Equals(buffer.Document.Path, document.Path));
+                if (duplicate >= 0) { Activate(duplicate); return; }
                 Add(document);
                 Activate(_buffers.Count - 1);
             };
@@ -304,7 +312,7 @@ public sealed partial class CodeEditorApp : IFullscreenApp {
     public void Save(bool saveAs = false) {
         if (Busy) return;
         var buffer = Active;
-        if (saveAs || buffer.Document.Path is null) { PromptPath("Save as · existing destinations are not overwritten", buffer.Document.Path ?? Path.Combine(_workspaceDirectory, "untitled.txt"), path => SaveTo(buffer, path)); return; }
+        if (saveAs || buffer.Document.Path is null) { PromptPath("Save as · existing destinations are not overwritten", buffer.Document.Path ?? (_remoteStore?.Combine(_workspaceDirectory, "untitled.txt") ?? Path.Combine(_workspaceDirectory, "untitled.txt")), path => SaveTo(buffer, path)); return; }
         SaveTo(buffer, buffer.Document.Path);
     }
     private void SaveTo(Buffer buffer, string path) {
@@ -314,11 +322,11 @@ public sealed partial class CodeEditorApp : IFullscreenApp {
         RunIo(async () => {
             var saved = await buffer.Document.SaveAsync(text, path, encoding, ending, _stop.Token).ConfigureAwait(false);
             return () => {
-                bool changedPath = !FileManagerModel.PathComparer.Equals(buffer.Document.Path, saved.Path);
+                bool changedPath = !(_remoteStore?.PathComparer ?? FileManagerModel.PathComparer).Equals(buffer.Document.Path, saved.Path);
                 buffer.Document = saved; buffer.Baseline = text; buffer.WasSaved = true;
                 buffer.EncodingName = saved.EncodingName; buffer.LineEndingName = saved.LineEndingName;
                 if (changedPath) { buffer.RefreshHighlighting(); RefreshWorkspace(); }
-                _message = "Saved · " + FileReader.Sanitize(path); UpdateStatus(); _status.Text = _message;
+                SetMessage("Saved · " + FileReader.Sanitize(path)); UpdateStatus();
             };
         });
     }
@@ -407,9 +415,9 @@ public sealed partial class CodeEditorApp : IFullscreenApp {
             if (Environment.TickCount64 < _previewDue) return;
         }
         _previewKey = _pendingPreview = key;
-        string baseDirectory = buffer.Document.Path is { } path ? Path.GetDirectoryName(Path.GetFullPath(path, _workspaceDirectory)) ?? _workspaceDirectory : _workspaceDirectory;
+        string baseDirectory = buffer.Document.Path is { } path ? _remoteStore?.Parent(path) ?? Path.GetDirectoryName(Path.GetFullPath(path, _workspaceDirectory)) ?? _workspaceDirectory : _workspaceDirectory;
         if (_markdownView is null) {
-            _markdownView = new fullscreen.Media.MarkdownView(buffer.Editor.Text ?? "", baseDirectory: baseDirectory);
+            _markdownView = new fullscreen.Media.MarkdownView(buffer.Editor.Text ?? "", baseDirectory: baseDirectory) { AllowLocalImages = _remoteStore is null };
             _markdownScroll = new ScrollViewer(_markdownView) { HorizontalScrollEnabled = false, VerticalAlignment = Align.Stretch };
             _previewPane.Content = new VStack(new TextBlock("Markdown preview"), _markdownScroll);
         }
@@ -429,7 +437,17 @@ public sealed partial class CodeEditorApp : IFullscreenApp {
 
     private void SetMessage(string message) {
         _message = message;
-        _status.Text = message;
+        SetStatus(message);
+    }
+
+    private void SetStatus(string message) {
+        string? target = Active.Document.LinkTarget;
+        if (target is null) {
+            _status.Text = message;
+            return;
+        }
+        string link = "Link → " + FileReader.Sanitize(target);
+        _status.Text = message.Length == 0 ? link : link + " · " + message;
     }
 
     private void SelectLanguage() {
@@ -482,7 +500,7 @@ public sealed partial class CodeEditorApp : IFullscreenApp {
     private void PromptPath(string title, string initial, Action<string> accepted) {
         Dialog? dialog = null; var input = new TextBox(initial); var error = new TextBlock("");
         void Apply() {
-            try { string path = Path.GetFullPath(input.Text ?? "", _workspaceDirectory); accepted(path); dialog!.Close(); Root.App?.Focus(Active.Editor); }
+            try { string path = _remoteStore is null ? Path.GetFullPath(input.Text ?? "", _workspaceDirectory) : _remoteStore.Combine(_workspaceDirectory, input.Text ?? ""); accepted(path); dialog!.Close(); Root.App?.Focus(Active.Editor); }
             catch (Exception ex) when (ex is ArgumentException or NotSupportedException) { error.Text = ex.Message; }
         }
         dialog = new Dialog { Title = new TextBlock(title), IsModal = true, Width = Math.Max(24, Math.Min(90, Root.Bounds.Width - 4)),
@@ -501,26 +519,28 @@ public sealed partial class CodeEditorApp : IFullscreenApp {
         if (Busy || !_buffers.Contains(buffer)) return;
         void Close() {
             if (_buffers.Count == 1) {
-                Add(new(""));
+                Add(NewDocument());
             }
             CloseTab(buffer);
         }
         if (buffer.Modified) ConfirmClose(Close); else Close();
     }
-    public void RequestClose() { if (Busy) { _status.Text = "Wait for the file operation to finish."; return; } if (_buffers.Any(buffer => buffer.Modified)) ConfirmClose(() => _exit = true); else _exit = true; }
+    public void RequestClose() { if (Busy) { SetStatus("Wait for the file operation to finish."); return; } if (_buffers.Any(buffer => buffer.Modified)) ConfirmClose(() => _exit = true); else _exit = true; }
     public void Accept() { if (!_passThru || Busy) return; Accepted = true; _exit = true; }
     private (int Index, string? Path, int Line, int Column, bool Busy, bool Modified, int Count, string? Language) _last;
     private void UpdateStatus() {
         var editor = Active.Editor;
         var state = (ActiveIndex, Active.Document.Path, editor.Line, editor.Column, Busy, Active.Modified, _buffers.Count, Active.EffectiveLanguage);
         if (_last == state) return; _last = state;
-        string title = Active.Document.Path is { } path ? Path.GetRelativePath(_workspaceDirectory, Path.GetFullPath(path, _workspaceDirectory)) : "Untitled";
-        string breadcrumb = FileReader.Sanitize(title).Replace(Path.DirectorySeparatorChar.ToString(), " › ", StringComparison.Ordinal);
+        string title = Active.Document.Path is { } path ? _remoteStore is null ? Path.GetRelativePath(_workspaceDirectory, Path.GetFullPath(path, _workspaceDirectory)) : _remoteStore.Relative(_workspaceDirectory, path) : "Untitled";
+        string breadcrumb = FileReader.Sanitize(title).Replace((_remoteStore?.Separator ?? Path.DirectorySeparatorChar).ToString(), " › ", StringComparison.Ordinal);
         _title.Text = $"{breadcrumb} · {ActiveIndex + 1}/{_buffers.Count}{(Active.Modified ? " ●" : "")}";
-        if (!Busy) _status.Text = _message ?? "";
+        if (!Busy) SetStatus(_message ?? "");
     }
     public bool Tick() {
         if (!_hasFocused && Root.App is { } app) {
+            // The global quit gesture runs before editor commands and bypasses the unsaved-changes dialog.
+            app.RemoveGlobalCommand(TerminalApp.DefaultQuitCommandId);
             app.Focus(Active.Editor);
             _hasFocused = true;
         }

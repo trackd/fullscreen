@@ -1,7 +1,7 @@
 ---
 document type: cmdlet
 external help file: fullscreen.dll-Help.xml
-HelpUri: ''
+HelpUri: https://x64.se/fullscreen/cmdlets/out-chart/
 Locale: en-US
 Module Name: fullscreen
 ms.date: 10-31-2026
@@ -25,7 +25,9 @@ Out-Chart [[-InputObject] <psobject[]>] [-XProperty <Object>] [-YProperty <Objec
  [-FrameIdProperty <string>] [-ParentIdProperty <string>] [-FrameNameProperty <string>] [-FlameReverse] [-FlameFrameRows <int>]
  [-StartProperty <string>] [-EndProperty <string>] [-TaskNameProperty <string>] [-ProgressProperty <string>]
  [-GroupBy <Object>] [-Aggregate <ChartAggregate>] [-LowerProperty <Object>] [-UpperProperty <Object>]
- [-Refresh <scriptblock>] [-RefreshInterval <int>] [-Configuration <string>] [-Minimal] [<CommonParameters>]
+ [-Refresh <scriptblock>] [-RefreshInterval <int>] [-Configuration <string>] [-Minimal]
+ [-Session <PSSession>] [-ComputerName <string>] [-Credential <pscredential>]
+ [-ConfigurationName <string>] [<CommonParameters>]
 ```
 
 ### Diagram
@@ -33,7 +35,9 @@ Out-Chart [[-InputObject] <psobject[]>] [-XProperty <Object>] [-YProperty <Objec
 ```
 Out-Chart -Nodes <psobject[]> -Edges <psobject[]> [-GraphType <GraphKind>]
  [-ChartRenderer <ChartRenderer>] [-Title <string>] [-ShowLegend] [-ShowTooltips] [-EnableZoom] [-PassThru]
- [-Configuration <string>] [-Theme <Object>] [-Minimal] [<CommonParameters>]
+ [-Configuration <string>] [-Theme <Object>] [-Minimal]
+ [-Session <PSSession>] [-ComputerName <string>] [-Credential <pscredential>]
+ [-ConfigurationName <string>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
@@ -57,6 +61,10 @@ for each format.
 
 With PassThru, Q or F10 accepts the current filtered objects; Escape cancels.
 Otherwise the viewer produces no pipeline output.
+
+For a direct remote invocation, use Session or ComputerName from the local prompt. Refresh runs on the target. Pipeline input is sent as serialized data. Configuration and export paths use the target filesystem.
+
+For `Out-Chart` inside `Enter-PSSession`, install fullscreen on both computers and run `fedit -Session $session` locally before entering. The local chart displays serialized data. Refresh blocks and configuration and export paths use the remote session.
 
 ## EXAMPLES
 
@@ -106,6 +114,18 @@ Out-Chart -Refresh {
 Refresh runs on the UI thread; keep the script quick. Space pauses/resumes.
 Opening the data table freezes refresh until it closes. Applying a table subset
 or selecting a range pauses refresh for stable inspection.
+
+### Example 6: Use a remote target
+
+```powershell
+$session = New-PSSession -HostName server01 -UserName admin
+try {
+    Out-Chart -Session $session -Refresh { Get-Process | Select-Object Name,CPU } -XProperty Name -YProperty CPU
+}
+finally {
+    Remove-PSSession -Session $session
+}
+```
 
 ## PARAMETERS
 
@@ -833,6 +853,90 @@ ParameterSets:
   IsRequired: false
   ValueFromPipeline: false
   ValueFromPipelineByPropertyName: false
+```
+
+### -Session
+
+An open PowerShell session created over SSH or WinRM. Fullscreen must be available on both computers. The command renders locally and leaves the session open. Specify either Session or ComputerName.
+
+```yaml
+Type: System.Management.Automation.Runspaces.PSSession
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
+```
+
+### -ComputerName
+
+A WinRM target. Fullscreen creates a temporary PowerShell session and removes it when the command finishes. Specify either ComputerName or Session.
+
+```yaml
+Type: System.String
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
+```
+
+### -Credential
+
+Optional credential for ComputerName. The default is the current identity. Use Session for SSH authentication.
+
+```yaml
+Type: System.Management.Automation.PSCredential
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
+```
+
+### -ConfigurationName
+
+WinRM endpoint for ComputerName. Defaults to PowerShell.7. The endpoint must support the installed version of Fullscreen.
+
+```yaml
+Type: System.String
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
 ```
 
 ### CommonParameters

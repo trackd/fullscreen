@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Management.Automation;
 using XenoAtom.Terminal;
 using XenoAtom.Terminal.UI.Input;
 
@@ -25,10 +26,13 @@ internal sealed class EditorKeyBindings {
                 if (entry.Key is not string action || !_bindings.ContainsKey(action)) {
                     throw new ArgumentException($"Unknown editor shortcut action '{entry.Key}'. Choose from {string.Join(", ", _bindings.Keys)}.");
                 }
-                _bindings[action] = entry.Value switch {
+                var overrideValue = entry.Value is PSObject wrapped ? wrapped.BaseObject : entry.Value;
+                _bindings[action] = overrideValue switch {
                     null => [],
                     string value => string.IsNullOrWhiteSpace(value) ? [] : [value],
-                    IEnumerable values => [.. values.Cast<object>().Select(value => value as string ?? throw new ArgumentException($"Shortcut values for '{action}' must be strings."))],
+                    IEnumerable values => [.. values.Cast<object>().Select(value =>
+                        (value is PSObject item ? item.BaseObject : value) as string
+                        ?? throw new ArgumentException($"Shortcut values for '{action}' must be strings."))],
                     _ => throw new ArgumentException($"Shortcut values for '{action}' must be strings.")
                 };
             }

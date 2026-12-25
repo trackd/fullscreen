@@ -1,7 +1,7 @@
 ---
 document type: cmdlet
 external help file: fullscreen.dll-Help.xml
-HelpUri: ''
+HelpUri: https://x64.se/fullscreen/cmdlets/show-logviewer/
 Locale: en-US
 Module Name: fullscreen
 ms.date: 10-28-2026
@@ -21,14 +21,18 @@ Browse and follow text or JSON log files in a fullscreen table.
 
 ```
 Show-LogViewer [-Path] <string[]> [-Follow] [-MaximumCount <int>] [-PollInterval <int>]
- [-MinimumLevel <LogLevel>] [-Filter <string>] [-Theme <Object>] [-Minimal] [<CommonParameters>]
+ [-MinimumLevel <LogLevel>] [-Filter <string>] [-Theme <Object>] [-Minimal]
+ [-Session <PSSession>] [-ComputerName <string>] [-Credential <pscredential>]
+ [-ConfigurationName <string>] [<CommonParameters>]
 ```
 
 ### LiteralPath
 
 ```
 Show-LogViewer -LiteralPath <string[]> [-Follow] [-MaximumCount <int>] [-PollInterval <int>]
- [-MinimumLevel <LogLevel>] [-Filter <string>] [-Theme <Object>] [-Minimal] [<CommonParameters>]
+ [-MinimumLevel <LogLevel>] [-Filter <string>] [-Theme <Object>] [-Minimal]
+ [-Session <PSSession>] [-ComputerName <string>] [-Credential <pscredential>]
+ [-ConfigurationName <string>] [<CommonParameters>]
 ```
 
 ## ALIASES
@@ -50,6 +54,10 @@ bookmarks. F toggles following new entries; Q closes the viewer.
 
 Supports following growing files and detecting rotation. Reads and retained
 entries are bounded; oversized lines are truncated.
+
+For a direct remote invocation, use Session or ComputerName from the local prompt. The target session expands wildcards and follows the selected logs.
+
+For `flog` inside `Enter-PSSession`, install fullscreen on both computers and run `fedit -Session $session` locally before entering. The remote reader follows files and sends parsed entries to the local viewer.
 
 ## EXAMPLES
 
@@ -76,6 +84,18 @@ LiteralPath accepts FileInfo arrays without wildcard expansion.
 ```powershell
 $files = Get-ChildItem -Path ./logs -Filter '*.log' -File
 Show-LogViewer -LiteralPath $files -Filter timeout -Minimal -Theme Monokai
+```
+
+### Example 4: Use a remote target
+
+```powershell
+$session = New-PSSession -HostName server01 -UserName admin
+try {
+    flog -Session $session -Path /var/log/*.log -Follow
+}
+finally {
+    Remove-PSSession -Session $session
+}
 ```
 
 ## PARAMETERS
@@ -130,7 +150,7 @@ HelpMessage: ''
 
 ### -LiteralPath
 
-Exact filesystem paths without wildcard expansion; PSPath is an alias.
+Exact filesystem paths without wildcard expansion. Pipe FileInfo objects to bind FullName or PSPath.
 With Follow, missing files are retried.
 
 ```yaml
@@ -139,6 +159,7 @@ DefaultValue: ''
 SupportsWildcards: false
 Aliases:
 - PSPath
+- FullName
 ParameterSets:
 - Name: LiteralPath
   Position: Named
@@ -233,7 +254,7 @@ ParameterSets:
   Position: 0
   IsRequired: true
   ValueFromPipeline: true
-  ValueFromPipelineByPropertyName: false
+  ValueFromPipelineByPropertyName: true
   ValueFromRemainingArguments: false
 DontShow: false
 AcceptedValues: []
@@ -280,6 +301,90 @@ ParameterSets:
   IsRequired: false
   ValueFromPipeline: false
   ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
+```
+
+### -Session
+
+An open PowerShell session created over SSH or WinRM. Fullscreen must be available on both computers. The command renders locally and leaves the session open. Specify either Session or ComputerName.
+
+```yaml
+Type: System.Management.Automation.Runspaces.PSSession
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: true
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
+```
+
+### -ComputerName
+
+A WinRM target. Fullscreen creates a temporary PowerShell session and removes it when the command finishes. Specify either ComputerName or Session.
+
+```yaml
+Type: System.String
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: true
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
+```
+
+### -Credential
+
+Optional credential for ComputerName. The default is the current identity. Use Session for SSH authentication.
+
+```yaml
+Type: System.Management.Automation.PSCredential
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: true
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
+```
+
+### -ConfigurationName
+
+WinRM endpoint for ComputerName. Defaults to PowerShell.7. The endpoint must support the installed version of Fullscreen.
+
+```yaml
+Type: System.String
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: true
   ValueFromRemainingArguments: false
 DontShow: false
 AcceptedValues: []

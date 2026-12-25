@@ -67,14 +67,22 @@ public sealed class FileManagerModel {
 
     private readonly List<FileEntry> _visible = [];
     private readonly List<string> _history = [];
-    private readonly Dictionary<string, string> _remembered = new(PathComparer);
+    private readonly Dictionary<string, string> _remembered;
+    private readonly StringComparer _comparer;
+
+    public FileManagerModel() : this(PathComparer) { }
+    internal FileManagerModel(StringComparer comparer) {
+        _comparer = comparer;
+        _remembered = new(comparer);
+        Marked = new(comparer);
+    }
     private int _historyIndex = -1;
     /// <summary>Gets the directory snapshot to apply.</summary>
     public DirectorySnapshot Snapshot { get; private set; } = new("", [], []);
     /// <summary>Gets the active directory entries.</summary>
     public IReadOnlyList<FileEntry> Entries => _visible;
     /// <summary>Gets the identifiers or paths marked for an operation.</summary>
-    public HashSet<string> Marked { get; } = new(PathComparer);
+    public HashSet<string> Marked { get; }
     /// <summary>Gets or sets whether hidden directory entries are included.</summary>
     public bool ShowHidden { get; set; }
     /// <summary>Gets or sets the text or expression used to restrict visible rows.</summary>
@@ -103,14 +111,14 @@ public sealed class FileManagerModel {
             _remembered[CurrentPath] = old.FullPath;
         }
 
-        bool same = PathComparer.Equals(CurrentPath, snapshot.Path);
+        bool same = _comparer.Equals(CurrentPath, snapshot.Path);
         Snapshot = snapshot;
         if (!same) {
             Filter = "";
             Offset = 0;
         }
 
-        if (addHistory && (_historyIndex < 0 || !PathComparer.Equals(_history[_historyIndex], snapshot.Path))) {
+        if (addHistory && (_historyIndex < 0 || !_comparer.Equals(_history[_historyIndex], snapshot.Path))) {
             if (_historyIndex + 1 < _history.Count) {
                 _history.RemoveRange(_historyIndex + 1, _history.Count - _historyIndex - 1);
             }
@@ -139,7 +147,7 @@ public sealed class FileManagerModel {
         SelectedIndex = 0;
         if (selectPath is not null) {
             for (int i = 0; i < _visible.Count; i++) {
-                if (PathComparer.Equals(_visible[i].FullPath, selectPath)) {
+                if (_comparer.Equals(_visible[i].FullPath, selectPath)) {
                     SelectedIndex = i;
                     break;
                 }

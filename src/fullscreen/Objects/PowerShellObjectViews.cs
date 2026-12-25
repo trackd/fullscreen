@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Management.Automation;
+using System.Management.Automation.Runspaces;
 using fullscreen.Tables;
 using Microsoft.PowerShell.Commands;
 using System.Text.Json;
@@ -186,6 +187,8 @@ public static class PowerShellObjectViews {
     }
 
     private static TableControl? FindTable(PSObject item) {
+        // A remote UI runs on a worker without a local PowerShell formatting pipeline.
+        if (Runspace.DefaultRunspace is null) return null;
         // Bind arguments; never interpolate caller-supplied type names into script text.
         using var pipeline = PowerShell.Create(RunspaceMode.CurrentRunspace);
         pipeline.AddCommand("Microsoft.PowerShell.Utility\\Get-FormatData").AddParameter(

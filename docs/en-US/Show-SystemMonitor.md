@@ -1,7 +1,7 @@
 ---
 document type: cmdlet
 external help file: fullscreen.dll-Help.xml
-HelpUri: ''
+HelpUri: https://x64.se/fullscreen/cmdlets/show-systemmonitor/
 Locale: en-US
 Module Name: fullscreen
 ms.date: 10-28-2026
@@ -60,6 +60,8 @@ ftop
 Opens an interactive monitor for processes, services, network, graphics devices,
 disks, login sessions and a hardware dashboard. Use -Session or -ComputerName to
 monitor another computer. Collection and display intervals are independent.
+
+To run `ftop` inside `Enter-PSSession`, install compatible fullscreen versions on both computers and run `fedit -Session $session` locally before entering. The remote computer collects metrics and handles actions. The local terminal renders the monitor.
 
 Press 1 through 7 to switch views, ? for keys, D to toggle details, P to pause and Q to
 quit. F7 stops the selected process or service; services also use F5 to start and
@@ -212,7 +214,7 @@ ParameterSets:
   Position: Named
   IsRequired: true
   ValueFromPipeline: false
-  ValueFromPipelineByPropertyName: false
+  ValueFromPipelineByPropertyName: true
   ValueFromRemainingArguments: false
 DontShow: false
 AcceptedValues: []
@@ -236,7 +238,7 @@ ParameterSets:
   Position: Named
   IsRequired: false
   ValueFromPipeline: false
-  ValueFromPipelineByPropertyName: false
+  ValueFromPipelineByPropertyName: true
   ValueFromRemainingArguments: false
 DontShow: false
 AcceptedValues: []
@@ -259,7 +261,7 @@ ParameterSets:
   Position: Named
   IsRequired: false
   ValueFromPipeline: false
-  ValueFromPipelineByPropertyName: false
+  ValueFromPipelineByPropertyName: true
   ValueFromRemainingArguments: false
 DontShow: false
 AcceptedValues: []
@@ -485,7 +487,7 @@ ParameterSets:
   Position: Named
   IsRequired: true
   ValueFromPipeline: false
-  ValueFromPipelineByPropertyName: false
+  ValueFromPipelineByPropertyName: true
   ValueFromRemainingArguments: false
 DontShow: false
 AcceptedValues: []

@@ -3,6 +3,8 @@ using System.Text;
 using System.Text.Json;
 using fullscreen.Development;
 using fullscreen.Tables;
+using XenoAtom.Terminal;
+using XenoAtom.Terminal.UI;
 using XenoAtom.Terminal.UI.Controls;
 
 namespace fullscreen.Tests;
@@ -10,6 +12,14 @@ namespace fullscreen.Tests;
 [TestClass]
 [DoNotParallelize]
 public sealed class AzureDevOpsTests {
+    [TestMethod]
+    public void WorkItemTextHandlesUnclosedTagsAndPreservesReadableContent() {
+        string malformed = string.Concat(Enumerable.Repeat("<script>", 25000)) + "Visible";
+        Assert.AreEqual("Visible", AzureDevOpsMarkup.WorkItemText(malformed));
+        string html = "<STYLE>hidden</STYLE><script>hidden\ntext</script><li>One &amp; two</li><li>Three\t items</li>";
+        Assert.AreEqual("• One & two\n\n• Three items", AzureDevOpsMarkup.WorkItemText(html));
+    }
+
     [TestMethod]
     public async Task BoardLevelDefaultsToRequirementsAndExplicitPortfolioSelectionUsesItsOwnMappings() {
         var client = new FixtureClient {
@@ -764,6 +774,82 @@ public sealed class AzureDevOpsTests {
         var page = await backend.LoadAsync(2, 0, default);
         Assert.Contains("No current sprint", page.Summary);
         Assert.DoesNotContain("IterationPath", client.Requests.Last(request => request.Path.Contains("wiql", StringComparison.Ordinal)).Body.GetProperty("query").GetString()!);
+    }
+
+    [TestMethod]
+    public async Task PullRequestFilePickerLoadsOnlyTheChosenFileAtTheReviewedCommits() {
+        var client = new FixtureClient {
+            Response = path => path.Contains("diffs/commits", StringComparison.Ordinal)
+                ? """{"commonCommit":"merge-base","changes":[{"changeType":"add","item":{"path":"/first.txt"}},{"changeType":"edit","item":{"path":"/src/a b.cs"}}]}"""
+                : path.Contains("/items?", StringComparison.Ordinal)
+                    ? path.Contains("merge-base", StringComparison.Ordinal) ? """{"content":"old line\n"}""" : """{"content":"new line\n"}"""
+                    : null
+        };
+        using var app = new DeveloperApp(new AzureDevOpsBackend(client, "Project"), initialView: 4, readOnly: true);
+        await using var ui = new DesignerUxTests.UiSession(app.Root, () => app.Tick(), 120, 40, respectNoColor: false);
+        Assert.IsTrue(SpinWait.SpinUntil(() => { ui.Tick(); return !app.Busy && app.Surface.Model.Rows.Count > 0; }, 5000));
+        ui.App.Focus(app.Surface);
+        Button? diff = null;
+        ui.Key(TerminalKey.Enter, () => (diff = ui.App.Root.EnumerateVisualsDepthFirst().OfType<Button>()
+            .FirstOrDefault(button => button.Content is TextBlock text && text.Text == "View file diff")) is not null);
+        Assert.IsFalse(client.Requests.Any(request => request.Path.Contains("/items?", StringComparison.Ordinal)));
+        ListBox<string>? picker = null;
+        ui.Activate(diff!, () => (picker = ui.App.Root.EnumerateVisualsDepthFirst().OfType<ListBox<string>>().FirstOrDefault()) is not null);
+        ui.Key(TerminalKey.Down, () => picker!.SelectedIndex == 1);
+        ui.Key(TerminalKey.Enter, () => !app.Busy && Enumerable.Range(0, 40).Any(y => ui.ScreenLine(y).Contains("+new line", StringComparison.Ordinal)));
+        var requests = client.Requests.Where(request => request.Path.Contains("/items?", StringComparison.Ordinal)).ToArray();
+        Assert.HasCount(2, requests);
+        Assert.Contains("versionDescriptor.version=merge-base", requests[0].Path);
+        Assert.Contains("versionDescriptor.version=source-sha", requests[1].Path);
+        Assert.IsTrue(requests.All(request => request.Path.Contains("path=%2Fsrc%2Fa%20b.cs", StringComparison.Ordinal)));
+        int row = Enumerable.Range(0, 40).First(y => ui.ScreenLine(y).Contains("+new line", StringComparison.Ordinal));
+        Assert.IsTrue(ui.ScreenStyle(ui.ScreenLine(row).IndexOf("+new line", StringComparison.Ordinal), row).TryGetForeground(out var color));
+        Assert.AreEqual(app.Surface.Palette.Success.ToRgb(), color.ToRgb());
+        ui.Key(TerminalKey.Escape, () => !Enumerable.Range(0, 40).Any(y => ui.ScreenLine(y).Contains("+new line", StringComparison.Ordinal)));
+        Assert.IsFalse(app.Surface.ExitRequested);
+    }
+
+    [TestMethod]
+    public async Task PullRequestDiffHandlesOneSidedFilesAndRejectsChangedReviews() {
+        var client = new FixtureClient();
+        client.Response = path => {
+            if (path.Contains("diffs/commits", StringComparison.Ordinal)) {
+                return """{"commonCommit":"base","changes":[{"changeType":"add","item":{"path":"/a"}},{"changeType":"delete","item":{"path":"/d"}},{"changeType":"edit","item":{"path":"/binary","contentMetadata":{"isBinary":true}}},{"changeType":"rename, edit","originalPath":"/old","item":{"path":"/new"}}]}""";
+            }
+            if (path.Contains("/items?", StringComparison.Ordinal)) {
+                return """{"content":"line\n"}""";
+            }
+            return null;
+        };
+        using var backend = new AzureDevOpsBackend(client, "Project");
+        var pull = (await backend.LoadAsync(4, 0, default)).Items.Single();
+        await backend.DetailAsync(4, pull, default);
+        var diff = backend.Operations(4, pull).Single(action => action.Label == "View file diff");
+        Assert.IsTrue(diff.ReadOnly);
+        Assert.Contains("@@ -0,0 +1,1 @@", await diff.Execute("0", default));
+        Assert.Contains("@@ -1,1 +0,0 @@", await diff.Execute("1", default));
+        Assert.Contains("Binary file", await diff.Execute("2", default));
+        Assert.Contains("--- a/old", await diff.Execute("3", default));
+        Assert.AreEqual(4, client.Requests.Count(request => request.Path.Contains("/items?", StringComparison.Ordinal)));
+        var response = client.Response;
+        client.Response = path => {
+            if (path.Contains("/items?", StringComparison.Ordinal)) {
+                client.ChangedPull = true;
+            }
+            return response(path);
+        };
+        await Assert.ThrowsAsync<InvalidOperationException>(() => diff.Execute("0", default));
+        Assert.IsFalse(backend.Operations(4, pull).Any(action => action.Label == "Approve"));
+    }
+
+    [TestMethod]
+    public void LocalPatchKeepsSeparateHunksAndFinalNewlineChanges() {
+        string middle = string.Concat(Enumerable.Range(1, 10).Select(i => i + "\n"));
+        string diff = UnifiedDiff.Create("a/file", "b/file", "old\n" + middle + "end", "new\n" + middle + "end\n", default);
+        Assert.Contains("@@ -1,4 +1,4 @@", diff);
+        Assert.Contains("@@ -9,4 +9,4 @@", diff);
+        Assert.Contains("\\ No newline at end of file", diff);
+        Assert.DoesNotContain(" 5\n", diff);
     }
 
     [TestMethod]

@@ -26,7 +26,17 @@ public sealed record DeveloperOperation(
     string InitialText = "",
     bool ReadOnly = false,
     int? TargetView = null
-);
+) {
+    internal string[]? DiffFiles { get; init; }
+
+    internal static DeveloperOperation FileDiff(string[] files, Func<int, CancellationToken, Task<string>> read) =>
+        new("View file diff", "Choose a changed file from the inspected pull request.", (value, token) => {
+            if (!int.TryParse(value, out int index) || index < 0 || index >= files.Length) {
+                throw new ArgumentException("Select a file from the pull request.");
+            }
+            return read(index, token);
+        }, ReadOnly: true) { DiffFiles = files };
+}
 /// <summary>Defines resource pages, details, and actions consumed by the developer TUI.</summary>
 public interface IDeveloperBackend {
     /// <summary>Gets the displayed heading.</summary>

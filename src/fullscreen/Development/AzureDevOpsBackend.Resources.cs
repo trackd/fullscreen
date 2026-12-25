@@ -6,7 +6,9 @@ using System.Text.Json;
 namespace fullscreen.Development;
 
 public sealed partial class AzureDevOpsBackend {
-    private readonly ConcurrentDictionary<string, JsonElement> _reviewedPulls = new();
+    private readonly ConcurrentDictionary<string, ReviewedPull> _reviewedPulls = new();
+    private sealed record ReviewedPull(string Version, string Source, string Common, PullFile[] Files);
+    private sealed record PullFile(string Path, string OriginalPath, string Change, bool Binary);
     private readonly ConcurrentDictionary<string, JsonElement> _pipelineArtifacts = new();
 
     private string PullPath(DeveloperItem item) {
@@ -45,10 +47,23 @@ public sealed partial class AzureDevOpsBackend {
             string repository = S(P(state, "repository"), "id");
             var changes = await Get(Api($"git/repositories/{E(repository)}/diffs/commits?baseVersion={E(target)}&baseVersionType=commit&targetVersion={E(source)}&targetVersionType=commit&diffCommonCommit=true&$top=100"), token).ConfigureAwait(false);
             text.AppendLine("\nCHANGED FILES · first 100");
-            foreach (var change in Values(changes, "changes")) {
-                text.AppendLine(S(change, "changeType") + " · " + S(P(change, "item"), "path"));
+            var files = new List<PullFile>();
+            foreach (var change in Values(changes, "changes").Take(100)) {
+                var file = P(change, "item");
+                string name = S(file, "path");
+                string kind = S(change, "changeType");
+                if (name.Length == 0 || P(file, "isFolder").ValueKind == JsonValueKind.True) {
+                    continue;
+                }
+                text.AppendLine(kind + " · " + name);
+                bool binary = P(P(file, "contentMetadata"), "isBinary").ValueKind == JsonValueKind.True;
+                files.Add(new(name, S(change, "originalPath"), kind, binary));
             }
-            text.AppendLine("\nOpen in browser for the full diff and inline review.");
+            string common = S(changes, "commonCommit");
+            if (common.Length > 0 && files.Count > 0) {
+                text.AppendLine("\nView file diff · choose a changed file");
+            }
+            text.AppendLine("Open in browser for the full diff and inline review.");
             var verified = await Get(path, token).ConfigureAwait(false);
             if (PullVersion(verified) != PullVersion(pull) || S(verified, "status") != "active") {
                 throw new InvalidOperationException("Pull request changed while loading. Refresh and inspect it again before reviewing.");
@@ -56,7 +71,7 @@ public sealed partial class AzureDevOpsBackend {
             if (_reviewedPulls.Count > 64) {
                 _reviewedPulls.Clear();
             }
-            _reviewedPulls[path] = verified.Clone();
+            _reviewedPulls[path] = new(PullVersion(verified), source, common, [.. files]);
         }
         return text.ToString();
     }
@@ -85,10 +100,21 @@ public sealed partial class AzureDevOpsBackend {
 
         async Task Verify(CancellationToken token) {
             var current = await Get(path, token).ConfigureAwait(false);
-            if (S(current, "status") != "active" || PullVersion(current) != PullVersion(expected)) {
+            if (S(current, "status") != "active" || PullVersion(current) != expected.Version) {
                 _reviewedPulls.TryRemove(path, out _);
                 throw new InvalidOperationException("Pull request source or target changed. Refresh and inspect it again before reviewing.");
             }
+        }
+        if (expected.Common.Length > 0 && expected.Files.Length > 0) {
+            string id = S(P((JsonElement)item.State!, "repository"), "id");
+            operations.Insert(0, DeveloperOperation.FileDiff(
+                [.. expected.Files.Select(file => file.Change + " · " + file.Path)],
+                async (index, token) => {
+                    await Verify(token).ConfigureAwait(false);
+                    string diff = await ReadPullDiff(id, expected, expected.Files[index], token).ConfigureAwait(false);
+                    await Verify(token).ConfigureAwait(false);
+                    return diff;
+                }));
         }
         operations.Add(new("Add PR comment", "Post a discussion comment on pull request #" + item.Key + ".", async (body, token) => {
             ArgumentException.ThrowIfNullOrWhiteSpace(body);

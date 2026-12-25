@@ -8,7 +8,12 @@ public sealed class EditorDocument {
     public string? Path { get; }
     public string Text { get; }
     public string? RecoveryPath { get; private set; }
+    internal string? LinkTarget => _snapshot?.LinkTarget;
+    internal byte[] SavedBytes => _snapshot!.Original;
     private readonly FileEditSnapshot? _snapshot;
+    private RemoteEditorStore? _remoteStore;
+    private RemoteEditorStore.Snapshot? _remoteSnapshot;
+    private bool _interactiveRemote;
     internal string EncodingName => _snapshot?.EncodingName ?? "UTF-8";
     internal string LineEndingName { get; }
     internal static string[] EncodingNames => ["UTF-8", "UTF-8 BOM", "UTF-16 LE", "UTF-16 BE"];
@@ -27,13 +32,47 @@ public sealed class EditorDocument {
         if (!Directory.Exists(System.IO.Path.GetDirectoryName(path))) throw new DirectoryNotFoundException("The parent directory must exist.");
         FileAttributes attributes;
         try { attributes = File.GetAttributes(path); }
-        catch (FileNotFoundException) { return new("", path); }
+        catch (FileNotFoundException) when (new FileInfo(path).LinkTarget is null) { return new("", path); }
         if ((attributes & FileAttributes.Directory) != 0) throw new IOException("Choose a file rather than a directory.");
         var snapshot = await FileEditSnapshot.LoadAsync(path, token).ConfigureAwait(false);
         return new(snapshot.Text, path, snapshot);
     }
+    internal static async Task<EditorDocument> OpenRemoteAsync(RemoteEditorStore store, string path, CancellationToken token) {
+        var snapshot = await store.OpenAsync(path, token).ConfigureAwait(false);
+        return FromRemoteSnapshot(store, snapshot);
+    }
+    internal static EditorDocument FromRemoteSnapshot(RemoteEditorStore store, RemoteEditorStore.Snapshot snapshot) {
+        return new(snapshot.Text.Text, snapshot.Path, snapshot.Text) {
+            _remoteStore = store,
+            _remoteSnapshot = snapshot
+        };
+    }
+    internal static EditorDocument NewRemote(RemoteEditorStore store) => new("") { _remoteStore = store };
+    internal static EditorDocument InteractiveRemote(RemoteEditorStore store, FileEditSnapshot snapshot) =>
+        new(snapshot.Text, snapshot.Path, snapshot) { _interactiveRemote = true, _remoteStore = store };
     public Task<EditorDocument> SaveAsync(string text, string path, CancellationToken token) => SaveAsync(text, path, null, null, token);
     internal async Task<EditorDocument> SaveAsync(string text, string path, string? encodingName, string? lineEnding, CancellationToken token) {
+        if (_interactiveRemote) {
+            token.ThrowIfCancellationRequested();
+            if (path != Path) throw new IOException("Use fedit -Session with a workspace to save to another remote file.");
+            var bytes = _snapshot!.Encode(text, encodingName is null ? null : GetEncoding(encodingName), lineEnding);
+            return InteractiveRemote(_remoteStore!, FileEditSnapshot.FromBytes(path, bytes, _snapshot.LinkTarget));
+        }
+        if (_remoteStore is not null) {
+            var target = _remoteSnapshot;
+            if (target is null || !string.Equals(path, Path, StringComparison.Ordinal)) {
+                target = await _remoteStore.OpenAsync(path, token).ConfigureAwait(false);
+                if (target.Exists) throw new IOException("Save as cannot overwrite an existing file.");
+            }
+            Encoding? remoteEncoding = encodingName is null ? null : GetEncoding(encodingName);
+            byte[] content = (_remoteSnapshot?.Text ?? FileEditSnapshot.FromBytes(path, [])).Encode(text, remoteEncoding, lineEnding);
+            var remoteSaved = await _remoteStore.SaveAsync(target, content, token).ConfigureAwait(false);
+            return new(remoteSaved.Snapshot.Text.Text, remoteSaved.Snapshot.Path, remoteSaved.Snapshot.Text) {
+                _remoteStore = _remoteStore,
+                _remoteSnapshot = remoteSaved.Snapshot,
+                RecoveryPath = remoteSaved.RecoveryPath
+            };
+        }
         path = System.IO.Path.GetFullPath(path);
         Encoding? encoding = encodingName is null ? null : GetEncoding(encodingName);
         if (_snapshot is not null && FileManagerModel.PathComparer.Equals(path, Path)) await _snapshot.SaveAsync(text, encoding, lineEnding, token).ConfigureAwait(false);

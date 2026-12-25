@@ -1,8 +1,6 @@
 using System.Globalization;
-using System.Net;
 using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 
 namespace fullscreen.Development;
 /// <summary>Loads Azure DevOps resources and actions for the developer TUI.</summary>
@@ -503,8 +501,7 @@ public sealed partial class AzureDevOpsBackend : IDeveloperBackend, IDisposable 
         return await PipelineDetail(item, token).ConfigureAwait(false);
     }
 
-    private static string Plain(string text) =>
-        WebUtility.HtmlDecode(Regex.Replace(text, "<[^>]*>", " ", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100)));
+    private static string Plain(string text) => AzureDevOpsMarkup.Plain(text);
     /// <inheritdoc cref="fullscreen.Development.IDeveloperBackend.Operations"/>
     public DeveloperOperation[] Operations(int view, DeveloperItem? item) {
         if (view == 4) {

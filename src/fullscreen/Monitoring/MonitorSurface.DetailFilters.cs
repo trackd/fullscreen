@@ -26,6 +26,10 @@ public sealed partial class MonitorSurface {
         }
 
         _detailOffset = 0;
+        if (!network) {
+            _selectedGpu = 0;
+            RememberSelectedGpu();
+        }
         Dirty = true;
         Refresh();
     }
@@ -128,6 +132,10 @@ public sealed partial class MonitorSurface {
             {
                 (network ? _networkFilters : _gpuFilters).Clear();
                 _detailOffset = 0;
+                if (!network) {
+                    _selectedGpu = 0;
+                    RememberSelectedGpu();
+                }
                 Refresh();
             })
         };

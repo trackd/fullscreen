@@ -3,6 +3,24 @@ BeforeAll {
 }
 
 Describe 'Show-CodeEditor' {
+    It 'Separates caller-owned sessions and computer connections' {
+        $command = Get-Command Show-CodeEditor
+        $sets = @{}
+        foreach ($parameterSet in $command.ParameterSets) {
+            $sets[$parameterSet.Name] = @($parameterSet.Parameters | Where-Object IsMandatory | ForEach-Object Name)
+        }
+        $sets.RemotePath | Should -Contain 'Session'
+        $sets.RemotePath | Should -Contain 'Path'
+        $sets.RemoteWorkspace | Should -Contain 'Session'
+        $sets.RemoteWorkspace | Should -Contain 'Workspace'
+        $sets.ComputerPath | Should -Contain 'ComputerName'
+        $sets.ComputerPath | Should -Contain 'Path'
+        $sets.ComputerWorkspace | Should -Contain 'ComputerName'
+        $sets.ComputerWorkspace | Should -Not -Contain 'Workspace'
+        $command.Parameters.Credential.ParameterType | Should -Be ([System.Management.Automation.PSCredential])
+        $command.Parameters.Session.ParameterType | Should -Be ([System.Management.Automation.Runspaces.PSSession])
+    }
+
     It 'Lazily inherits imported modules, functions, aliases and registered completers' {
         $serviceType = (Get-Command Show-CodeEditor).ImplementingType.Assembly.GetType('fullscreen.Editing.PowerShellCompletionService')
         $flags = [System.Reflection.BindingFlags]'Instance, NonPublic'
@@ -185,10 +203,23 @@ Export-ModuleMember -Function Get-FullscreenCompletionModuleItem
             Should -Throw '*Choose an existing FileSystem workspace directory*' -ErrorId 'FullscreenCodeEditorFailed*'
     }
 
-    It 'Resolves bracketed paths literally without wildcard expansion' {
+    It 'Resolves a bracketed directory literally as a workspace' {
         $directory = New-Item -ItemType Directory -Path (Join-Path $TestDrive '[literal]')
-        { Show-CodeEditor -LiteralPath $directory.FullName -ErrorAction Stop } |
-            Should -Throw '*Choose a file rather than a directory*' -ErrorId 'FullscreenCodeEditorFailed*'
+        { Show-CodeEditor -LiteralPath $directory.FullName -KeyBindings @{ MissingAction = 'F2' } -ErrorAction Stop } |
+            Should -Throw '*Unknown editor shortcut action*' -ErrorId 'FullscreenCodeEditorFailed*'
+    }
+
+    It 'Opens the current directory as a workspace and keeps piped text separate' {
+        Push-Location -LiteralPath $TestDrive
+        try {
+            { fedit . -KeyBindings @{ MissingAction = 'F2' } -ErrorAction Stop } |
+                Should -Throw '*Unknown editor shortcut action*'
+            { '.' | Show-CodeEditor -Workspace (Join-Path $TestDrive 'missing') -ErrorAction Stop } |
+                Should -Throw '*Choose an existing FileSystem workspace directory*'
+        }
+        finally {
+            Pop-Location
+        }
     }
 
     It 'Rejects invalid <Name> during parameter binding' -ForEach @(

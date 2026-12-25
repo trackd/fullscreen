@@ -29,7 +29,7 @@ public sealed partial class MonitorSurface {
             );
         }
 
-        int offset = Math.Clamp(_detailOffset, 0, Math.Max(0, DetailCount - page));
+        int offset = network ? Math.Clamp(_detailOffset, 0, Math.Max(0, DetailCount - page)) : GpuSummaryOffset;
         int count = network ? Frame.NetworkCount : Frame.GpuCount;
         for (int i = 0, matched = 0, visible = 0; i < count && visible < page; i++) {
             if (!(network ? NetworkMatches(Frame.Networks[i]) : GpuMatches(Frame.Gpus[i])) || matched++ < offset) {
@@ -37,7 +37,7 @@ public sealed partial class MonitorSurface {
             }
 
             int y = top + visible++;
-            Fill(buffer, 1, y, Bounds.Width - 2, 1, (i & 1) == 0 ? Panel : Body);
+            Fill(buffer, 1, y, Bounds.Width - 2, 1, !network && matched - 1 == _selectedGpu ? Selected : (i & 1) == 0 ? Panel : Body);
             for (int c = 0; c < names.Length; c++) {
                 x = positions[c];
                 if (x < 0) {

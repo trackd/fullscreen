@@ -21,6 +21,9 @@ public static class SyntaxPreview {
         string? language = null
     ) =>
         new(text, language ?? Language(path), path, language is not null);
+
+    internal static TextMatePreview RemoteFile(string text, string name, string? language = null) =>
+        new(text, language ?? Language(name), forced: language is not null) { AllowLocalImages = false };
     /// <summary>Creates a source or diff preview visual.</summary>
     /// <param name="text">The source text to parse or display.</param>
     /// <param name="fileName">The executable or source filename.</param>

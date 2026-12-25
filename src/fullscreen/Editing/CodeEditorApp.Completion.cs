@@ -82,7 +82,7 @@ public sealed partial class CodeEditorApp {
         string text = editor.Text ?? "";
         int caret = editor.CaretIndex;
         if (!explicitlyRequested && !ShouldSuggest(text, caret)) return;
-        string directory = buffer.Document.Path is { } path ? Path.GetDirectoryName(Path.GetFullPath(path, _workspaceDirectory)) ?? _workspaceDirectory : _workspaceDirectory;
+        string directory = buffer.Document.Path is { } path ? _remoteStore?.Parent(path) ?? Path.GetDirectoryName(Path.GetFullPath(path, _workspaceDirectory)) ?? _workspaceDirectory : _workspaceDirectory;
         var request = new CompletionRequest(buffer, editor.TextDocument.CurrentSnapshot.Version, text, caret, directory, explicitlyRequested);
         _completionObserved = (buffer, request.Version, caret);
         _queuedCompletion = request;
@@ -135,10 +135,12 @@ public sealed partial class CodeEditorApp {
             _queuedCompletion = null;
             if (!IsCurrent(next)) return;
             _runningCompletion = next;
-            if (!_completionService.PrepareCallerSession()) SetMessage("PowerShell completion could not inherit the calling session.");
+            if (_remoteStore is null && !_completionService.PrepareCallerSession()) SetMessage("PowerShell completion could not inherit the calling session.");
             _completionCancellation = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
             var token = _completionCancellation.Token;
-            _completionTask = Task.Run(() => _completionService.CompleteAsync(next.Text, next.Caret, next.Directory, token), token);
+            _completionTask = Task.Run(() => _remoteStore is null
+                ? _completionService.CompleteAsync(next.Text, next.Caret, next.Directory, token)
+                : _remoteStore.CompleteAsync(next.Text, next.Caret, next.Directory, token), token);
         }
     }
 
@@ -353,7 +355,7 @@ public sealed partial class CodeEditorApp {
     private void DisposeCompletion() {
         _completionCancellation?.Cancel();
         try { _completionTask?.GetAwaiter().GetResult(); }
-        catch (Exception error) when (error is OperationCanceledException or RuntimeException or InvalidOperationException) { }
+        catch (Exception error) when (error is OperationCanceledException or RuntimeException or InvalidOperationException or IOException) { }
         finally { _completionCancellation?.Dispose(); _completionService.Dispose(); }
     }
 }

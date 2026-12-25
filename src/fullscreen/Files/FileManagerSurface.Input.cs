@@ -20,7 +20,7 @@ public sealed partial class FileManagerSurface {
             return;
         }
 
-        string? parent = Directory.GetParent(Model.CurrentPath)?.FullName;
+        string? parent = Remote is null ? Directory.GetParent(Model.CurrentPath)?.FullName : Remote.Parent(Model.CurrentPath);
         if (parent is not null) {
             Navigate(parent, true, Model.CurrentPath);
         }
@@ -269,11 +269,12 @@ public sealed partial class FileManagerSurface {
                 Prompt(
                     "Go to directory",
                     Model.CurrentPath,
-                    value => Navigate(Path.GetFullPath(value, Model.CurrentPath.Length > 0 ? Model.CurrentPath : Environment.CurrentDirectory))
+                    value => Navigate(Remote?.Resolve(Model.CurrentPath, value)
+                        ?? Path.GetFullPath(value, Model.CurrentPath.Length > 0 ? Model.CurrentPath : Environment.CurrentDirectory))
                 );
                 break;
             case "~":
-                Navigate(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+                Navigate(Remote?.Home ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
                 break;
             case "[":
             case "]":
@@ -365,7 +366,8 @@ public sealed partial class FileManagerSurface {
                 Navigate(parentEntry.FullPath);
             }
             else {
-                Navigate(Path.GetDirectoryName(parentEntry.FullPath)!, true, parentEntry.FullPath);
+                string? directory = Remote is null ? Path.GetDirectoryName(parentEntry.FullPath) : Remote.Parent(parentEntry.FullPath);
+                if (directory is not null) Navigate(directory, true, parentEntry.FullPath);
             }
 
             e.Handled = true;
@@ -425,7 +427,7 @@ public sealed partial class FileManagerSurface {
         }
 
         Prompt("Rename " + FileReader.Sanitize(entry.Name), entry.Name, name => {
-            _ = FileOperations.ChildPath(Model.CurrentPath, name);
+            if (Remote is null) _ = FileOperations.ChildPath(Model.CurrentPath, name);
             OperationRequested?.Invoke(new(FileOperationKind.Rename, [entry.FullPath], Model.CurrentPath, name));
         });
     }
@@ -433,7 +435,7 @@ public sealed partial class FileManagerSurface {
     private void NewDirectory() {
         if (!Busy) {
             Prompt("Create directory", "", name => {
-                _ = FileOperations.ChildPath(Model.CurrentPath, name);
+                if (Remote is null) _ = FileOperations.ChildPath(Model.CurrentPath, name);
                 OperationRequested?.Invoke(new(FileOperationKind.CreateDirectory, [], Model.CurrentPath, name));
             });
         }

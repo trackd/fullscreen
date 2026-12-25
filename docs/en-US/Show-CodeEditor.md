@@ -1,7 +1,7 @@
 ---
 document type: cmdlet
 external help file: fullscreen.dll-Help.xml
-HelpUri: ''
+HelpUri: https://x64.se/fullscreen/cmdlets/show-codeeditor/
 Locale: en-US
 Module Name: fullscreen
 ms.date: 12-15-2026
@@ -33,6 +33,48 @@ Show-CodeEditor [-Path] <string[]> [-Language <string>] [-IndentationSize <int>]
  [<CommonParameters>]
 ```
 
+### RemotePath
+
+```
+Show-CodeEditor [-Path] <string[]> -Session <PSSession> [-Language <string>] [-IndentationSize <int>]
+ [-UseTab] [-NoLineNumber] [-Vim] [-KeyBindings <Hashtable>] [-Line <int>] [-Column <int>]
+ [-Workspace <string>] [-PassThru] [-Theme <Object>] [-Minimal] [<CommonParameters>]
+```
+
+### RemoteSetup
+
+```
+Show-CodeEditor -Session <PSSession> [-Language <string>] [-IndentationSize <int>] [-UseTab]
+ [-NoLineNumber] [-Vim] [-KeyBindings <Hashtable>] [-Line <int>] [-Column <int>]
+ [-PassThru] [-Theme <Object>] [-Minimal] [<CommonParameters>]
+```
+
+### RemoteWorkspace
+
+```
+Show-CodeEditor -Session <PSSession> -Workspace <string> [-Language <string>] [-IndentationSize <int>]
+ [-UseTab] [-NoLineNumber] [-Vim] [-KeyBindings <Hashtable>] [-Line <int>] [-Column <int>]
+ [-PassThru] [-Theme <Object>] [-Minimal] [<CommonParameters>]
+```
+
+### ComputerPath
+
+```
+Show-CodeEditor [-Path] <string[]> -ComputerName <string> [-Credential <PSCredential>]
+ [-ConfigurationName <string>] [-Workspace <string>] [-Language <string>] [-IndentationSize <int>]
+ [-UseTab] [-NoLineNumber] [-Vim] [-KeyBindings <Hashtable>] [-Line <int>] [-Column <int>]
+ [-PassThru] [-Theme <Object>] [-Minimal] [<CommonParameters>]
+```
+
+### ComputerWorkspace
+
+```
+Show-CodeEditor -ComputerName <string> [-Credential <PSCredential>] [-ConfigurationName <string>]
+ [-Workspace <string>] [-Language <string>] [-IndentationSize <int>] [-UseTab] [-NoLineNumber]
+ [-Vim] [-KeyBindings <Hashtable>] [-Line <int>] [-Column <int>] [-PassThru] [-Theme <Object>]
+ [-Minimal] [<CommonParameters>]
+```
+
 ## ALIASES
 
 This cmdlet has the following aliases,
@@ -40,7 +82,7 @@ This cmdlet has the following aliases,
 
 ## DESCRIPTION
 
-Open up to 16 files or start with an empty editor. The workspace sidebar browses the current directory or the directory supplied with Workspace. Open files from the tree or use Ctrl+P or Alt+O to find them by name. Switch between tabs with the mouse or Ctrl+PageUp and Ctrl+PageDown. Tabs show unsaved changes. Press F9 or click the workspace collapse control to reclaim screen space.
+Open up to 16 files or start with an empty editor. Both `fedit` and `fedit .` open the current directory as a workspace. Pass one directory path to browse that directory. Open files from the tree or use Ctrl+P or Alt+O to find them by name. Switch between tabs with the mouse or Ctrl+PageUp and Ctrl+PageDown. Tabs show unsaved changes. Press F9 or click the workspace collapse control to reclaim screen space.
 
 PowerShell, C# and JSON have built-in syntax highlighting. Install the optional TextMate module for more languages. The editor detects the language from each filename. Press F6 to change it, or F8 to toggle the rendered preview for a Markdown file.
 
@@ -75,7 +117,47 @@ Use the Vim switch to start in Normal mode, or click the mode indicator to toggl
 
 Changes are saved explicitly. Closing with unsaved edits asks for confirmation. Files up to 1 MiB are supported, and Save As creates a new file. Use PassThru and Ctrl+Enter (or Done / return) to return edited text and file information for use in another PowerShell command without saving.
 
+When editing a symbolic link, the status bar shows its target. Saving updates the target and preserves the link. If the link points to a different file before saving, reopen it to review the new target.
+
+Remote editing requires compatible versions of fullscreen on both computers and PowerShell 7.6 or newer. Use Session and Path to open a remote file in the local editor, or Session and Workspace to browse a remote directory. Quick Open, file operations and PowerShell completion use that session. Saving writes to the remote session, and a file changed since opening is not overwritten. Session must be open and available; it remains owned by the caller. Relative images in remote Markdown previews are not loaded.
+
+ComputerName opens a temporary WinRM session for the editor and closes it on exit. Credential and ConfigurationName can configure that connection; the default endpoint is PowerShell.7. For SSH, create a PSSession and use Session.
+
+To use `fedit` after entering a session, first run `fedit -Session $session` locally to connect the editor to the remote module. Enter the session with `Enter-PSSession -Session $session` and run `fedit` or `fedit .` to browse the current remote directory. You can also pass one remote file or directory path. Workspace saves write directly to the remote session. A single-file edit writes back when the editor closes and keeps a remote recovery file if the original changed.
+
+The same connection lets `ftop`, `fobject`, `ffile`, `fmc`, `flog`, `Out-Chart` and `Invoke-Tui` use the local terminal from inside that session. Run the setup once per session.
+
 ## EXAMPLES
+
+### Example: Edit a remote file
+
+```powershell
+$session = New-PSSession -HostName server01 -UserName admin
+fedit -Session $session -Path /etc/example.conf
+```
+
+### Example: Open a remote workspace
+
+```powershell
+$session = New-PSSession -HostName server01 -UserName admin
+fedit -Session $session -Path /home/admin/project
+```
+
+### Example: Connect with WinRM
+
+```powershell
+$credential = Get-Credential
+fedit -ComputerName server01 -Credential $credential -Workspace C:\Projects
+```
+
+### Example: Edit from an interactive session
+
+```powershell
+$session = New-PSSession -HostName server01 -UserName admin
+fedit -Session $session
+Enter-PSSession -Session $session
+fedit /etc/example.conf
+```
 
 ### Example 1: Edit a PowerShell file
 
@@ -93,7 +175,7 @@ In a directory containing a PowerShell script and its README, open both in the s
 Show-CodeEditor -Path ./Get-DeploymentReport.ps1, ./README.md -Workspace . -Theme 'Dark Modern'
 ```
 
-To open an empty buffer in the current directory, run `Show-CodeEditor -Workspace .` and choose files from the sidebar.
+To open an empty buffer in the current directory, run `fedit .` and choose files from the sidebar.
 
 ### Example 3: Return edited text without saving a file
 
@@ -373,7 +455,7 @@ HelpMessage: ''
 
 ### -Path
 
-One to sixteen literal FileSystem file paths. Native FileInfo and PathInfo values are accepted. Pipe files or objects with a Path, FullName, LiteralPath or PSPath property to open their unique paths in one editor session. Piped strings are editor text. Missing files start empty buffers if their parent directory exists; opening never creates a file. Duplicate paths are opened once. LiteralPath, FullName and PSPath are aliases.
+One directory or up to sixteen literal FileSystem file paths. A single directory opens as the workspace with an untitled buffer. Native FileInfo, DirectoryInfo and PathInfo values are accepted. Pipe files or objects with a Path, FullName, LiteralPath or PSPath property to open their unique paths in one editor session. Piped strings are editor text. Missing files start empty buffers if their parent directory exists; opening never creates a file. Duplicate paths are opened once. LiteralPath, FullName and PSPath are aliases.
 
 ```yaml
 Type: System.String[]
@@ -387,6 +469,132 @@ ParameterSets:
 - Name: Path
   Position: 0
   IsRequired: true
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: true
+  ValueFromRemainingArguments: false
+- Name: RemotePath
+  Position: 0
+  IsRequired: true
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: true
+  ValueFromRemainingArguments: false
+- Name: ComputerPath
+  Position: 0
+  IsRequired: true
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: true
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
+```
+
+### -Session
+
+An open, available PSSession. With Path, edits those remote files. Without Path, prepares the session so its interactive `fedit` command opens the local editor. The caller retains ownership of the session.
+
+```yaml
+Type: System.Management.Automation.Runspaces.PSSession
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: RemotePath
+  Position: Named
+  IsRequired: true
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: true
+  ValueFromRemainingArguments: false
+- Name: RemoteSetup
+  Position: Named
+  IsRequired: true
+  ValueFromPipeline: true
+  ValueFromPipelineByPropertyName: true
+  ValueFromRemainingArguments: false
+- Name: RemoteWorkspace
+  Position: Named
+  IsRequired: true
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: true
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
+```
+
+### -ComputerName
+
+Connect to this computer over WinRM using a temporary session. The session closes when the editor exits.
+
+```yaml
+Type: System.String
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: ComputerPath
+  Position: Named
+  IsRequired: true
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: true
+  ValueFromRemainingArguments: false
+- Name: ComputerWorkspace
+  Position: Named
+  IsRequired: true
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: true
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
+```
+
+### -Credential
+
+Credential for a ComputerName connection. For SSH authentication, create a PSSession and use Session.
+
+```yaml
+Type: System.Management.Automation.PSCredential
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: ComputerPath
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: true
+  ValueFromRemainingArguments: false
+- Name: ComputerWorkspace
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: true
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
+```
+
+### -ConfigurationName
+
+WinRM endpoint for ComputerName. Defaults to PowerShell.7.
+
+```yaml
+Type: System.String
+DefaultValue: PowerShell.7
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: ComputerPath
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: true
+  ValueFromRemainingArguments: false
+- Name: ComputerWorkspace
+  Position: Named
+  IsRequired: false
   ValueFromPipeline: false
   ValueFromPipelineByPropertyName: true
   ValueFromRemainingArguments: false
@@ -443,7 +651,7 @@ HelpMessage: ''
 
 ### -Workspace
 
-Existing literal FileSystem directory to browse in the workspace sidebar. Defaults to the current filesystem location. The workspace can also be changed from the View menu.
+Existing literal FileSystem directory to browse in the workspace sidebar. With Session or ComputerName, the directory is on the remote computer. Defaults to the current filesystem location on the selected computer. The workspace can also be changed from the View menu.
 
 ```yaml
 Type: System.String
@@ -451,11 +659,41 @@ DefaultValue: ''
 SupportsWildcards: false
 Aliases: []
 ParameterSets:
-- Name: (All)
+- Name: Text
   Position: Named
   IsRequired: false
   ValueFromPipeline: false
   ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+- Name: Path
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+- Name: RemotePath
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: true
+  ValueFromRemainingArguments: false
+- Name: RemoteWorkspace
+  Position: Named
+  IsRequired: true
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: true
+  ValueFromRemainingArguments: false
+- Name: ComputerPath
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: true
+  ValueFromRemainingArguments: false
+- Name: ComputerWorkspace
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: true
   ValueFromRemainingArguments: false
 DontShow: false
 AcceptedValues: []

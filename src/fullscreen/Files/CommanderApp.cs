@@ -9,6 +9,7 @@ namespace fullscreen.Files;
 /// <summary>Runs a two-pane file manager and coordinates file operations.</summary>
 public sealed class CommanderApp : IFullscreenApp {
     private readonly FileManagerApp _left, _right;
+    private readonly RemoteFileSystem? _remote;
     private readonly CancellationTokenSource _stop = new();
     private readonly ConcurrentQueue<Action> _completed = new();
     private Task _io = Task.CompletedTask;
@@ -30,9 +31,12 @@ public sealed class CommanderApp : IFullscreenApp {
     /// <param name="leftPath">The initial directory of the left pane.</param>
     /// <param name="rightPath">The initial directory of the right pane.</param>
     /// <param name="hidden">Whether the filesystem entry is hidden. Defaults to false.</param>
-    public CommanderApp(string leftPath, string rightPath, bool hidden = false) {
-        _left = new(leftPath, hidden, FileSort.Name, false, false, false, true);
-        _right = new(rightPath, hidden, FileSort.Name, false, false, false, true);
+    public CommanderApp(string leftPath, string rightPath, bool hidden = false) : this(leftPath, rightPath, hidden, null) { }
+
+    internal CommanderApp(string leftPath, string rightPath, bool hidden, RemoteFileSystem? remote) {
+        _remote = remote;
+        _left = new(leftPath, hidden, FileSort.Name, false, false, false, true, remote);
+        _right = new(rightPath, hidden, FileSort.Name, false, false, false, true, remote);
         Surface = new(_left.Surface, _right.Surface);
         Surface.FunctionRequested += Execute;
     }
@@ -109,10 +113,9 @@ public sealed class CommanderApp : IFullscreenApp {
                     }
 
                     RunIo(async () => {
-                        var (failed, error) = await FileOperations.EachAsync(paths, path => {
-                            FileOperations.Delete(path, directory, _stop.Token);
-                            return Task.CompletedTask;
-                        }, _stop.Token).ConfigureAwait(false);
+                        var (failed, error) = _remote is null
+                            ? await DeleteAsync(paths, directory, _stop.Token).ConfigureAwait(false)
+                            : await _remote.DeleteAsync(paths, directory, _stop.Token).ConfigureAwait(false);
                         return () => {
                             _left.Surface.Model.Marked.IntersectWith(failed);
                             _right.Surface.Model.Marked.IntersectWith(failed);
@@ -133,7 +136,26 @@ public sealed class CommanderApp : IFullscreenApp {
         Surface.App?.Focus(cancel);
     }
 
+    internal static async Task<RemoteFileSystem.Result> DeleteAsync(string[] paths, string directory, CancellationToken token) {
+        var (failed, error) = await FileOperations.EachAsync(paths, path => {
+            FileOperations.Delete(path, directory, token);
+            return Task.CompletedTask;
+        }, token).ConfigureAwait(false);
+        return new(failed, error);
+    }
+
     private void OpenTrash() {
+        if (_remote is not null) {
+            string trash = _remote.Resolve(CurrentPath, ".fullscreen-trash");
+            RunIo(async () => {
+                bool exists = await _remote.ExistsAsync(trash, _stop.Token).ConfigureAwait(false);
+                return () => {
+                    if (exists) Surface.Active.ShowDirectory(trash);
+                    else Surface.Active.Status = "No .fullscreen-trash in this directory.";
+                };
+            });
+            return;
+        }
         string path = Path.Combine(CurrentPath, ".fullscreen-trash");
         if (Directory.Exists(path)) {
             Surface.Active.ShowDirectory(path);
@@ -181,10 +203,14 @@ public sealed class CommanderApp : IFullscreenApp {
         }
 
         RunIo(async () => {
-            var preview = await FileReader.ReadPreviewAsync(entry, Surface.Active.Model.ShowHidden, _stop.Token).ConfigureAwait(false);
+            var preview = _remote is null
+                ? await FileReader.ReadPreviewAsync(entry, Surface.Active.Model.ShowHidden, _stop.Token).ConfigureAwait(false)
+                : await _remote.PreviewAsync(entry, Surface.Active.Model.ShowHidden, _stop.Token).ConfigureAwait(false);
             return () => ShowViewer(
                 entry.Name,
-                preview.Kind is PreviewKind.Markdown or PreviewKind.Text ? SyntaxPreview.File(preview.Text, entry.FullPath) : new TextBlock(preview.Text)
+                preview.Kind is PreviewKind.Markdown or PreviewKind.Text
+                    ? _remote is null ? SyntaxPreview.File(preview.Text, entry.FullPath) : SyntaxPreview.RemoteFile(preview.Text, entry.Name)
+                    : new TextBlock(preview.Text)
             );
         });
     }

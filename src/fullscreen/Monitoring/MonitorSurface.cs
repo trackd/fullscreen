@@ -66,6 +66,9 @@ public sealed partial class MonitorSurface : Themes.ThemedSurface {
     private int DetailChartHeight(int height) {
         int rows = View == MonitorView.Network ? Frame.NetworkCount : Frame.GpuCount;
         int tableRows = Math.Clamp(rows, 3, Math.Max(3, height / 3));
+        if (View == MonitorView.Gpu && GpuGraphCount(height) > 0) {
+            return Math.Max(14, height - tableRows - 7);
+        }
         return Math.Clamp(height - tableRows - 8, 7, Math.Max(7, height - 11));
     }
 
@@ -519,6 +522,10 @@ public sealed partial class MonitorSurface : Themes.ThemedSurface {
 
         Dirty = true;
         _detailOffset = 0;
+        if (View == MonitorView.Gpu) {
+            _selectedGpu = 0;
+            RememberSelectedGpu();
+        }
         Refresh();
     }
 
@@ -541,6 +548,10 @@ public sealed partial class MonitorSurface : Themes.ThemedSurface {
 
         Dirty = true;
         _detailOffset = 0;
+        if (View == MonitorView.Gpu) {
+            _selectedGpu = 0;
+            RememberSelectedGpu();
+        }
         Refresh();
     }
 
@@ -651,7 +662,7 @@ public sealed partial class MonitorSurface : Themes.ThemedSurface {
             }
         }
         else if (View == MonitorView.Disks) { SelectDiskAt(y); }
-        else if (y == TableTop - 1 && View is MonitorView.Network or MonitorView.Gpu) {
+        else if (y == TableTop - 1 && (View == MonitorView.Network || View == MonitorView.Gpu && ShowGpuTable)) {
             OpenDetailHeaderMenu(e);
             return;
         }
@@ -685,6 +696,13 @@ public sealed partial class MonitorSurface : Themes.ThemedSurface {
             }
 
             Dirty = true;
+        }
+        else if (y >= TableTop && y < Bounds.Height - Footer && View == MonitorView.Gpu && !ShowGpuTable) {
+            int row = GpuSummaryOffset + y - TableTop;
+            if (row < DetailCount) {
+                _selectedGpu = row;
+                RememberSelectedGpu();
+            }
         }
         else if (y >= TableTop && y < Bounds.Height - Footer && ProcessTable) {
             int visible = Math.Max(0, Bounds.Height - TableTop - Footer);

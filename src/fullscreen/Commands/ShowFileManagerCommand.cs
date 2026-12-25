@@ -4,15 +4,15 @@ using fullscreen.Hosting;
 
 namespace fullscreen.Commands;
 /// <summary>Opens a fullscreen file manager with rich previews.</summary>
-[Cmdlet(VerbsCommon.Show, "FileManager")]
+[Cmdlet(VerbsCommon.Show, "FileManager", HelpUri = "https://x64.se/fullscreen/cmdlets/show-filemanager/")]
 [Alias("ffile")]
 [OutputType(typeof(string))]
-public sealed class ShowFileManagerCommand : FullscreenCommand {
+public sealed class ShowFileManagerCommand : RemoteTuiCommand {
     /// <summary>Initial literal file or directory path; LiteralPath is an alias. Defaults to the current
     /// filesystem location. A file path selects that file in its parent. Only FileSystem paths are
     /// accepted.</summary>
     [Parameter(Position = 0, ValueFromPipeline = true, ValueFromPipelineByPropertyName = true)]
-    [Alias("LiteralPath")]
+    [Alias("LiteralPath", "FullName", "PSPath")]
     [ValidateNotNullOrEmpty]
     public string? Path { get; set; }
 
@@ -59,6 +59,7 @@ public sealed class ShowFileManagerCommand : FullscreenCommand {
     /// <inheritdoc/>
     protected override void EndProcessing() {
         try {
+            if (RunOnTarget()) return;
             string path = SessionState.Path.CurrentFileSystemLocation.Path;
             if (Path is not null) {
                 path = SessionState.Path.GetUnresolvedProviderPathFromPSPath(Path, out var provider, out _);
@@ -71,6 +72,13 @@ public sealed class ShowFileManagerCommand : FullscreenCommand {
                 throw new DirectoryNotFoundException($"File or directory not found: {path}");
             }
 
+            if (IsRemoteHost) {
+                var selection = RemoteFileSystem.Open(new(path, null, File.Exists(path), ShowHidden.IsPresent,
+                    SortBy, Descending.IsPresent, !NoPreview.IsPresent), RemoteOptions(), Events, PipelineStopToken);
+                if (SetLocation.IsPresent && selection.Directory.Length > 0) SessionState.Path.SetLocation(selection.Directory);
+                if (PassThru.IsPresent) WriteObject(selection.Paths, true);
+                return;
+            }
             using var app = new FileManagerApp(
                 path,
                 ShowHidden.IsPresent,

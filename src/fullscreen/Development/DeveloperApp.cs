@@ -34,6 +34,8 @@ public sealed partial class DeveloperApp : IFullscreenApp {
     private bool _error;
     private bool _disposed;
     private string _detail = "";
+    private int _diffStartLine = int.MaxValue;
+    private bool _showingFileDiff;
     private string _summary = "";
     private int _page;
     private bool _previewEnabled;
@@ -82,7 +84,7 @@ public sealed partial class DeveloperApp : IFullscreenApp {
             Tabs = [.. _visibleViews.Select(view => backend.Tabs[view])],
             DocumentTitle = "DETAILS",
             DocumentHint = "read-only · source data / diff",
-            DocumentHelp = "Backspace list · Tab views · arrows scroll · F5 refresh · A actions · Q close",
+            DocumentHelp = "Esc/Backspace list · Tab views · arrows scroll · F5 refresh · A actions · Q close",
             ExtraHelp = "A actions · F5 refresh · [/] pages · Shift↑↓ preview",
             Minimal = minimal
         };
@@ -114,10 +116,21 @@ public sealed partial class DeveloperApp : IFullscreenApp {
             int column = Array.IndexOf(Surface.Model.Columns, pullRequests ? "State" : runs ? "Result" : "");
             return column >= 0 ? DeveloperStatus.Color(row.Cells[column], Surface.Palette) : null;
         };
-        Surface.DocumentAccent = line => _backend is GitBackend
-            ? View is 0 or 1 or 2 && Surface.Model.Current?.Original is DeveloperItem { State: not GitChange { Index: "?" } }
-                ? DeveloperStatus.GitLineColor(line, Surface.Palette) : null
-            : DeveloperStatus.LineColor(line, Surface.Palette);
+        Surface.DocumentAccent = line => DeveloperStatus.LineColor(line, Surface.Palette);
+        if (backend is GitBackend or GitHubBackend or AzureDevOpsBackend) {
+            Surface.DocumentLineAccent = (index, line) => _showingFileDiff || index >= _diffStartLine
+                ? DeveloperStatus.GitLineColor(line, Surface.Palette)
+                : Surface.DocumentAccent?.Invoke(line);
+        }
+        Surface.BackRequested = () => {
+            if (!_expanded) {
+                return false;
+            }
+            _expanded = false;
+            _showingFileDiff = false;
+            Surface.SetDocument(null);
+            return true;
+        };
         Surface.InspectRequested += _ => {
             if (_backend is IPipelineBackend pipelines && pipelines.IsPipelineView(View)
                 && Surface.Model.Current?.Original is DeveloperItem run) {
@@ -228,10 +241,6 @@ public sealed partial class DeveloperApp : IFullscreenApp {
                     }
 
                     break;
-                case "back":
-                    _expanded = false;
-                    Surface.SetDocument(null);
-                    break;
                 case "[":
                     if (!Busy && _page > 0) {
                         _page--;
@@ -303,6 +312,10 @@ public sealed partial class DeveloperApp : IFullscreenApp {
         }
 
         View = view;
+        if (_backend is GitHubBackend) {
+            Surface.ExtraHelp = view == 1 ? "A actions · View file diff · F5 refresh · [/] pages · Shift↑↓ preview"
+                : "A actions · F5 refresh · [/] pages · Shift↑↓ preview";
+        }
         if (_backend is AzureDevOpsBackend) {
             _dashboard.IsVisible = view == 0;
             Surface.MaxHeight = view == 0 ? 12 : int.MaxValue;
@@ -312,6 +325,7 @@ public sealed partial class DeveloperApp : IFullscreenApp {
         _page = 0;
         Surface.ActiveTab = Array.IndexOf(_visibleViews, view);
         _expanded = false;
+        _showingFileDiff = false;
         Surface.SetDocument(null);
         Surface.ResetColumns();
         Surface.StretchColumn = _backend is AzureDevOpsBackend && AzureDevOpsBackend.IsWorkItemView(view) ? 2 : -1;
@@ -487,6 +501,8 @@ public sealed partial class DeveloperApp : IFullscreenApp {
             string text = await _backend.DetailAsync(view, item, token).ConfigureAwait(false);
             return () => {
                 _detail = text;
+                _showingFileDiff = false;
+                _diffStartLine = DiffStartLine(item, text);
                 _loadingDetailKey = null;
                 Busy = false;
                 _error = false;
@@ -499,6 +515,19 @@ public sealed partial class DeveloperApp : IFullscreenApp {
                 Surface.Refresh();
             };
         }));
+    }
+
+    private int DiffStartLine(DeveloperItem item, string text) {
+        if (_backend is GitBackend && item.State is GitChange { Index: not "?" } or GitStash or GitTag or string) {
+            return 0;
+        }
+        else if (_backend is GitHubBackend && item.State is PullRequestState) {
+            int header = text.LastIndexOf(GitHubBackend.DiffHeading, StringComparison.Ordinal);
+            if (header >= 0) {
+                return text.AsSpan(0, header).Count('\n') + 1;
+            }
+        }
+        return int.MaxValue;
     }
 
     private void ShowActions(int x, int y) {
@@ -522,6 +551,10 @@ public sealed partial class DeveloperApp : IFullscreenApp {
     }
 
     private void Prompt(DeveloperOperation operation) {
+        if (operation.DiffFiles is { } files) {
+            ShowDiffFiles(operation, files);
+            return;
+        }
         if (operation.ReadOnly) {
             Execute(operation, "");
             return;
@@ -637,8 +670,16 @@ public sealed partial class DeveloperApp : IFullscreenApp {
                     Surface.SetDocument(null);
                     SwitchView(target);
                 }
+                else if (operation.DiffFiles is not null) {
+                    _showingFileDiff = true;
+                    _expanded = true;
+                    Surface.SetDocument(result);
+                    AppFocus();
+                }
                 else if (operation.ReadOnly) {
                     _detail = result;
+                    _showingFileDiff = false;
+                    _diffStartLine = int.MaxValue;
                     _expanded = true;
                     Surface.SetDocument(result);
                 }
