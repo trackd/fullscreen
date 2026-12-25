@@ -12,6 +12,32 @@ namespace fullscreen.Tests;
 [DoNotParallelize]
 public sealed class ObjectChartCalculatedTests {
     [TestMethod]
+    public void RemoteSelectorsPreserveScriptsAndLiteralNamesAcrossRefresh() {
+        using var session = new ScriptSession();
+        session.Runspace.SessionStateProxy.SetVariable("calls", 0);
+        var expression = ScriptBlock.Create("$global:calls++; $_.Value * 2");
+        var selector = new Hashtable { ["n"] = "Doubled", ["e"] = expression };
+        object RoundTrip(object value) => RemoteChartData.DecodeSelector(
+            PSSerializer.Deserialize(PSSerializer.Serialize(RemoteChartData.EncodeSelector(value), 2)))!;
+        Assert.IsInstanceOfType<ScriptBlock>(RoundTrip(ScriptBlock.Create("$_.Name")));
+        Assert.AreEqual("$_.Name", RoundTrip("$_.Name"));
+        var property = ObjectChartProperty.Parse(RoundTrip(selector));
+        Assert.IsInstanceOfType<ScriptBlock>(property.Expression);
+        var original = new ObjectChartData([Item(2, "first")]);
+        original.Store(original.Calculate(property, null, TestContext.CancellationToken));
+        var request = new Hashtable { ["Name"] = property.Name, ["Body"] = property.Body };
+        object Read(ObjectChartData current) {
+            string response = RemoteChartData.Calculate(original, current, request, TestContext.CancellationToken);
+            var result = LanguagePrimitives.ConvertTo<Hashtable>(PSSerializer.Deserialize(response));
+            return LanguagePrimitives.ConvertTo<IList>(result["Values"])[0]!;
+        }
+        Assert.AreEqual(4, LanguagePrimitives.ConvertTo<int>(Read(original)));
+        Assert.AreEqual(1, session.Runspace.SessionStateProxy.GetVariable("calls"));
+        Assert.AreEqual(10, LanguagePrimitives.ConvertTo<int>(Read(new ObjectChartData([Item(5, "second")]))));
+        Assert.AreEqual(2, session.Runspace.SessionStateProxy.GetVariable("calls"));
+    }
+
+    [TestMethod]
     public void DirectScriptBlockGroupsAreCachedAndKeepOriginalObjects() {
         using var session = new ScriptSession();
         session.Runspace.SessionStateProxy.SetVariable("groupCalls", 0);

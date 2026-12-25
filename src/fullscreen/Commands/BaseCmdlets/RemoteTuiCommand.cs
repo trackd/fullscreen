@@ -26,6 +26,6 @@ public abstract class RemoteTuiCommand : FullscreenCommand {
     [ValidateNotNullOrEmpty]
     public string? ConfigurationName { get; set; }
 
-    internal bool RunOnTarget(params (string Name, object Value)[] input) =>
+    internal bool RunOnTarget(params (string Name, object? Value)[] input) =>
         RunOnTarget(Session, ComputerName, Credential, ConfigurationName, input);
 }

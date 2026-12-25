@@ -36,7 +36,7 @@ public abstract class FullscreenCommand : PSCmdlet {
     }
 
     internal bool RunOnTarget(PSSession? session, string? computerName, PSCredential? credential,
-        string? configurationName, params (string Name, object Value)[] input) {
+        string? configurationName, params (string Name, object? Value)[] input) {
         if (computerName is null && (credential is not null || configurationName is not null)) {
             throw new ArgumentException("Credential and ConfigurationName require ComputerName.");
         }
@@ -55,7 +55,9 @@ public abstract class FullscreenCommand : PSCmdlet {
         foreach (string name in new[] { "Session", "ComputerName", "Credential", "ConfigurationName" }) {
             parameters.Remove(name);
         }
-        foreach (var (name, value) in input) parameters[name] = value;
+        foreach (var (name, value) in input) {
+            if (value is not null) parameters[name] = value;
+        }
         parameters["ErrorAction"] = ActionPreference.Stop;
         foreach (DictionaryEntry parameter in parameters) {
             command.Parameters.Add((string)parameter.Key, parameter.Value);

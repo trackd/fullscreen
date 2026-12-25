@@ -131,11 +131,9 @@ public sealed class ShowObjectTableCommand : RemoteDataCommand {
             }
             if (RunOnTarget((nameof(InputObject), _objects.ToArray()))) return;
             if (ScriptBlock is not null) {
-                foreach (var item in ScriptBlock.Invoke()) {
-                    if (item is null) continue;
-                    if (_objects.Count >= MaximumCount) throw new InvalidOperationException("Input exceeds MaximumCount.");
-                    _objects.Add(item);
-                }
+                var rows = ReadBoundedInput(ScriptBlock, MaximumCount);
+                if (rows.Length > MaximumCount) throw new InvalidOperationException("Input exceeds MaximumCount.");
+                _objects.AddRange(rows);
             }
             var options = new ObjectTableOptions {
                 Property = Property,

@@ -2,6 +2,7 @@ using System.Collections;
 using System.Globalization;
 using System.Management.Automation;
 using Microsoft.PowerShell.Commands;
+using fullscreen.Hosting;
 
 namespace fullscreen.Charts;
 
@@ -18,6 +19,7 @@ internal sealed partial class ObjectChartData {
     private readonly Dictionary<string, ObjectChartCalculated> _calculated = new(StringComparer.OrdinalIgnoreCase);
     private readonly string[] _sourceProperties, _sourceNumericProperties;
     internal IReadOnlyCollection<ObjectChartCalculated> Calculated => _calculated.Values;
+    internal RemoteSessionTransport? Remote { get; init; }
     internal IReadOnlyList<PSObject> Objects { get; }
     internal string[] Properties { get; private set; }
     internal string[] NumericProperties { get; private set; }
@@ -179,6 +181,10 @@ internal sealed partial class ObjectChartData {
 
         if (property.Expression is null) {
             throw new ArgumentException("A calculated property needs an Expression.");
+        }
+
+        if (Remote is not null) {
+            return RemoteChartData.ReadCalculation(Remote, property, key, Objects.Count, token);
         }
 
         var values = new object?[Objects.Count];

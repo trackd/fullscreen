@@ -131,7 +131,7 @@ internal sealed partial class ObjectChartApp {
     }
 
     internal void ReplaceObjects(IReadOnlyList<PSObject> objects) {
-        var next = new ObjectChartData(objects, _token);
+        var next = new ObjectChartData(objects, _token) { Remote = Remote };
         foreach (var column in Data.Calculated) {
             next.Store(next.Calculate(column.Definition, column.Key, _token));
         }

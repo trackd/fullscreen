@@ -16,7 +16,6 @@ public sealed class OutChartCommand : RemoteDataCommand {
     private bool _explicitNodes;
     private bool _explicitEdges;
     private bool _diagramCollected;
-    private ScriptBlock? _boundedRefresh;
     /// <summary>Select Auto, Sixel, Native or Regis. DRCS chart rendering is disabled. Regis is an
     /// experimental, explicitly selected Contour vector backend; Area, Histogram, BoxPlot, ColumnLine and radial kinds use cell
     /// fallback. Auto continues to select Sixel with cell fallback.</summary>
@@ -205,15 +204,7 @@ public sealed class OutChartCommand : RemoteDataCommand {
     public string? Configuration { get; set; }
 
     private PSObject[] ReadRefresh() {
-        PipelineStopToken.ThrowIfCancellationRequested();
-        // Invoke the supplied block itself so closures remain intact. Stop the
-        // producer after one excess non-null object rather than collecting all output.
-        var reader = _boundedRefresh ??= ScriptBlock.Create("""
-            param([scriptblock]$FullscreenRefreshSource, [int]$FullscreenRefreshLimit)
-            & $FullscreenRefreshSource | Microsoft.PowerShell.Core\Where-Object { $null -ne $_ } |
-                Microsoft.PowerShell.Utility\Select-Object -First $FullscreenRefreshLimit
-            """);
-        var objects = reader.Invoke(Refresh!, MaximumCount + 1).ToArray();
+        var objects = ReadBoundedInput(Refresh!, MaximumCount);
         if (objects.Length > MaximumCount) {
             throw new InvalidOperationException("Refresh input exceeds MaximumCount.");
         }
@@ -269,12 +260,26 @@ public sealed class OutChartCommand : RemoteDataCommand {
     /// <inheritdoc/>
     protected override void EndProcessing() {
         try {
-            if (ParameterSetName == "Diagram"
-                ? RunOnTarget((nameof(Nodes), _nodes.ToArray()), (nameof(Edges), _edges.ToArray()))
-                : RunOnTarget((nameof(InputObject), _objects.ToArray()))) return;
             if (ParameterSetName == "Diagram") {
+                if (RunOnTarget((nameof(Nodes), _nodes.ToArray()), (nameof(Edges), _edges.ToArray()))) return;
                 RunDiagram();
                 return;
+            }
+            if (Session is not null || ComputerName is not null) {
+                if (RunOnTarget((nameof(InputObject), _objects.ToArray()),
+                    (nameof(XProperty), RemoteChartData.EncodeSelector(XProperty)),
+                    (nameof(YProperty), YProperty?.Select(RemoteChartData.EncodeSelector).ToArray()),
+                    (nameof(GroupBy), RemoteChartData.EncodeSelector(GroupBy)),
+                    (nameof(LowerProperty), RemoteChartData.EncodeSelector(LowerProperty)),
+                    (nameof(UpperProperty), RemoteChartData.EncodeSelector(UpperProperty)))) return;
+            }
+            else if (RunOnTarget()) return;
+            if (IsRemoteHost) {
+                XProperty = RemoteChartData.DecodeSelector(XProperty);
+                YProperty = YProperty?.Select(value => RemoteChartData.DecodeSelector(value)!).ToArray();
+                GroupBy = RemoteChartData.DecodeSelector(GroupBy);
+                LowerProperty = RemoteChartData.DecodeSelector(LowerProperty);
+                UpperProperty = RemoteChartData.DecodeSelector(UpperProperty);
             }
             if (ChartTopology.Supports(GraphType)) {
                 throw new ArgumentException("FlowChart and NetworkDiagram require separate -Nodes and -Edges collections, not pipeline InputObject.");
@@ -454,12 +459,15 @@ public sealed class OutChartCommand : RemoteDataCommand {
         options["Renderer"] = (int)ChartRenderer;
         options["PassThru"] = PassThru.IsPresent;
         options["RefreshInterval"] = Refresh is null ? 0 : RefreshInterval;
-        IReadOnlyList<PSObject> current = app.Data.Objects;
+        var current = app.Data;
         object? Handle(Hashtable request, CancellationToken token) {
             token.ThrowIfCancellationRequested();
             if (request["Action"] is "Refresh" && Refresh is not null) {
-                current = ReadRefresh();
-                return PSSerializer.Serialize(current.ToArray(), 2);
+                current = new ObjectChartData(ReadRefresh(), token);
+                return PSSerializer.Serialize(current.Objects.ToArray(), 2);
+            }
+            if (request["Action"] is "Calculate") {
+                return RemoteChartData.Calculate(app.Data, current, request, token);
             }
             string path = SessionState.Path.GetUnresolvedProviderPathFromPSPath((string)request["Path"]!, out var provider, out _);
             if (provider.Name != "FileSystem") throw new ArgumentException("Choose a FileSystem path.");
@@ -471,7 +479,7 @@ public sealed class OutChartCommand : RemoteDataCommand {
         }
         var result = RemoteSessionBridge.Open("Chart", options, Events, PipelineStopToken, Handle);
         if (PassThru.IsPresent && result["Selected"] is string json) {
-            foreach (int index in JsonSerializer.Deserialize<int[]>(json)!) WriteObject(current[index], false);
+            foreach (int index in JsonSerializer.Deserialize<int[]>(json)!) WriteObject(current.Objects[index], false);
         }
     }
 
@@ -482,9 +490,9 @@ public sealed class OutChartCommand : RemoteDataCommand {
         var topology = nodeCount < 0 ? null : ChartTopology.FromObjects(objects[..nodeCount], objects[nodeCount..]);
         using var app = new ObjectChartApp(objects, null, null, (GraphKind)(int)options["GraphType"]!,
             (string)options["Title"]!, new(), token, initialize: false, diagram: topology);
+        app.Remote = transport;
         app.ImportConfiguration((string)options["Configuration"]!);
         app.Surface.PassThru = (bool)options["PassThru"]!;
-        app.Remote = transport;
         int interval = (int)options["RefreshInterval"]!;
         if (interval > 0) {
             app.RefreshInterval = interval;

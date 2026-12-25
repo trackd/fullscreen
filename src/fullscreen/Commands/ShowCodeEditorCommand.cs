@@ -108,7 +108,10 @@ public sealed class ShowCodeEditorCommand : FullscreenCommand, IDynamicParameter
                 if (ParameterSetName != "Path" || _paths.Count != 1) {
                     throw new ArgumentException("Inside a remote session, use fedit with one file path.");
                 }
-                RemoteEditorEndpoint.Edit(_paths[0], RemoteOptions(), Events, PipelineStopToken);
+                var settings = new RemoteEditorEndpoint.Settings(Language, IndentationSize, UseTab.IsPresent,
+                    NoLineNumber.IsPresent, PassThru.IsPresent, Line, Column, Vim.IsPresent, Workspace);
+                var edited = RemoteEditorEndpoint.Edit(_paths[0], settings, KeyBindings, RemoteOptions(), Events, PipelineStopToken);
+                if (edited is not null) WriteObject(edited, false);
                 return;
             }
             if (ComputerName is not null) {

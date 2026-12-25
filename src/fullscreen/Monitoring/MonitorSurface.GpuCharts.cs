@@ -19,7 +19,7 @@ public sealed partial class MonitorSurface {
     private bool ShowGpuTable => _customGpuColumns || _firstGpuColumn > 0;
 
     private static (string Provider, string Id, int Index) GpuKey(GpuRow gpu, int index) =>
-        (gpu.Provider, gpu.Id ?? gpu.Name, string.IsNullOrEmpty(gpu.Id) ? index : 0);
+        string.IsNullOrEmpty(gpu.Id) ? (gpu.Provider, gpu.Name, index) : ("", gpu.Id, 0);
 
     private void UpdateGpuHistories(DateTimeOffset timestamp) {
         if (Frame.GpuCount == 0) {

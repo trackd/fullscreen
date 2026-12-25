@@ -91,11 +91,13 @@ public sealed class GpuCounterTests {
         await using var ui = new DesignerUxTests.UiSession(surface, () => { }, 130, 29);
         ui.App.Focus(surface);
         ui.Key(TerminalKey.Down, () => ui.Output.Contains("Temperature", StringComparison.Ordinal));
+        var history = surface.SelectedGpuMemoryHistory;
         (frame.Gpus[0], frame.Gpus[1]) = (frame.Gpus[1], frame.Gpus[0]);
         frame.CapturedAt = frame.CapturedAt.AddSeconds(1);
-        frame.Gpus[0] = frame.Gpus[0] with { Utilization = 30, UsedMemory = 2UL << 30 };
+        frame.Gpus[0] = frame.Gpus[0] with { Provider = "NVML + sensors", Utilization = 30, UsedMemory = 2UL << 30 };
         surface.SetFrame(frame);
         ui.Tick();
+        Assert.AreSame(history, surface.SelectedGpuMemoryHistory);
         Assert.Contains("Temperature", ui.Output);
         Assert.Contains("5.0 GiB", ui.Output);
         Assert.DoesNotContain("6.0 GiB", ui.Output);

@@ -26,6 +26,19 @@ public abstract class RemoteDataCommand : FullscreenCommand {
     [ValidateNotNullOrEmpty]
     public string? ConfigurationName { get; set; }
 
-    internal bool RunOnTarget(params (string Name, object Value)[] input) =>
+    internal bool RunOnTarget(params (string Name, object? Value)[] input) =>
         RunOnTarget(Session, ComputerName, Credential, ConfigurationName, input);
+
+    private ScriptBlock? _boundedReader;
+
+    internal PSObject[] ReadBoundedInput(ScriptBlock source, int maximumCount) {
+        PipelineStopToken.ThrowIfCancellationRequested();
+        // Invoke the original block to retain closures and stop the producer on the first excess row.
+        var reader = _boundedReader ??= ScriptBlock.Create("""
+            param([scriptblock]$FullscreenSource, [int]$FullscreenLimit)
+            & $FullscreenSource | Microsoft.PowerShell.Core\Where-Object { $null -ne $_ } |
+                Microsoft.PowerShell.Utility\Select-Object -First $FullscreenLimit
+            """);
+        return reader.Invoke(source, maximumCount + 1).ToArray();
+    }
 }

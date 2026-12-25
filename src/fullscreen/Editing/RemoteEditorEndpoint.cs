@@ -10,15 +10,21 @@ namespace fullscreen.Editing;
 
 /// <summary>Handles the editor's PSRP requests in the installed remote module.</summary>
 internal static class RemoteEditorEndpoint {
-    internal static void Edit(string path, Hashtable options, PSEventManager events, CancellationToken token) {
+    internal sealed record Settings(string? Language, int IndentationSize, bool UseTab, bool NoLineNumber,
+        bool PassThru, int Line, int Column, bool Vim, string? Workspace);
+
+    internal static PSObject? Edit(string path, Settings settings, Hashtable? keyBindings,
+        Hashtable options, PSEventManager events, CancellationToken token) {
         var snapshot = Open(path, token);
+        options["Settings"] = JsonSerializer.Serialize(settings);
+        if (keyBindings is not null) options["KeyBindings"] = PSSerializer.Serialize(keyBindings, 2);
         options["Path"] = path;
         options["Content"] = snapshot.Text.Original;
         options["Target"] = snapshot.Text.LinkTarget ?? "";
         var response = RemoteSessionBridge.Open("Editor", options, events, token);
-        if (response["Content"] is not byte[] edited) return;
+        if (response["Content"] is not byte[] edited) return Result(response, path, null);
         try {
-            Save(snapshot, edited, token);
+            return Result(response, path, Save(snapshot, edited, token));
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException) {
             string destination = snapshot.Text.LinkTarget ?? path;
@@ -34,6 +40,17 @@ internal static class RemoteEditorEndpoint {
         }
     }
 
+    private static PSObject? Result(Hashtable response, string path, string? recovery) {
+        if (response["Text"] is not string text) return null;
+        var result = new PSObject();
+        result.Properties.Add(new PSNoteProperty("Path", path));
+        result.Properties.Add(new PSNoteProperty("Text", text));
+        result.Properties.Add(new PSNoteProperty("Modified", response["Modified"]));
+        result.Properties.Add(new PSNoteProperty("WasSaved", response["Content"] is byte[]));
+        result.Properties.Add(new PSNoteProperty("RecoveryPath", recovery));
+        return result;
+    }
+
     internal static void Run(RemoteSessionTransport transport, Hashtable options, Hashtable reply,
         ThemePalette theme, bool minimal, CancellationToken token) {
         string path = (string)options["Path"]!;
@@ -41,11 +58,21 @@ internal static class RemoteEditorEndpoint {
         var snapshot = FileEditSnapshot.FromBytes(path, (byte[])options["Content"]!, target.Length == 0 ? null : target);
         var store = new RemoteEditorStore(transport);
         var document = EditorDocument.InteractiveRemote(store, snapshot);
-        store.ResolveWorkspaceAsync(".", token).GetAwaiter().GetResult();
-        using var app = new CodeEditorApp([document], null, 4, false, false, false, 1, 1, store.Parent(path), remoteStore: store);
+        var settings = JsonSerializer.Deserialize<Settings>((string)options["Settings"]!)
+            ?? throw new InvalidDataException("Invalid remote editor settings.");
+        var bindings = new EditorKeyBindings(options["KeyBindings"] is { } serialized
+            ? LanguagePrimitives.ConvertTo<Hashtable>(PSSerializer.Deserialize(LanguagePrimitives.ConvertTo<string>(serialized))) : null);
+        string workspace = store.ResolveWorkspaceAsync(settings.Workspace ?? ".", token).GetAwaiter().GetResult();
+        using var app = new CodeEditorApp([document], settings.Language, settings.IndentationSize,
+            settings.UseTab, settings.NoLineNumber, settings.PassThru, settings.Line, settings.Column,
+            settings.Workspace is null ? store.Parent(path) : workspace, settings.Vim, bindings, store);
         var buffer = app.Buffers[0];
         FullscreenHost.Run(app, token, theme, minimal);
         if (buffer.WasSaved) reply["Content"] = buffer.Document.SavedBytes;
+        if (settings.PassThru && app.Accepted) {
+            reply["Text"] = buffer.Editor.Text ?? "";
+            reply["Modified"] = buffer.Modified;
+        }
     }
 
     internal static object? Execute(string operation, Hashtable request, SessionState state, CancellationToken token) {
