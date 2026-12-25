@@ -145,14 +145,14 @@ public sealed class ShowSystemMonitorCommand : FullscreenCommand {
 
     /// <summary>Optional credential for ComputerName. Otherwise uses the caller identity. For SSH
     /// authentication, create a PSSession yourself and use Session.</summary>
-    [Parameter(ParameterSetName = "Computer")]
+    [Parameter(ParameterSetName = "Computer", ValueFromPipelineByPropertyName = true)]
     [Credential]
     [ValidateNotNull]
     public PSCredential? Credential { get; set; }
 
     /// <summary>Existing WinRM endpoint used with ComputerName. Default PowerShell.7. Windows PowerShell
     /// endpoints can use Microsoft.PowerShell. The endpoint must permit assembly loading.</summary>
-    [Parameter(ParameterSetName = "Computer")]
+    [Parameter(ParameterSetName = "Computer", ValueFromPipelineByPropertyName = true)]
     [ArgumentCompletions("PowerShell.7", "Microsoft.PowerShell")]
     [ValidateNotNullOrEmpty]
     public string? ConfigurationName { get; set; }
@@ -182,20 +182,16 @@ public sealed class ShowSystemMonitorCommand : FullscreenCommand {
 
     /// <inheritdoc/>
     protected override void EndProcessing() {
-        PSSession? ownedSession = null;
+        OwnedSession? ownedSession = null;
         IMonitorSource? pendingSource = null;
         try {
             var columns = new ProcessColumns();
             columns.Configure(Column, ExcludeColumn, Tree.IsPresent);
             if (ComputerName is not null) {
-                var result = InvokeCommand.InvokeScript(false, ScriptBlock.Create("""
-                    param($SessionOptions)
-                    Microsoft.PowerShell.Core\New-PSSession @SessionOptions
-                    """), null, RemoteSessionOptions.Build(ComputerName, Credential, ConfigurationName));
-                ownedSession = (PSSession)result[0].BaseObject;
+                ownedSession = new OwnedSession(ComputerName, Credential, ConfigurationName);
             }
 
-            var session = Session ?? ownedSession;
+            var session = Session ?? ownedSession?.Session;
             bool useSudo = MyInvocation.BoundParameters.ContainsKey(nameof(Sudo));
             var sudoPassword = MonitorSudo.ResolvePassword(useSudo, Sudo, Credential);
             IMonitorSource source = session is null ? new LocalMonitorSource(useSudo) : new RemoteMonitorSource(session, TimeoutSeconds, useSudo);
@@ -240,20 +236,7 @@ public sealed class ShowSystemMonitorCommand : FullscreenCommand {
         }
         finally {
             pendingSource?.Dispose();
-            if (ownedSession is not null) {
-                // A stopped pipeline cannot run Remove-PSSession, so close the remote shell directly first.
-                ownedSession.Runspace.Dispose();
-                try {
-                    InvokeCommand.InvokeScript(
-                        false,
-                        ScriptBlock.Create(@"param($OwnedSession) Microsoft.PowerShell.Core\Remove-PSSession -Session $OwnedSession -ErrorAction SilentlyContinue"),
-                        null,
-                        ownedSession
-                    );
-                }
-                catch (PipelineStoppedException) {
-                }
-            }
+            ownedSession?.Dispose();
         }
     }
 }

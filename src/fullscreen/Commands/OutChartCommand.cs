@@ -9,7 +9,7 @@ namespace fullscreen.Commands;
 /// <summary>Charts pipeline objects interactively and lets you change fields and graph types.</summary>
 [Cmdlet(VerbsData.Out, "Chart", HelpUri = "https://x64.se/fullscreen/cmdlets/out-chart/", DefaultParameterSetName = "Objects")]
 [OutputType(typeof(PSObject))]
-public sealed class OutChartCommand : FullscreenCommand {
+public sealed class OutChartCommand : RemoteDataCommand {
     private readonly List<PSObject> _objects = [];
     private readonly List<PSObject> _nodes = [];
     private readonly List<PSObject> _edges = [];
@@ -190,6 +190,7 @@ public sealed class OutChartCommand : FullscreenCommand {
     /// failure pauses refresh and preserves the previous snapshot.</summary>
     [Parameter]
     [ValidateNotNull]
+    [RemoteScriptBlock]
     public ScriptBlock? Refresh { get; set; }
 
     /// <summary>Milliseconds between refreshes, from 100 to 60000.</summary>
@@ -268,6 +269,9 @@ public sealed class OutChartCommand : FullscreenCommand {
     /// <inheritdoc/>
     protected override void EndProcessing() {
         try {
+            if (ParameterSetName == "Diagram"
+                ? RunOnTarget((nameof(Nodes), _nodes.ToArray()), (nameof(Edges), _edges.ToArray()))
+                : RunOnTarget((nameof(InputObject), _objects.ToArray()))) return;
             if (ParameterSetName == "Diagram") {
                 RunDiagram();
                 return;

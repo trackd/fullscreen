@@ -10,13 +10,19 @@ namespace fullscreen.Commands;
 [Cmdlet(VerbsCommon.Show, "ObjectTable", HelpUri = "https://x64.se/fullscreen/cmdlets/show-objecttable/")]
 [Alias("fobject")]
 [OutputType(typeof(PSObject))]
-public sealed class ShowObjectTableCommand : FullscreenCommand {
+public sealed class ShowObjectTableCommand : RemoteDataCommand {
     private readonly List<PSObject> _objects = [];
     /// <summary>Objects from the pipeline or an explicit array. Null entries are skipped; input is
     /// collected before the UI opens.</summary>
     [Parameter(ValueFromPipeline = true, Position = 0)]
     [AllowNull]
     public PSObject[]? InputObject { get; set; }
+
+    /// <summary>Collect objects in the target session before opening the table.</summary>
+    [Parameter]
+    [RemoteScriptBlock]
+    [ValidateNotNull]
+    public ScriptBlock? ScriptBlock { get; set; }
 
     /// <summary>Literal property names for the Formatted table, in order. Overrides automatic display
     /// metadata. Missing properties produce empty cells.</summary>
@@ -120,6 +126,17 @@ public sealed class ShowObjectTableCommand : FullscreenCommand {
         }
 
         try {
+            if (ScriptBlock is not null && _objects.Count > 0) {
+                throw new ArgumentException("Specify either InputObject or ScriptBlock.");
+            }
+            if (RunOnTarget((nameof(InputObject), _objects.ToArray()))) return;
+            if (ScriptBlock is not null) {
+                foreach (var item in ScriptBlock.Invoke()) {
+                    if (item is null) continue;
+                    if (_objects.Count >= MaximumCount) throw new InvalidOperationException("Input exceeds MaximumCount.");
+                    _objects.Add(item);
+                }
+            }
             var options = new ObjectTableOptions {
                 Property = Property,
                 ExcludeProperty = ExcludeProperty,

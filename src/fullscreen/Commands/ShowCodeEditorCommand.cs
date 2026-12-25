@@ -25,18 +25,18 @@ public sealed class ShowCodeEditorCommand : FullscreenCommand, IDynamicParameter
     [Parameter(Mandatory = true, Position = 0, ParameterSetName = "RemotePath", ValueFromPipelineByPropertyName = true)]
     [Parameter(Mandatory = true, Position = 0, ParameterSetName = "ComputerPath", ValueFromPipelineByPropertyName = true)]
     [Alias("LiteralPath", "FullName", "PSPath")] [ValidateNotNullOrEmpty] [ValidateCount(1, 16)] public string[]? Path { get; set; }
-    [Parameter(Mandatory = true, ParameterSetName = "RemotePath")]
-    [Parameter(Mandatory = true, ParameterSetName = "RemoteSetup")]
-    [Parameter(Mandatory = true, ParameterSetName = "RemoteWorkspace")]
+    [Parameter(Mandatory = true, ParameterSetName = "RemotePath", ValueFromPipelineByPropertyName = true)]
+    [Parameter(Mandatory = true, ParameterSetName = "RemoteSetup", ValueFromPipeline = true, ValueFromPipelineByPropertyName = true)]
+    [Parameter(Mandatory = true, ParameterSetName = "RemoteWorkspace", ValueFromPipelineByPropertyName = true)]
     [ValidateNotNull] public PSSession? Session { get; set; }
-    [Parameter(Mandatory = true, ParameterSetName = "ComputerPath")]
-    [Parameter(Mandatory = true, ParameterSetName = "ComputerWorkspace")]
+    [Parameter(Mandatory = true, ParameterSetName = "ComputerPath", ValueFromPipelineByPropertyName = true)]
+    [Parameter(Mandatory = true, ParameterSetName = "ComputerWorkspace", ValueFromPipelineByPropertyName = true)]
     [ValidateNotNullOrEmpty] public string? ComputerName { get; set; }
-    [Parameter(ParameterSetName = "ComputerPath")]
-    [Parameter(ParameterSetName = "ComputerWorkspace")]
+    [Parameter(ParameterSetName = "ComputerPath", ValueFromPipelineByPropertyName = true)]
+    [Parameter(ParameterSetName = "ComputerWorkspace", ValueFromPipelineByPropertyName = true)]
     [Credential] [ValidateNotNull] public PSCredential? Credential { get; set; }
-    [Parameter(ParameterSetName = "ComputerPath")]
-    [Parameter(ParameterSetName = "ComputerWorkspace")]
+    [Parameter(ParameterSetName = "ComputerPath", ValueFromPipelineByPropertyName = true)]
+    [Parameter(ParameterSetName = "ComputerWorkspace", ValueFromPipelineByPropertyName = true)]
     [ValidateNotNullOrEmpty] public string? ConfigurationName { get; set; }
     [Parameter(ValueFromPipeline = true, ParameterSetName = "Text")] [AllowEmptyString] [ValidateNotNull] public string InputObject { get; set; } = "";
     [Parameter] [ArgumentCompletions("plaintext", "powershell", "csharp", "json", "yaml", "xml", "markdown", "javascript", "typescript", "python", "shellscript", "sql", "toml", "diff")]
@@ -50,13 +50,14 @@ public sealed class ShowCodeEditorCommand : FullscreenCommand, IDynamicParameter
     [Parameter] [ValidateRange(1, int.MaxValue)] public int Column { get; set; } = 1;
     [Parameter(ParameterSetName = "Text")]
     [Parameter(ParameterSetName = "Path")]
-    [Parameter(ParameterSetName = "RemotePath")]
-    [Parameter(Mandatory = true, ParameterSetName = "RemoteWorkspace")]
-    [Parameter(ParameterSetName = "ComputerPath")]
-    [Parameter(ParameterSetName = "ComputerWorkspace")]
+    [Parameter(ParameterSetName = "RemotePath", ValueFromPipelineByPropertyName = true)]
+    [Parameter(Mandatory = true, ParameterSetName = "RemoteWorkspace", ValueFromPipelineByPropertyName = true)]
+    [Parameter(ParameterSetName = "ComputerPath", ValueFromPipelineByPropertyName = true)]
+    [Parameter(ParameterSetName = "ComputerWorkspace", ValueFromPipelineByPropertyName = true)]
     [ValidateNotNullOrEmpty] public string? Workspace { get; set; }
     [Parameter] public SwitchParameter PassThru { get; set; }
     protected override void ProcessRecord() {
+        CheckPipelineTarget(Session, ComputerName, Credential, ConfigurationName, Workspace);
         if (ParameterSetName is "RemoteRequest" or "RemoteSetup" or "RemoteWorkspace" or "ComputerWorkspace") return;
         if (ParameterSetName == "Text") {
             if (++_records > 1) {
@@ -95,7 +96,7 @@ public sealed class ShowCodeEditorCommand : FullscreenCommand, IDynamicParameter
         }
     }
     protected override void EndProcessing() {
-        PSSession? ownedSession = null;
+        OwnedSession? ownedSession = null;
         try {
             if (ParameterSetName == "RemoteRequest" && _remoteRequest?.Value is Hashtable request) {
                 var result = RemoteSessionBridge.Handle(request, SessionState, Events, PipelineStopToken);
@@ -110,16 +111,13 @@ public sealed class ShowCodeEditorCommand : FullscreenCommand, IDynamicParameter
                 return;
             }
             if (ComputerName is not null) {
-                using var shell = PowerShell.Create(RunspaceMode.CurrentRunspace);
-                shell.AddCommand("Microsoft.PowerShell.Core\\New-PSSession")
-                    .AddParameters(RemoteSessionOptions.Build(ComputerName, Credential, ConfigurationName ?? "PowerShell.7"));
-                ownedSession = shell.Invoke<PSSession>().Single();
+                ownedSession = new OwnedSession(ComputerName, Credential, ConfigurationName);
             }
             if (ParameterSetName == "RemoteSetup" && Session is not null) {
                 RemoteSessionBridge.Connect(Session.Runspace, PipelineStopToken);
                 return;
             }
-            var remoteSession = Session ?? ownedSession;
+            var remoteSession = Session ?? ownedSession?.Session;
             using var remoteStore = remoteSession is null ? null : new RemoteEditorStore(remoteSession.Runspace);
             string workspace;
             if (remoteStore is not null) {
@@ -167,16 +165,7 @@ public sealed class ShowCodeEditorCommand : FullscreenCommand, IDynamicParameter
         catch (PipelineStoppedException) { throw; }
         catch (Exception error) { ThrowEditorError(error, ParameterSetName is "Path" or "RemotePath" or "ComputerPath" ? (string[])[.. _paths] : ComputerName); }
         finally {
-            if (ownedSession is not null) {
-                try {
-                    using var shell = PowerShell.Create(RunspaceMode.CurrentRunspace);
-                    shell.AddCommand("Microsoft.PowerShell.Core\\Remove-PSSession")
-                        .AddParameter("Session", ownedSession).AddParameter("ErrorAction", ActionPreference.SilentlyContinue);
-                    shell.Invoke();
-                }
-                catch (PipelineStoppedException) { }
-                finally { ownedSession.Runspace.Dispose(); }
-            }
+            ownedSession?.Dispose();
         }
     }
 

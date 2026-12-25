@@ -21,14 +21,18 @@ Run a custom fullscreen TUI from a native PowerShell definition, JSON or PSD1 fi
 
 ```
 Invoke-Tui [-Definition] <psobject> [-State <hashtable>] [-Handler <hashtable>] [-OnEvent <scriptblock>]
- [-OnTick <scriptblock>] [-TickInterval <int>] [-ChartRenderer <ChartRenderer>] [-Theme <Object>] [-Minimal] [<CommonParameters>]
+ [-OnTick <scriptblock>] [-TickInterval <int>] [-ChartRenderer <ChartRenderer>] [-Theme <Object>] [-Minimal]
+ [-Session <PSSession>] [-ComputerName <string>] [-Credential <pscredential>]
+ [-ConfigurationName <string>] [<CommonParameters>]
 ```
 
 ### Path
 
 ```
 Invoke-Tui [-Path] <string> [-State <hashtable>] [-Handler <hashtable>] [-OnEvent <scriptblock>] [-OnTick <scriptblock>]
- [-TickInterval <int>] [-ChartRenderer <ChartRenderer>] [-Theme <Object>] [-Minimal] [<CommonParameters>]
+ [-TickInterval <int>] [-ChartRenderer <ChartRenderer>] [-Theme <Object>] [-Minimal]
+ [-Session <PSSession>] [-ComputerName <string>] [-Credential <pscredential>]
+ [-ConfigurationName <string>] [<CommonParameters>]
 ```
 
 ## ALIASES
@@ -46,6 +50,8 @@ Local callbacks run on the UI thread. Keep them short, avoid host output, and us
 background jobs for sustained work. Runtime objects belong in State rather than
 saved layout files. See the custom TUI guide for commands, trees, linked charts,
 styling and export workflows.
+
+For a direct remote invocation, use Session or ComputerName from the local prompt. The target loads Path and runs the supplied handlers. Use serializable state and refer to variables available on the target.
 
 For `Invoke-Tui` inside `Enter-PSSession`, install fullscreen on both computers and run `fedit -Session $session` locally before entering. The UI runs locally and handlers execute in the remote session. Use serializable state. Image, file-backed Markdown, FileBrowser, FileCommander, PerformanceMonitor, UserList and Spectre controls require a local invocation.
 
@@ -86,6 +92,18 @@ $layout = New-TuiDefinition -Title 'Clock' -Root @{
 $layout | Invoke-Tui -Minimal -TickInterval 1000 -OnTick {
     param($tuiEvent, $state)
     @{ State = @{ now = (Get-Date).ToString('T') } }
+}
+```
+
+### Example 4: Use a remote target
+
+```powershell
+$session = New-PSSession -HostName server01 -UserName admin
+try {
+    [pscustomobject]@{ Session = $session; Path = '/opt/tools/status.tui.json' } | Invoke-Tui
+}
+finally {
+    Remove-PSSession -Session $session
 }
 ```
 
@@ -250,12 +268,14 @@ DefaultValue: ''
 SupportsWildcards: false
 Aliases:
 - LiteralPath
+- FullName
+- PSPath
 ParameterSets:
 - Name: Path
   Position: 0
   IsRequired: true
   ValueFromPipeline: false
-  ValueFromPipelineByPropertyName: false
+  ValueFromPipelineByPropertyName: true
   ValueFromRemainingArguments: false
 DontShow: false
 AcceptedValues: []
@@ -326,6 +346,114 @@ ParameterSets:
   IsRequired: false
   ValueFromPipeline: false
   ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
+```
+
+### -Session
+
+An open PowerShell session created over SSH or WinRM. Fullscreen must be available on both computers. The command renders locally and leaves the session open. Specify either Session or ComputerName.
+
+```yaml
+Type: System.Management.Automation.Runspaces.PSSession
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: Definition
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: true
+  ValueFromRemainingArguments: false
+- Name: Path
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: true
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
+```
+
+### -ComputerName
+
+A WinRM target. Fullscreen creates a temporary PowerShell session and removes it when the command finishes. Specify either ComputerName or Session.
+
+```yaml
+Type: System.String
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: Definition
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: true
+  ValueFromRemainingArguments: false
+- Name: Path
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: true
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
+```
+
+### -Credential
+
+Optional credential for ComputerName. The default is the current identity. Use Session for SSH authentication.
+
+```yaml
+Type: System.Management.Automation.PSCredential
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: Definition
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: true
+  ValueFromRemainingArguments: false
+- Name: Path
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: true
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
+```
+
+### -ConfigurationName
+
+WinRM endpoint for ComputerName. Defaults to PowerShell.7. The endpoint must support the installed version of Fullscreen.
+
+```yaml
+Type: System.String
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: Definition
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: true
+  ValueFromRemainingArguments: false
+- Name: Path
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: true
   ValueFromRemainingArguments: false
 DontShow: false
 AcceptedValues: []

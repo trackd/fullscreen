@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Management.Automation.Runspaces;
 using System.Management.Automation;
 using fullscreen.Custom;
 using fullscreen.Hosting;
@@ -10,6 +11,31 @@ namespace fullscreen.Commands;
 [Alias("ftui")]
 [OutputType(typeof(PSObject))]
 public sealed class InvokeTuiCommand : CustomTuiCommand {
+    /// <summary>An open caller-owned PowerShell session.</summary>
+    [Parameter(ParameterSetName = "Definition", ValueFromPipelineByPropertyName = true)]
+    [Parameter(ParameterSetName = "Path", ValueFromPipelineByPropertyName = true)]
+    [ValidateNotNull]
+    public PSSession? Session { get; set; }
+
+    /// <summary>WinRM target for a temporary session.</summary>
+    [Parameter(ParameterSetName = "Definition", ValueFromPipelineByPropertyName = true)]
+    [Parameter(ParameterSetName = "Path", ValueFromPipelineByPropertyName = true)]
+    [ValidateNotNullOrEmpty]
+    public string? ComputerName { get; set; }
+
+    /// <summary>Optional credential for ComputerName.</summary>
+    [Parameter(ParameterSetName = "Definition", ValueFromPipelineByPropertyName = true)]
+    [Parameter(ParameterSetName = "Path", ValueFromPipelineByPropertyName = true)]
+    [Credential]
+    [ValidateNotNull]
+    public PSCredential? Credential { get; set; }
+
+    /// <summary>WinRM endpoint for ComputerName. Defaults to PowerShell.7.</summary>
+    [Parameter(ParameterSetName = "Definition", ValueFromPipelineByPropertyName = true)]
+    [Parameter(ParameterSetName = "Path", ValueFromPipelineByPropertyName = true)]
+    [ValidateNotNullOrEmpty]
+    public string? ConfigurationName { get; set; }
+
     /// <summary>One version-1 hashtable, PSCustomObject or JSON string. Can be passed through the pipeline.
     /// Mutually exclusive with Path. No runtime assembly-qualified types are accepted in saved
     /// documents.</summary>
@@ -19,8 +45,8 @@ public sealed class InvokeTuiCommand : CustomTuiCommand {
 
     /// <summary>Literal PSD1 or JSON/JSONC layout file. PSD1 files are parsed as data without executing
     /// code. LiteralPath is an alias. Mutually exclusive with Definition.</summary>
-    [Parameter(Mandatory = true, Position = 0, ParameterSetName = "Path")]
-    [Alias("LiteralPath")]
+    [Parameter(Mandatory = true, Position = 0, ParameterSetName = "Path", ValueFromPipelineByPropertyName = true)]
+    [Alias("LiteralPath", "FullName", "PSPath")]
     [ValidateNotNullOrEmpty]
     public string? Path { get; set; }
 
@@ -35,12 +61,14 @@ public sealed class InvokeTuiCommand : CustomTuiCommand {
     /// directly or return one hashtable with State updates, Close and optional Value. Other success-stream
     /// output is rejected. Handlers execute only in Invoke-Tui, never in the designer preview.</summary>
     [Parameter]
+    [RemoteScriptBlock]
     public ScriptBlock? OnEvent { get; set; }
 
     /// <summary>Optional periodic script block receiving param($tuiEvent, $state), with Kind Tick. Same
     /// response contract as OnEvent; runs on the PowerShell/UI thread, without a background
     /// runspace.</summary>
     [Parameter]
+    [RemoteScriptBlock]
     public ScriptBlock? OnTick { get; set; }
 
     /// <summary>Map control events to scriptblocks, for example @{ &apos;save:Click&apos; = {
@@ -66,6 +94,22 @@ public sealed class InvokeTuiCommand : CustomTuiCommand {
     /// <inheritdoc/>
     protected override void EndProcessing() {
         RunCustom(stop => {
+            // PowerShell binds a whole record to PSObject before trying its path properties.
+            if (MyInvocation.ExpectingInput && Definition is not null && Definition.Properties["Root"] is null) {
+                var path = Definition.Properties["Path"] ?? Definition.Properties["LiteralPath"]
+                    ?? Definition.Properties["FullName"] ?? Definition.Properties["PSPath"];
+                if (Unwrap(path?.Value) is string value) {
+                    Path = value;
+                    MyInvocation.BoundParameters.Remove(nameof(Definition));
+                    MyInvocation.BoundParameters[nameof(Path)] = value;
+                }
+            }
+            if (RunOnTarget(Session, ComputerName, Credential, ConfigurationName)) return;
+            if (IsRemoteHost && Handler is not null) {
+                foreach (var key in Handler.Keys.Cast<object>().ToArray()) {
+                    if (Unwrap(Handler[key]) is string script) Handler[key] = ScriptBlock.Create(script);
+                }
+            }
             ThemePalette theme = ResolveTheme();
             string? source = Path is not null ? FilePath(Path) : null;
             TuiDocument document = source is not null ? TuiDocument.Load(source) : TuiDocument.FromObject(Definition!);

@@ -32,14 +32,15 @@ internal sealed class RemoteSessionBridge : IDisposable {
         _runspace.StateChanged += OnStateChanged;
     }
 
-    internal static void Connect(Runspace runspace, CancellationToken token) {
-        if (Clients.TryGetValue(runspace, out _)) return;
+    internal static RemoteSessionBridge? Connect(Runspace runspace, CancellationToken token) {
+        if (Clients.TryGetValue(runspace, out _)) return null;
         var client = new RemoteSessionBridge(runspace);
         try {
             using var store = new RemoteSessionTransport(runspace);
             store.InvokeAsync("Connect", new Hashtable { ["EventName"] = client._eventName }, token)
                 .GetAwaiter().GetResult();
             Clients.Add(runspace, client);
+            return client;
         }
         catch {
             client.Dispose();
@@ -94,6 +95,14 @@ internal sealed class RemoteSessionBridge : IDisposable {
         string operation = (string)request["Operation"]!;
         if (operation == "Connect") {
             Attach(events, (string)request["EventName"]!);
+            return null;
+        }
+        if (operation == "Disconnect") {
+            var runspace = Runspace.DefaultRunspace;
+            if (Servers.TryGetValue(runspace, out var endpoint) && endpoint.Subscriber.SourceIdentifier.Equals(request["EventName"])) {
+                events.UnsubscribeEvent(endpoint.Subscriber);
+                Servers.Remove(runspace);
+            }
             return null;
         }
         if (operation is "Reply" or "Action") {
@@ -181,9 +190,20 @@ internal sealed class RemoteSessionBridge : IDisposable {
     }
 
     public void Dispose() {
+        if (Clients.Remove(_runspace) && _runspace.RunspaceStateInfo.State == RunspaceState.Opened &&
+            _runspace.RunspaceAvailability == RunspaceAvailability.Available) {
+            using var transport = new RemoteSessionTransport(_runspace);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            try {
+                transport.InvokeAsync("Disconnect", new Hashtable { ["EventName"] = _eventName }, timeout.Token)
+                    .GetAwaiter().GetResult();
+            }
+            catch (Exception error) when (error is IOException or OperationCanceledException or InvalidOperationException) {
+                Console.Error.WriteLine(error.Message);
+            }
+        }
         _runspace.Events.ReceivedEvents.PSEventReceived -= OnRequest;
         _runspace.StateChanged -= OnStateChanged;
-        Clients.Remove(_runspace);
         _stop.Cancel();
         _stop.Dispose();
     }

@@ -7,12 +7,12 @@ namespace fullscreen.Commands;
 [Cmdlet(VerbsCommon.Show, "FileManager", HelpUri = "https://x64.se/fullscreen/cmdlets/show-filemanager/")]
 [Alias("ffile")]
 [OutputType(typeof(string))]
-public sealed class ShowFileManagerCommand : FullscreenCommand {
+public sealed class ShowFileManagerCommand : RemoteTuiCommand {
     /// <summary>Initial literal file or directory path; LiteralPath is an alias. Defaults to the current
     /// filesystem location. A file path selects that file in its parent. Only FileSystem paths are
     /// accepted.</summary>
     [Parameter(Position = 0, ValueFromPipeline = true, ValueFromPipelineByPropertyName = true)]
-    [Alias("LiteralPath")]
+    [Alias("LiteralPath", "FullName", "PSPath")]
     [ValidateNotNullOrEmpty]
     public string? Path { get; set; }
 
@@ -59,6 +59,7 @@ public sealed class ShowFileManagerCommand : FullscreenCommand {
     /// <inheritdoc/>
     protected override void EndProcessing() {
         try {
+            if (RunOnTarget()) return;
             string path = SessionState.Path.CurrentFileSystemLocation.Path;
             if (Path is not null) {
                 path = SessionState.Path.GetUnresolvedProviderPathFromPSPath(Path, out var provider, out _);

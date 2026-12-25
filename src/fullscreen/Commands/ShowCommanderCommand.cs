@@ -8,17 +8,17 @@ namespace fullscreen.Commands;
 [Cmdlet(VerbsCommon.Show, "Commander", HelpUri = "https://x64.se/fullscreen/cmdlets/show-commander/")]
 [Alias("fmc")]
 [OutputType(typeof(string))]
-public sealed class ShowCommanderCommand : FullscreenCommand {
+public sealed class ShowCommanderCommand : RemoteTuiCommand {
     /// <summary>Initial literal FileSystem directory for the left pane. Defaults to the current location.
     /// Path is an alias. Native DirectoryInfo and PathInfo values are accepted.</summary>
-    [Parameter(Position = 0)]
-    [Alias("Path")]
+    [Parameter(Position = 0, ValueFromPipelineByPropertyName = true)]
+    [Alias("Path", "LiteralPath", "FullName", "PSPath")]
     [ValidateNotNullOrEmpty]
     public string? LeftPath { get; set; }
 
     /// <summary>Initial literal FileSystem directory for the right pane. Defaults to the left directory.
     /// Native DirectoryInfo and PathInfo values are accepted.</summary>
-    [Parameter(Position = 1)]
+    [Parameter(Position = 1, ValueFromPipelineByPropertyName = true)]
     [ValidateNotNullOrEmpty]
     public string? RightPath { get; set; }
 
@@ -36,9 +36,20 @@ public sealed class ShowCommanderCommand : FullscreenCommand {
     [Parameter]
     public SwitchParameter SetLocation { get; set; }
 
+    private int _records;
+
+    /// <inheritdoc/>
+    protected override void ProcessRecord() {
+        if (++_records > 1) {
+            ThrowTerminatingError(new ErrorRecord(new ArgumentException("Supply one pair of directories."),
+                "FullscreenCommanderMultiplePaths", ErrorCategory.InvalidArgument, LeftPath));
+        }
+    }
+
     /// <inheritdoc/>
     protected override void EndProcessing() {
         try {
+            if (RunOnTarget()) return;
             string left = ResolveDirectory(LeftPath ?? SessionState.Path.CurrentFileSystemLocation.Path);
             string right = ResolveDirectory(RightPath ?? left);
             if (IsRemoteHost) {

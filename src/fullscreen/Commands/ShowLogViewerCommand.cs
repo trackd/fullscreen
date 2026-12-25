@@ -6,17 +6,17 @@ namespace fullscreen.Commands;
 /// <summary>Browse and follow text or JSON log files in a fullscreen table.</summary>
 [Cmdlet(VerbsCommon.Show, "LogViewer", HelpUri = "https://x64.se/fullscreen/cmdlets/show-logviewer/", DefaultParameterSetName = "Path")]
 [Alias("flog")]
-public sealed class ShowLogViewerCommand : FullscreenCommand {
+public sealed class ShowLogViewerCommand : RemoteTuiCommand {
     /// <summary>One or more filesystem log paths, supporting PowerShell wildcards. Choose at most 64
     /// resolved files.</summary>
-    [Parameter(Mandatory = true, Position = 0, ParameterSetName = "Path", ValueFromPipeline = true)]
+    [Parameter(Mandatory = true, Position = 0, ParameterSetName = "Path", ValueFromPipeline = true, ValueFromPipelineByPropertyName = true)]
     [ValidateNotNullOrEmpty]
     public string[]? Path { get; set; }
 
     /// <summary>Exact filesystem paths without wildcard expansion; PSPath is an alias. With Follow, missing
     /// files are retried.</summary>
     [Parameter(Mandatory = true, ParameterSetName = "LiteralPath", ValueFromPipelineByPropertyName = true)]
-    [Alias("PSPath")]
+    [Alias("PSPath", "FullName")]
     [ValidateNotNullOrEmpty]
     public string[]? LiteralPath { get; set; }
 
@@ -53,6 +53,7 @@ public sealed class ShowLogViewerCommand : FullscreenCommand {
     private readonly List<(string Path, bool Literal)> _requested = [];
     /// <inheritdoc/>
     protected override void ProcessRecord() {
+        CheckPipelineTarget(Session, ComputerName, Credential, ConfigurationName);
         foreach (string path in LiteralPath ?? []) {
             _requested.Add((path, true));
         }
@@ -69,6 +70,7 @@ public sealed class ShowLogViewerCommand : FullscreenCommand {
         }
 
         try {
+            if (RunOnTarget((ParameterSetName, _requested.Select(item => item.Path).ToArray()))) return;
             var paths = new List<string>();
             foreach (var (requested, literal) in _requested) {
                 if (literal) {

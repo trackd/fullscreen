@@ -20,7 +20,9 @@ Opens a fullscreen Midnight Commander-inspired dual-pane file manager.
 ### __AllParameterSets
 
 ```
-Show-Commander [[-LeftPath] <string>] [[-RightPath] <string>] [-ShowHidden] [-PassThru] [-SetLocation] [-Theme <Object>] [-Minimal] [<CommonParameters>]
+Show-Commander [[-LeftPath] <string>] [[-RightPath] <string>] [-ShowHidden] [-PassThru] [-SetLocation] [-Theme <Object>] [-Minimal]
+ [-Session <PSSession>] [-ComputerName <string>] [-Credential <pscredential>]
+ [-ConfigurationName <string>] [<CommonParameters>]
 ```
 
 ## ALIASES
@@ -32,6 +34,8 @@ fmc
 Browse two independent directory panes with Tab, arrows or hjkl. F3 opens a text or Markdown viewer; F4 toggles minimal mode. F5/F6 copy or move to the opposite pane, F7 creates folders and F8 moves items to recoverable .fullscreen-trash folders. Delete permanently removes selected files or directory contents after confirmation, with Cancel focused by default. F9 also offers permanent delete; F10/Q closes the app. Right-click an item for a menu of these actions. Transfers never overwrite destinations. Unix copy preserves permission bits. File operations are confirmed in the UI. No shell commands are run. The default palette is classic blue; Theme can override it.
 
 Press F12 to toggle diagnostics.
+
+For a direct remote invocation, use Session or ComputerName from the local prompt. Both paths and SetLocation use the target session.
 
 For `fmc` inside `Enter-PSSession`, install fullscreen on both computers and run `fedit -Session $session` locally before entering. Both panes, transfers, trash and the selected paths use the remote filesystem.
 
@@ -60,6 +64,18 @@ Hide chrome and show dotfiles in both panes.
 
 ```powershell
 Show-Commander -Theme 'Dark Modern' -Minimal -ShowHidden
+```
+
+### Example 4: Use a remote target
+
+```powershell
+$session = New-PSSession -HostName server01 -UserName admin
+try {
+    [pscustomobject]@{ Session = $session; LeftPath = '/var/log'; RightPath = '/tmp' } | fmc
+}
+finally {
+    Remove-PSSession -Session $session
+}
 ```
 
 ## PARAMETERS
@@ -116,12 +132,15 @@ DefaultValue: ''
 SupportsWildcards: false
 Aliases:
 - Path
+- LiteralPath
+- FullName
+- PSPath
 ParameterSets:
 - Name: (All)
   Position: 0
   IsRequired: false
   ValueFromPipeline: false
-  ValueFromPipelineByPropertyName: false
+  ValueFromPipelineByPropertyName: true
   ValueFromRemainingArguments: false
 DontShow: false
 AcceptedValues: []
@@ -142,7 +161,7 @@ ParameterSets:
   Position: 1
   IsRequired: false
   ValueFromPipeline: false
-  ValueFromPipelineByPropertyName: false
+  ValueFromPipelineByPropertyName: true
   ValueFromRemainingArguments: false
 DontShow: false
 AcceptedValues: []
@@ -211,6 +230,90 @@ ParameterSets:
   IsRequired: false
   ValueFromPipeline: false
   ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
+```
+
+### -Session
+
+An open PowerShell session created over SSH or WinRM. Fullscreen must be available on both computers. The command renders locally and leaves the session open. Specify either Session or ComputerName.
+
+```yaml
+Type: System.Management.Automation.Runspaces.PSSession
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: true
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
+```
+
+### -ComputerName
+
+A WinRM target. Fullscreen creates a temporary PowerShell session and removes it when the command finishes. Specify either ComputerName or Session.
+
+```yaml
+Type: System.String
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: true
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
+```
+
+### -Credential
+
+Optional credential for ComputerName. The default is the current identity. Use Session for SSH authentication.
+
+```yaml
+Type: System.Management.Automation.PSCredential
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: true
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
+```
+
+### -ConfigurationName
+
+WinRM endpoint for ComputerName. Defaults to PowerShell.7. The endpoint must support the installed version of Fullscreen.
+
+```yaml
+Type: System.String
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: true
   ValueFromRemainingArguments: false
 DontShow: false
 AcceptedValues: []

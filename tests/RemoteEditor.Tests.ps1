@@ -69,6 +69,34 @@ Describe 'Remote editor session' -Skip:(-not $IsWindows) {
         $completion.CompletionMatches.CompletionText | Should -Contain 'Get-ChildItem'
     }
 
+    It 'resolves a direct file manager path on the remote side and releases its connection after an error' {
+        $missingPath = Join-Path $workspacePath 'missing'
+        $request = [pscustomobject]@{ FullName = $missingPath; Session = $remoteSession }
+        { $request | Show-FileManager -ErrorAction Stop } |
+            Should -Throw '*File or directory not found*'
+        $remoteSession.Availability | Should -Be 'Available'
+        Invoke-Command -Session $remoteSession -ScriptBlock {
+            @(Get-EventSubscriber -Force | Where-Object SourceIdentifier -like 'Fullscreen.Remote.*').Count
+        } | Should -Be 0
+    }
+
+    It 'binds a session and both panes from the same record' {
+        $request = [pscustomobject]@{
+            Session = $remoteSession
+            LeftPath = $workspacePath
+            RightPath = Join-Path $workspacePath 'missing'
+        }
+        { $request | Show-Commander -ErrorAction Stop } | Should -Throw '*existing FileSystem directory*'
+        $remoteSession.Availability | Should -Be 'Available'
+    }
+
+    It 'rejects conflicting targets and credentials without a computer name' {
+        { Show-Commander -Session $remoteSession -ComputerName server01 -ErrorAction Stop } |
+            Should -Throw '*either Session or ComputerName*'
+        { Show-LogViewer -Path 'missing.log' -Credential ([pscredential]::Empty) -ErrorAction Stop } |
+            Should -Throw '*require ComputerName*'
+    }
+
     It 'requires a local terminal connection for a remote file manager' {
         {
             Invoke-Command -Session $remoteSession -ArgumentList $workspacePath -ScriptBlock {
@@ -79,7 +107,7 @@ Describe 'Remote editor session' -Skip:(-not $IsWindows) {
     }
 
     It 'connects the installed alias without defining a remote function' {
-        Show-CodeEditor -Session $remoteSession
+        $remoteSession | Show-CodeEditor -ErrorAction Stop
         Show-CodeEditor -Session $remoteSession
         $remoteCommand = Invoke-Command -Session $remoteSession -ScriptBlock {
             $alias = Get-Command fedit

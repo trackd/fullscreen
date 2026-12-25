@@ -1,9 +1,21 @@
 using System.Collections;
 using System.Management.Automation;
+using System.Management.Automation.Remoting;
 using System.Management.Automation.Language;
 using fullscreen.Themes;
 
 namespace fullscreen.Commands;
+
+// PSRP serializes caller-supplied script blocks as strings.
+internal sealed class RemoteScriptBlockAttribute : ArgumentTransformationAttribute {
+    public override object Transform(EngineIntrinsics engineIntrinsics, object inputData) {
+        object value = inputData is PSObject wrapped ? wrapped.BaseObject : inputData;
+        if (value is string script && engineIntrinsics.SessionState.PSVariable.GetValue("PSSenderInfo") is PSSenderInfo) {
+            return ScriptBlock.Create(script);
+        }
+        return inputData;
+    }
+}
 
 /// <summary>Accepts a credential's password wherever a sudo SecureString is expected.</summary>
 public sealed class SudoPasswordTransformationAttribute : ArgumentTransformationAttribute {
