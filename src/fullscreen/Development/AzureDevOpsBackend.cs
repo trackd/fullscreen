@@ -504,7 +504,7 @@ public sealed partial class AzureDevOpsBackend : IDeveloperBackend, IDisposable 
     }
 
     private static string Plain(string text) =>
-        WebUtility.HtmlDecode(Regex.Replace(text, "<[^>]*>", " ", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100)));
+        WebUtility.HtmlDecode(Regex.Replace(text, "<[^>]*>", " ", RegexOptions.NonBacktracking));
     /// <inheritdoc cref="fullscreen.Development.IDeveloperBackend.Operations"/>
     public DeveloperOperation[] Operations(int view, DeveloperItem? item) {
         if (view == 4) {

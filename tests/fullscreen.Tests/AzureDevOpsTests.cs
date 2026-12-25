@@ -13,6 +13,14 @@ namespace fullscreen.Tests;
 [DoNotParallelize]
 public sealed class AzureDevOpsTests {
     [TestMethod]
+    public void WorkItemTextHandlesUnclosedTagsAndPreservesReadableContent() {
+        string malformed = string.Concat(Enumerable.Repeat("<script>", 25000)) + "Visible";
+        Assert.AreEqual("Visible", DeveloperApp.WorkItemText(malformed));
+        string html = "<STYLE>hidden</STYLE><script>hidden\ntext</script><li>One &amp; two</li><li>Three\t items</li>";
+        Assert.AreEqual("• One & two\n\n• Three items", DeveloperApp.WorkItemText(html));
+    }
+
+    [TestMethod]
     public async Task BoardLevelDefaultsToRequirementsAndExplicitPortfolioSelectionUsesItsOwnMappings() {
         var client = new FixtureClient {
             Response = path => path.Contains("/boards?", StringComparison.Ordinal)

@@ -389,15 +389,16 @@ public sealed partial class DeveloperApp {
         dialog.Show();
     }
 
-    private static string WorkItemText(string text) {
-        const RegexOptions options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
-        text = Regex.Replace(text, @"<(script|style)\b[^>]*>.*?</\1\s*>", " ", options | RegexOptions.Singleline, TimeSpan.FromMilliseconds(50));
-        text = Regex.Replace(text, @"<\s*li\b[^>]*>", "\n• ", options, TimeSpan.FromMilliseconds(50));
-        text = Regex.Replace(text, @"<\s*(?:br|p|div|h[1-6]|tr)\b[^>]*>|<\s*/(?:p|div|li|h[1-6]|tr|table)\s*>", "\n", options, TimeSpan.FromMilliseconds(50));
-        text = Regex.Replace(text, "<[^>]*>", " ", options, TimeSpan.FromMilliseconds(50));
+    internal static string WorkItemText(string text) {
+        // A missing closing tag must not make the regex engine rescan the rest of the field for every opening tag.
+        const RegexOptions options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking;
+        text = Regex.Replace(text, @"<script\b[^>]*>.*?</script\s*>|<style\b[^>]*>.*?</style\s*>", " ", options | RegexOptions.Singleline);
+        text = Regex.Replace(text, @"<\s*li\b[^>]*>", "\n• ", options);
+        text = Regex.Replace(text, @"<\s*(?:br|p|div|h[1-6]|tr)\b[^>]*>|<\s*/(?:p|div|li|h[1-6]|tr|table)\s*>", "\n", options);
+        text = Regex.Replace(text, "<[^>]*>", " ", options);
         text = System.Net.WebUtility.HtmlDecode(text);
         var lines = text.Replace("\r", "", StringComparison.Ordinal).Split('\n')
-            .Select(line => Regex.Replace(line, @"[ \t]+", " ", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(50)).Trim())
+            .Select(line => Regex.Replace(line, @"[ \t]+", " ", RegexOptions.NonBacktracking).Trim())
             .ToArray();
         return string.Join("\n", lines).Trim();
     }
