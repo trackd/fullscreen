@@ -11,7 +11,9 @@ internal sealed class OwnedSession : IDisposable {
         using var shell = PowerShell.Create(RunspaceMode.CurrentRunspace);
         shell.AddCommand("Microsoft.PowerShell.Core\\New-PSSession")
             .AddParameters(RemoteSessionOptions.Build(computerName, credential, configurationName ?? "PowerShell.7"));
-        Session = shell.Invoke<PSSession>().Single();
+        var sessions = shell.Invoke<PSSession>();
+        if (shell.HadErrors) throw shell.Streams.Error[0].Exception;
+        Session = sessions.Single();
     }
 
     public void Dispose() {

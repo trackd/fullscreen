@@ -24,14 +24,17 @@ internal sealed class RemoteFileSystem(RemoteSessionTransport transport, char se
         return path[..index];
     }
 
-    internal string Resolve(string directory, string path) {
-        if (separator == '\\') {
-            path = path.Replace('/', '\\');
-            if (path.StartsWith('\\') && !path.StartsWith(@"\\", StringComparison.Ordinal)
-                && directory.Length > 1 && directory[1] == ':') {
-                return directory[..2] + path;
-            }
+    internal static string QualifyWindowsPath(string directory, string path) {
+        path = path.Replace('/', '\\');
+        if (path.StartsWith('\\') && !path.StartsWith(@"\\", StringComparison.Ordinal)
+            && directory.Length > 1 && directory[1] == ':') {
+            return directory[..2] + path;
         }
+        return path;
+    }
+
+    internal string Resolve(string directory, string path) {
+        if (separator == '\\') path = QualifyWindowsPath(directory, path);
         if (path == "~") return Home;
         if (path.StartsWith("~/", StringComparison.Ordinal) || path.StartsWith("~\\", StringComparison.Ordinal)) {
             return Home.TrimEnd(separator) + separator + path[2..];

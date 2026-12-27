@@ -24,7 +24,7 @@ public static class PowerShellObjectViews {
         MaxDepth = 256
     };
     private sealed record ColumnKey(string Label, string Expression, DisplayEntryValueType Kind, string? Format);
-    private sealed record Column(int Index, string Label, PSPropertyExpression Expression, string? Format);
+    private sealed record Column(int Index, string Label, PSPropertyExpression? Expression, string? Format);
     /// <summary>Uses PowerShell formatting to build a display table for the supplied objects.</summary>
     /// <param name="objects">The original PowerShell objects retained by the view.</param>
     /// <param name="property">The property names to display, or null to use PowerShell formatting defaults.
@@ -69,7 +69,12 @@ public static class PowerShellObjectViews {
                 unique = $"{label} ({suffix++})";
             }
 
-            var accessor = kind == DisplayEntryValueType.ScriptBlock ? new PSPropertyExpression(ScriptBlock.Create(expression)) : new PSPropertyExpression(expression);
+            // The identity expression needs no PowerShell runspace on a remote UI worker.
+            var accessor = kind switch {
+                DisplayEntryValueType.ScriptBlock when expression == "$_" => null,
+                DisplayEntryValueType.ScriptBlock => new PSPropertyExpression(ScriptBlock.Create(expression)),
+                _ => new PSPropertyExpression(expression)
+            };
             var column = new Column(labels.Count, label, accessor, format);
             labels.Add(unique);
             widths.Add(width);
@@ -144,17 +149,16 @@ public static class PowerShellObjectViews {
             var values = new object?[labels.Count];
             foreach (var column in plans[index]) {
                 try {
-                    var results = column.Expression.GetValues(item);
-                    if (results.Count == 0) {
-                        continue;
+                    object? value = item.BaseObject;
+                    if (column.Expression is not null) {
+                        var results = column.Expression.GetValues(item);
+                        if (results.Count == 0) continue;
+                        if (results[0].Exception is not null) {
+                            cells[column.Index] = "<property error>";
+                            continue;
+                        }
+                        value = results[0].Result;
                     }
-
-                    if (results[0].Exception is not null) {
-                        cells[column.Index] = "<property error>";
-                        continue;
-                    }
-
-                    object? value = results[0].Result;
                     values[column.Index] = value is PSObject ps ? ps.BaseObject : value;
                     string display = column.Format is { Length: > 0 } format ? string.Format(CultureInfo.CurrentCulture, "{0:" + format +
                         "}", values[column.Index]) : value?.ToString() ?? "null";

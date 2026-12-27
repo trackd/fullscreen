@@ -30,8 +30,9 @@ internal sealed class RemoteEditorStore : IDisposable {
     }
 
     internal string Combine(string directory, string path) {
-        bool absolute = path.StartsWith('~') || (Separator == '/' ? path.StartsWith('/') :
-            path.StartsWith('\\') || path.StartsWith('/') || (path.Length >= 3 && char.IsLetter(path[0]) && path[1] == ':' && path[2] is '\\' or '/'));
+        if (Separator == '\\') path = RemoteFileSystem.QualifyWindowsPath(directory, path);
+        bool absolute = path.StartsWith('~') || path.StartsWith(Separator) ||
+            (Separator == '\\' && path.Length >= 3 && char.IsLetter(path[0]) && path[1] == ':' && path[2] == '\\');
         return absolute ? path : directory.TrimEnd(Separator) + Separator + path;
     }
 

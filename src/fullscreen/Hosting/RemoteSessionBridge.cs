@@ -25,6 +25,7 @@ internal sealed class RemoteSessionBridge : IDisposable {
     private readonly Runspace _runspace;
     private readonly string _eventName = "Fullscreen.Remote." + Guid.NewGuid().ToString("N");
     private readonly CancellationTokenSource _stop = new();
+    private int _disposed;
     private readonly object _invocationLock = new();
     private Guid _activeId;
     private CancellationTokenSource? _active;
@@ -229,6 +230,7 @@ internal sealed class RemoteSessionBridge : IDisposable {
     }
 
     public void Dispose() {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         if (Clients.Remove(_runspace) && _runspace.RunspaceStateInfo.State == RunspaceState.Opened &&
             _runspace.RunspaceAvailability == RunspaceAvailability.Available) {
             using var transport = new RemoteSessionTransport(_runspace);

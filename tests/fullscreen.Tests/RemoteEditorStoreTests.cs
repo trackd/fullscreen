@@ -2,6 +2,7 @@ using System.Management.Automation.Remoting;
 using System.Management.Automation.Runspaces;
 using fullscreen.Commands;
 using fullscreen.Editing;
+using fullscreen.Hosting;
 
 namespace fullscreen.Tests;
 
@@ -32,6 +33,15 @@ public sealed class RemoteEditorStoreTests {
     }
 
     [TestMethod]
+    public void ClosingTheRunspaceBeforeDisposingTheBridgeIsSafe() {
+        using var runspace = CreateEditorRunspace();
+        runspace.Open();
+        using var bridge = RemoteSessionBridge.Connect(runspace, CancellationToken.None);
+        Assert.IsNotNull(bridge);
+        runspace.Close();
+    }
+
+    [TestMethod]
     public async Task RemoteDocumentSavesAndDetectsConcurrentChanges() {
         string directory = Directory.CreateTempSubdirectory("fullscreen-remote-editor-").FullName;
         using var runspace = CreateEditorRunspace();
@@ -40,9 +50,11 @@ public sealed class RemoteEditorStoreTests {
             string path = Path.Combine(directory, "example.txt");
             await File.WriteAllTextAsync(path, "original");
             using var store = new RemoteEditorStore(runspace);
+            await store.ResolveWorkspaceAsync(directory, CancellationToken.None);
             var document = await EditorDocument.OpenRemoteAsync(store, path, CancellationToken.None);
             Assert.AreEqual("original", document.Text);
-            document = await document.SaveAsync("first", path, CancellationToken.None);
+            string savePath = OperatingSystem.IsWindows() ? Path.Combine(directory, "EXAMPLE.txt") : path;
+            document = await document.SaveAsync("first", savePath, CancellationToken.None);
             Assert.AreEqual("first", await File.ReadAllTextAsync(path));
             Assert.IsNotNull(document.RecoveryPath);
             Assert.AreEqual("original", await File.ReadAllTextAsync(document.RecoveryPath));
@@ -113,6 +125,14 @@ public sealed class RemoteEditorStoreTests {
             await File.WriteAllTextAsync(Path.Combine(child, "sample.ps1"), "Get-Process");
             using var store = new RemoteEditorStore(runspace);
             string resolved = await store.ResolveWorkspaceAsync(directory, CancellationToken.None);
+            if (OperatingSystem.IsWindows()) {
+                Assert.AreEqual(@"D:\logs\a.ps1", store.Combine(@"D:\repo", @"\logs\a.ps1"));
+                Assert.AreEqual(@"D:\logs\a.ps1", store.Combine(@"D:\repo", "/logs/a.ps1"));
+                Assert.AreEqual(@"\\server\share\a.ps1", store.Combine(@"D:\repo", @"\\server\share\a.ps1"));
+            }
+            else {
+                Assert.AreEqual("/logs/a.ps1", store.Combine("/repo", "/logs/a.ps1"));
+            }
             var (workspace, file) = await store.OpenPathAsync(store.Combine(resolved, "."), CancellationToken.None);
             Assert.AreEqual(resolved, workspace);
             Assert.IsNull(file);

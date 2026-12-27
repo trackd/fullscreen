@@ -11,6 +11,19 @@ namespace fullscreen.Tests;
 [DoNotParallelize]
 public sealed class NativeControlTests {
     [TestMethod]
+    [DataRow("Code")]
+    [DataRow("TextMate")]
+    public void RemoteCodeControlsDisableLocalMarkdownImages(string type) {
+        var document = new TuiDocument {
+            Root = new TuiNode { Id = "code", Type = type, Text = "![Image](file:///image.png)" }
+        };
+        using var remote = new CustomTuiApp(document, null, null, null, 250, false, null, remote: true, CancellationToken.None);
+        using var local = new CustomTuiApp(document);
+        Assert.IsFalse(Assert.IsInstanceOfType<Files.TextMatePreview>(remote.Controls["code"]).AllowLocalImages);
+        Assert.IsTrue(Assert.IsInstanceOfType<Files.TextMatePreview>(local.Controls["code"]).AllowLocalImages);
+    }
+
+    [TestMethod]
     public async Task ScrollableCardsKeepMultipleExpansionStatesAndRevealLowerCards() {
         var document = new TuiDocument {
             Root = new TuiNode {

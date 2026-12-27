@@ -60,7 +60,7 @@ public sealed class EditorDocument {
         }
         if (_remoteStore is not null) {
             var target = _remoteSnapshot;
-            if (target is null || !string.Equals(path, Path, StringComparison.Ordinal)) {
+            if (target is null || !_remoteStore.PathComparer.Equals(path, Path)) {
                 target = await _remoteStore.OpenAsync(path, token).ConfigureAwait(false);
                 if (target.Exists) throw new IOException("Save as cannot overwrite an existing file.");
             }

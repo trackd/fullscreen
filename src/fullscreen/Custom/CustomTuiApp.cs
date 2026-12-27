@@ -260,7 +260,10 @@ public sealed partial class CustomTuiApp : IFullscreenApp {
                     break;
                 case "Code":
                 case "TextMate":
-                    control = new CodeControl(text, node.Language ?? "markdown", forced: node.Language is not null) { PreferTextMate = true };
+                    control = new CodeControl(text, node.Language ?? "markdown", forced: node.Language is not null) {
+                        PreferTextMate = true,
+                        AllowLocalImages = !_remote
+                    };
                     break;
                 case "Markdown":
                     string baseDirectory = _remote ? "" : string.IsNullOrEmpty(node.BaseDirectory) ? _directory : ImagePath(node.BaseDirectory);
