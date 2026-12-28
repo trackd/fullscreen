@@ -16,6 +16,16 @@ namespace fullscreen.Tests;
 [TestClass]
 public sealed class ObjectNavigationTests {
     [TestMethod]
+    public async Task RemoteScalarRowsPreserveDisplayAndSortValuesWithoutARunspace() {
+        var model = await Task.Run(() => {
+            Assert.IsNull(Runspace.DefaultRunspace);
+            return PowerShellObjectViews.Format([PSObject.AsPSObject(1), PSObject.AsPSObject(2), PSObject.AsPSObject(3)]);
+        });
+        CollectionAssert.AreEqual(new[] { "1", "2", "3" }, model.Rows.Select(row => row.Cells[0]).ToArray());
+        CollectionAssert.AreEqual(new object[] { 1, 2, 3 }, model.Rows.Select(row => row.Values[0]).ToArray());
+    }
+
+    [TestMethod]
     [DoNotParallelize]
     public async Task EnterBrowsesNestedCollectionsInMainViewWhileDetailsAndBackRemainSeparate() {
         using var runspace = RunspaceFactory.CreateRunspace(InitialSessionState.CreateDefault2());

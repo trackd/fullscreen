@@ -3,7 +3,7 @@ using fullscreen.Custom;
 
 namespace fullscreen.Commands;
 /// <summary>Load and validate a saved TUI definition as native PowerShell data.</summary>
-[Cmdlet(VerbsData.Import, "TuiDefinition")]
+[Cmdlet(VerbsData.Import, "TuiDefinition", HelpUri = "https://x64.se/fullscreen/cmdlets/import-tuidefinition/")]
 [OutputType(typeof(PSObject))]
 public sealed class ImportTuiDefinitionCommand : TuiDefinitionCommand {
     /// <summary>Literal local FileSystem path. LiteralPath and FullName are aliases. Accepts pipeline input

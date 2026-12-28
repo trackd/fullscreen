@@ -1,7 +1,7 @@
 ---
 document type: cmdlet
 external help file: fullscreen.dll-Help.xml
-HelpUri: ''
+HelpUri: https://x64.se/fullscreen/cmdlets/get-tuicontrol/
 Locale: en-US
 Module Name: fullscreen
 ms.date: 10-25-2026

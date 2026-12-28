@@ -82,6 +82,50 @@ public sealed class GpuCounterTests {
     }
 
     [TestMethod]
+    public async Task GpuSelectionKeepsAdapterHistoryWhenOrderChanges() {
+        var frame = new CollectorFrame { GpuCount = 2, CapturedAt = DateTimeOffset.UnixEpoch };
+        frame.Gpus[0] = new("Intel", "i915", 10, 1UL << 30, null, null) { Id = "intel" };
+        frame.Gpus[1] = new("NVIDIA", "NVML", 80, 5UL << 30, 12UL << 30, 65) { Id = "nvidia" };
+        var surface = new MonitorSurface { View = MonitorView.Gpu };
+        surface.SetFrame(frame);
+        await using var ui = new DesignerUxTests.UiSession(surface, () => { }, 130, 29);
+        ui.App.Focus(surface);
+        ui.Key(TerminalKey.Down, () => ui.Output.Contains("Temperature", StringComparison.Ordinal));
+        var history = surface.SelectedGpuMemoryHistory;
+        (frame.Gpus[0], frame.Gpus[1]) = (frame.Gpus[1], frame.Gpus[0]);
+        frame.CapturedAt = frame.CapturedAt.AddSeconds(1);
+        frame.Gpus[0] = frame.Gpus[0] with { Provider = "NVML + sensors", Utilization = 30, UsedMemory = 2UL << 30 };
+        surface.SetFrame(frame);
+        ui.Tick();
+        Assert.AreSame(history, surface.SelectedGpuMemoryHistory);
+        Assert.Contains("Temperature", ui.Output);
+        Assert.Contains("5.0 GiB", ui.Output);
+        Assert.DoesNotContain("6.0 GiB", ui.Output);
+    }
+
+    [TestMethod]
+    public async Task GpuTableKeepsTheSelectedAdapterVisibleAfterReordering() {
+        var frame = new CollectorFrame { GpuCount = 32, Gpus = new GpuRow[32], CapturedAt = DateTimeOffset.UnixEpoch };
+        for (int i = 0; i < frame.GpuCount; i++) {
+            frame.Gpus[i] = new("Adapter-" + i, "provider", i, null, null, null) { Id = "id-" + i };
+        }
+        var surface = new MonitorSurface { View = MonitorView.Gpu };
+        surface.ConfigureDetailColumns(null, null, [GpuColumn.Device, GpuColumn.Utilization], null);
+        surface.SetFrame(frame);
+        await using var ui = new DesignerUxTests.UiSession(surface, () => { }, 100, 24);
+        ui.App.Focus(surface);
+        bool IsVisible(string name) => Enumerable.Range(0, 24).Any(row => ui.ScreenLine(row).Contains(name, StringComparison.Ordinal));
+        ui.Key(TerminalKey.End, () => IsVisible("Adapter-31"));
+        (frame.Gpus[0], frame.Gpus[31]) = (frame.Gpus[31], frame.Gpus[0]);
+        frame.CapturedAt = frame.CapturedAt.AddSeconds(1);
+        surface.SetFrame(frame);
+        surface.Refresh();
+        ui.Tick();
+        Assert.IsTrue(IsVisible("Adapter-31"));
+        Assert.IsTrue(IsVisible("Adapter-1"));
+    }
+
+    [TestMethod]
     public async Task GpuColumnsScrollToNewCountersAndFilterTheirNumericValues() {
         var frame = new CollectorFrame { GpuCount = 1, Capabilities = CollectorCapabilities.DeviceGraphics };
         frame.Gpus[0] = new("counter-fixture", "provider", 78, null, null, null) {

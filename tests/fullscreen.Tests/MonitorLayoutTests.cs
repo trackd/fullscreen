@@ -42,7 +42,7 @@ public sealed partial class MonitorLayoutTests {
         var surface = new MonitorSurface { View = view, MinHeight = 44, MaxHeight = 44 };
         var frame = new CollectorFrame { CapturedAt = DateTimeOffset.UnixEpoch, GpuCount = 1, NetworkCount = 1, Gpus = new GpuRow[10] };
         for (int i = 0; i < 10; i++) {
-            frame.Gpus[i] = new("fixture" + i, "test", 40, 1024, 2048, 55);
+            frame.Gpus[i] = new("fixture" + i, "test", 40, 1024, 2048, null);
             frame.Networks[i] = new("id" + i, "fixture" + i, 1024, 512, 0, 0, 0, 1000000);
         }
         surface.SetFrame(frame);
@@ -58,6 +58,72 @@ public sealed partial class MonitorLayoutTests {
         int crowdedHeight = crowded.EnumerateVisualsDepthFirst().OfType<BuiltInTrend>().First(plot => plot.Bounds.Width > 0).Bounds.Height;
         Assert.IsLessThan(sparseHeight, crowdedHeight, "More devices must reserve space for the table.");
         Assert.Contains("fixture9", snapshot, "Resizing graphs must leave all ten device rows visible.");
+    }
+
+    [TestMethod]
+    [DataRow(35, 12, 0)]
+    [DataRow(76, 20, 2)]
+    [DataRow(76, 25, 6)]
+    [DataRow(91, 29, 6)]
+    public void GpuLayoutKeepsDeviceVisibleAtSmallSizes(int width, int height, int expectedPlots) {
+        var surface = new MonitorSurface { View = MonitorView.Gpu, MinHeight = height, MaxHeight = height };
+        var frame = new CollectorFrame { GpuCount = 1, CapturedAt = DateTimeOffset.UnixEpoch };
+        frame.Gpus[0] = new("Iris Xe", "fixture", 42, 1UL << 30, null, 62) {
+            PowerWatts = 21, PowerScope = "GPU/SoC", Activity = new(Render: 42, Video: 21)
+        };
+        surface.SetFrame(frame);
+        string text = string.Join('\n', VisualSnapshotRenderer.Render(surface, width, height).ToMarkupLines());
+        Assert.Contains("Iris Xe", text);
+        var plots = surface.EnumerateVisualsDepthFirst().OfType<BuiltInTrend>().Where(p => p.Bounds.Width > 0).ToArray();
+        Assert.HasCount(expectedPlots, plots);
+        Assert.IsTrue(plots.All(p => p.Bounds.Right <= width && p.Bounds.Bottom < height - 1));
+        if (expectedPlots == 6) {
+            Assert.Contains("GPU/SoC", text);
+        }
+    }
+
+    [TestMethod]
+    public void GpuSensorsShareASecondRowAndKeepTheirSlotsDuringMissingSamples() {
+        var surface = new MonitorSurface { View = MonitorView.Gpu, MinHeight = 29, MaxHeight = 29 };
+        var frame = new CollectorFrame { GpuCount = 1, CapturedAt = DateTimeOffset.UnixEpoch };
+        frame.Gpus[0] = new("RTX", "NVML", 73, 5UL << 30, 12UL << 30, 69) {
+            PowerWatts = 142, PowerScope = "GPU", Activity = new(Decode: 14, Encode: 0)
+        };
+        surface.SetFrame(frame);
+        frame.CapturedAt = frame.CapturedAt.AddSeconds(1);
+        frame.Gpus[0] = frame.Gpus[0] with { Temperature = null };
+        surface.SetFrame(frame);
+        string text = Markup().Replace(string.Join('\n', VisualSnapshotRenderer.Render(surface, 130, 29).ToMarkupLines()), "");
+        var plots = surface.EnumerateVisualsDepthFirst().OfType<BuiltInTrend>().Where(p => p.Bounds.Width > 0).ToArray();
+        Assert.HasCount(6, plots);
+        Assert.AreEqual(plots[0].Bounds.Y, plots[1].Bounds.Y);
+        Assert.IsGreaterThan(plots[0].Bounds.Bottom, plots[2].Bounds.Y);
+        Assert.IsTrue(plots.Skip(2).All(p => p.Bounds.Y == plots[2].Bounds.Y && p.Bounds.Width < plots[0].Bounds.Width));
+        Assert.Contains("Temperature", text);
+        Assert.Contains("Power · GPU", text);
+        Assert.Contains("Decode", text);
+        Assert.Contains("Encode", text);
+        Assert.DoesNotContain("ClockMHz", text);
+    }
+
+    [TestMethod]
+    public void GpuWithoutMemoryUsesFullWidthActivityAndVirtualAdapterHasNoFakeCapacity() {
+        var surface = new MonitorSurface { View = MonitorView.Gpu, MinHeight = 29, MaxHeight = 29 };
+        var frame = new CollectorFrame { GpuCount = 1, CapturedAt = DateTimeOffset.UnixEpoch };
+        frame.Gpus[0] = new("Iris Xe", "i915", 42, null, null, null) {
+            Activity = new(Render: 42, Video: 21, Copy: 3, VideoEnhance: 0)
+        };
+        surface.SetFrame(frame);
+        VisualSnapshotRenderer.Render(surface, 130, 29);
+        var plots = surface.EnumerateVisualsDepthFirst().OfType<BuiltInTrend>().Where(p => p.Bounds.Width > 0).ToArray();
+        Assert.HasCount(5, plots);
+        Assert.IsGreaterThan(100, plots[0].Bounds.Width);
+        frame.Gpus[0] = new("Virtual display", "Hyper-V", null, null, null, null);
+        surface.SetFrame(frame);
+        string text = string.Join('\n', VisualSnapshotRenderer.Render(surface, 130, 29).ToMarkupLines());
+        Assert.DoesNotContain("1.0 B", text);
+        Assert.DoesNotContain("Video enhance", text);
+        Assert.Contains("Virtual display", text);
     }
 
     [TestMethod]

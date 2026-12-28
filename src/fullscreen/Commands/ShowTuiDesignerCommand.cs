@@ -4,7 +4,7 @@ using fullscreen.Hosting;
 
 namespace fullscreen.Commands;
 /// <summary>Design a custom fullscreen TUI with a live visual preview.</summary>
-[Cmdlet(VerbsCommon.Show, "TuiDesigner")]
+[Cmdlet(VerbsCommon.Show, "TuiDesigner", HelpUri = "https://x64.se/fullscreen/cmdlets/show-tuidesigner/")]
 [Alias("fdesign")]
 [OutputType(typeof(PSObject))]
 public sealed class ShowTuiDesignerCommand : CustomTuiCommand {

@@ -4,7 +4,7 @@ using fullscreen.Custom;
 
 namespace fullscreen.Commands;
 /// <summary>Create or validate a TUI definition as native PowerShell data.</summary>
-[Cmdlet(VerbsCommon.New, "TuiDefinition", DefaultParameterSetName = "Parts")]
+[Cmdlet(VerbsCommon.New, "TuiDefinition", HelpUri = "https://x64.se/fullscreen/cmdlets/new-tuidefinition/", DefaultParameterSetName = "Parts")]
 [OutputType(typeof(PSObject))]
 public sealed class NewTuiDefinitionCommand : TuiDefinitionCommand {
     /// <summary>Application title, up to 512 characters. Defaults to My application.</summary>

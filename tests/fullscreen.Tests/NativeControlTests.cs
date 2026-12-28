@@ -1,4 +1,5 @@
 using System.Collections;
+using fullscreen.Commands;
 using fullscreen.Custom;
 using XenoAtom.Terminal;
 using XenoAtom.Terminal.UI;
@@ -10,6 +11,36 @@ namespace fullscreen.Tests;
 [TestClass]
 [DoNotParallelize]
 public sealed class NativeControlTests {
+    [TestMethod]
+    [DataRow("FileBrowser")]
+    [DataRow("Image")]
+    [DataRow("Markdown")]
+    public void RemoteLayoutsRejectClientFileControlsBeforeOpeningTheHost(string type) {
+        var document = new TuiDocument {
+            Root = new TuiNode {
+                Id = "root", Type = "VStack",
+                Children = [new TuiNode { Id = "file", Type = type, Path = "local.txt" }]
+            }
+        };
+        var options = new Hashtable { ["Document"] = document.ToJson() };
+        var error = Assert.ThrowsExactly<ArgumentException>(() =>
+            InvokeTuiCommand.RunRemote(null!, options, new(), null!, false, CancellationToken.None));
+        Assert.Contains("requires a local TUI host", error.Message);
+    }
+
+    [TestMethod]
+    [DataRow("Code")]
+    [DataRow("TextMate")]
+    public void RemoteCodeControlsDisableLocalMarkdownImages(string type) {
+        var document = new TuiDocument {
+            Root = new TuiNode { Id = "code", Type = type, Text = "![Image](file:///image.png)" }
+        };
+        using var remote = new CustomTuiApp(document, null, null, null, 250, false, null, remote: true, CancellationToken.None);
+        using var local = new CustomTuiApp(document);
+        Assert.IsFalse(Assert.IsInstanceOfType<Files.TextMatePreview>(remote.Controls["code"]).AllowLocalImages);
+        Assert.IsTrue(Assert.IsInstanceOfType<Files.TextMatePreview>(local.Controls["code"]).AllowLocalImages);
+    }
+
     [TestMethod]
     public async Task ScrollableCardsKeepMultipleExpansionStatesAndRevealLowerCards() {
         var document = new TuiDocument {

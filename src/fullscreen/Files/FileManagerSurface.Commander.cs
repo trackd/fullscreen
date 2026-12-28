@@ -9,7 +9,7 @@ public sealed partial class FileManagerSurface {
             return;
         }
 
-        destination = Path.GetFullPath(destination);
+        if (Remote is null) destination = Path.GetFullPath(destination);
         var operation = new FileOperation(
             move ? FileOperationKind.Move : FileOperationKind.Copy,
             paths,

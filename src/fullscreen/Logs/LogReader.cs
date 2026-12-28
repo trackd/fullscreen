@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading.Channels;
 using fullscreen.Tables;
+using fullscreen.Hosting;
 
 namespace fullscreen.Logs;
 /// <summary>Orders log severity levels for display and filtering.</summary>
@@ -227,6 +228,27 @@ public sealed class LogReader : IDisposable {
     /// <param name="pollMilliseconds">The delay in milliseconds between log polling attempts.</param>
     public LogReader(string[] paths, bool follow, int maximumCount, int pollMilliseconds) {
         _worker = Task.Run(() => Run(paths, follow, maximumCount, pollMilliseconds));
+    }
+
+    internal LogReader(RemoteSessionTransport transport, int pollMilliseconds) {
+        _worker = Task.Run(async () => {
+            try {
+                while (!_stop.IsCancellationRequested) {
+                    var result = await transport.InvokeActionAsync(new(), _stop.Token).ConfigureAwait(false);
+                    if (result is null) {
+                        await Task.Delay(pollMilliseconds, _stop.Token).ConfigureAwait(false);
+                        continue;
+                    }
+                    if (result is not string json) throw new InvalidDataException("Invalid remote log batch.");
+                    if (json.Length == 0) break;
+                    var batch = JsonSerializer.Deserialize<LogBatch>(json) ?? throw new InvalidDataException("Invalid remote log batch.");
+                    await _batches.Writer.WriteAsync(batch, _stop.Token).ConfigureAwait(false);
+                }
+            }
+            catch (OperationCanceledException) when (_stop.IsCancellationRequested) { }
+            catch (Exception error) { _batches.Writer.TryWrite(new([], error.Message)); }
+            finally { _batches.Writer.TryComplete(); }
+        });
     }
 
     private sealed class Source(string path) {

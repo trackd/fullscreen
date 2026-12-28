@@ -1,19 +1,21 @@
 using System.Management.Automation;
+using System.Collections;
+using System.Text.Json;
+using fullscreen.Themes;
 using fullscreen.Charts;
 using fullscreen.Hosting;
 
 namespace fullscreen.Commands;
 /// <summary>Charts pipeline objects interactively and lets you change fields and graph types.</summary>
-[Cmdlet(VerbsData.Out, "Chart", DefaultParameterSetName = "Objects")]
+[Cmdlet(VerbsData.Out, "Chart", HelpUri = "https://x64.se/fullscreen/cmdlets/out-chart/", DefaultParameterSetName = "Objects")]
 [OutputType(typeof(PSObject))]
-public sealed class OutChartCommand : FullscreenCommand {
+public sealed class OutChartCommand : RemoteDataCommand {
     private readonly List<PSObject> _objects = [];
     private readonly List<PSObject> _nodes = [];
     private readonly List<PSObject> _edges = [];
     private bool _explicitNodes;
     private bool _explicitEdges;
     private bool _diagramCollected;
-    private ScriptBlock? _boundedRefresh;
     /// <summary>Select Auto, Sixel, Native or Regis. DRCS chart rendering is disabled. Regis is an
     /// experimental, explicitly selected Contour vector backend; Area, Histogram, BoxPlot, ColumnLine and radial kinds use cell
     /// fallback. Auto continues to select Sixel with cell fallback.</summary>
@@ -187,6 +189,7 @@ public sealed class OutChartCommand : FullscreenCommand {
     /// failure pauses refresh and preserves the previous snapshot.</summary>
     [Parameter]
     [ValidateNotNull]
+    [RemoteScriptBlock]
     public ScriptBlock? Refresh { get; set; }
 
     /// <summary>Milliseconds between refreshes, from 100 to 60000.</summary>
@@ -201,15 +204,7 @@ public sealed class OutChartCommand : FullscreenCommand {
     public string? Configuration { get; set; }
 
     private PSObject[] ReadRefresh() {
-        PipelineStopToken.ThrowIfCancellationRequested();
-        // Invoke the supplied block itself so closures remain intact. Stop the
-        // producer after one excess non-null object rather than collecting all output.
-        var reader = _boundedRefresh ??= ScriptBlock.Create("""
-            param([scriptblock]$FullscreenRefreshSource, [int]$FullscreenRefreshLimit)
-            & $FullscreenRefreshSource | Microsoft.PowerShell.Core\Where-Object { $null -ne $_ } |
-                Microsoft.PowerShell.Utility\Select-Object -First $FullscreenRefreshLimit
-            """);
-        var objects = reader.Invoke(Refresh!, MaximumCount + 1).ToArray();
+        var objects = ReadBoundedInput(Refresh!, MaximumCount);
         if (objects.Length > MaximumCount) {
             throw new InvalidOperationException("Refresh input exceeds MaximumCount.");
         }
@@ -266,8 +261,25 @@ public sealed class OutChartCommand : FullscreenCommand {
     protected override void EndProcessing() {
         try {
             if (ParameterSetName == "Diagram") {
+                if (RunOnTarget((nameof(Nodes), _nodes.ToArray()), (nameof(Edges), _edges.ToArray()))) return;
                 RunDiagram();
                 return;
+            }
+            if (Session is not null || ComputerName is not null) {
+                if (RunOnTarget((nameof(InputObject), _objects.ToArray()),
+                    (nameof(XProperty), RemoteChartData.EncodeSelector(XProperty)),
+                    (nameof(YProperty), YProperty?.Select(RemoteChartData.EncodeSelector).ToArray()),
+                    (nameof(GroupBy), RemoteChartData.EncodeSelector(GroupBy)),
+                    (nameof(LowerProperty), RemoteChartData.EncodeSelector(LowerProperty)),
+                    (nameof(UpperProperty), RemoteChartData.EncodeSelector(UpperProperty)))) return;
+            }
+            else if (RunOnTarget()) return;
+            if (IsRemoteHost) {
+                XProperty = RemoteChartData.DecodeSelector(XProperty);
+                YProperty = YProperty?.Select(value => RemoteChartData.DecodeSelector(value)!).ToArray();
+                GroupBy = RemoteChartData.DecodeSelector(GroupBy);
+                LowerProperty = RemoteChartData.DecodeSelector(LowerProperty);
+                UpperProperty = RemoteChartData.DecodeSelector(UpperProperty);
             }
             if (ChartTopology.Supports(GraphType)) {
                 throw new ArgumentException("FlowChart and NetworkDiagram require separate -Nodes and -Edges collections, not pipeline InputObject.");
@@ -425,11 +437,76 @@ public sealed class OutChartCommand : FullscreenCommand {
     }
 
     private void RunChart(ObjectChartApp app) {
+        if (IsRemoteHost) {
+            RunRemoteChart(app);
+            return;
+        }
         FullscreenHost.Run(app, PipelineStopToken, ResolveTheme(), Minimal.IsPresent, ChartRenderer);
         if (PassThru.IsPresent) {
             foreach (var item in app.Chosen) {
                 WriteObject(item, false);
             }
+        }
+    }
+
+    private void RunRemoteChart(ObjectChartApp app) {
+        var options = RemoteOptions();
+        options["Objects"] = PSSerializer.Serialize(app.Data.Objects.ToArray(), 2);
+        options["Configuration"] = app.ExportConfiguration();
+        options["Title"] = Title;
+        options["NodeCount"] = ParameterSetName == "Diagram" ? _nodes.Count : -1;
+        options["GraphType"] = (int)app.Surface.GraphType;
+        options["Renderer"] = (int)ChartRenderer;
+        options["PassThru"] = PassThru.IsPresent;
+        options["RefreshInterval"] = Refresh is null ? 0 : RefreshInterval;
+        var snapshots = new RemoteChartData.Snapshots(app.Data);
+        object? Handle(Hashtable request, CancellationToken token) {
+            token.ThrowIfCancellationRequested();
+            if (request["Action"] is "Refresh" && Refresh is not null) {
+                var candidate = new ObjectChartData(ReadRefresh(), token);
+                snapshots.Refresh((long)request["Displayed"]!, (long)request["Version"]!, candidate);
+                return PSSerializer.Serialize(candidate.Objects.ToArray(), 2);
+            }
+            if (request["Action"] is "Calculate") {
+                return RemoteChartData.Calculate(app.Data, snapshots.Get((long)request["Version"]!), request, token);
+            }
+            string path = SessionState.Path.GetUnresolvedProviderPathFromPSPath((string)request["Path"]!, out var provider, out _);
+            if (provider.Name != "FileSystem") throw new ArgumentException("Choose a FileSystem path.");
+            if (request["Action"] is "Load") return File.ReadAllText(path);
+            if (request["Action"] is not "Export") throw new ArgumentException("Unknown chart operation.");
+            using var stream = new FileStream(path, (bool)request["Replace"]! ? FileMode.Create : FileMode.CreateNew);
+            stream.Write((byte[])request["Content"]!);
+            return null;
+        }
+        var result = RemoteSessionBridge.Open("Chart", options, Events, PipelineStopToken, Handle);
+        if (PassThru.IsPresent && result["Selected"] is string json) {
+            var current = snapshots.Get((long)result["Version"]!);
+            foreach (int index in JsonSerializer.Deserialize<int[]>(json)!) WriteObject(current.Objects[index], false);
+        }
+    }
+
+    internal static void RunRemote(RemoteSessionTransport transport, Hashtable options, Hashtable reply,
+        ThemePalette theme, bool minimal, CancellationToken token) {
+        var objects = RemoteSessionBridge.ReadObjects((string)options["Objects"]!);
+        int nodeCount = (int)options["NodeCount"]!;
+        var topology = nodeCount < 0 ? null : ChartTopology.FromObjects(objects[..nodeCount], objects[nodeCount..]);
+        using var app = new ObjectChartApp(objects, null, null, (GraphKind)(int)options["GraphType"]!,
+            (string)options["Title"]!, new(), token, initialize: false, diagram: topology);
+        app.Remote = transport;
+        app.ImportConfiguration((string)options["Configuration"]!);
+        app.Surface.PassThru = (bool)options["PassThru"]!;
+        int interval = (int)options["RefreshInterval"]!;
+        if (interval > 0) {
+            app.RefreshInterval = interval;
+            app.RefreshSource = () => RemoteSessionBridge.ReadObjects(
+                (string)transport.InvokeActionAsync(new() {
+                    ["Action"] = "Refresh", ["Displayed"] = app.Data.RemoteVersion, ["Version"] = ++app.PendingRemoteVersion
+                }, token).GetAwaiter().GetResult()!);
+        }
+        FullscreenHost.Run(app, token, theme, minimal, (ChartRenderer)(int)options["Renderer"]!);
+        if (app.Surface.PassThru && app.Surface.Accepted) {
+            reply["Version"] = app.Data.RemoteVersion;
+            reply["Selected"] = JsonSerializer.Serialize(app.ChosenIndices());
         }
     }
 }

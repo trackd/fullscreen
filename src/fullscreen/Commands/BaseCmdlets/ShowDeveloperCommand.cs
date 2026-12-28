@@ -38,8 +38,8 @@ public enum GitHubView {
 /// <summary>Runs developer backends with shared paging, theme, and cancellation handling.</summary>
 public abstract class ShowDeveloperCommand : FullscreenCommand {
     /// <summary>Gets or sets the filesystem or resource path.</summary>
-    [Parameter(Position = 0)]
-    [Alias("LiteralPath")]
+    [Parameter(Position = 0, ValueFromPipelineByPropertyName = true)]
+    [Alias("LiteralPath", "FullName", "PSPath")]
     [ValidateNotNullOrEmpty]
     public string? Path { get; set; }
 
@@ -56,6 +56,16 @@ public abstract class ShowDeveloperCommand : FullscreenCommand {
     [Parameter]
     [ValidateRange(1, 100)]
     public int PageSize { get; set; } = 50;
+
+    private int _records;
+
+    /// <inheritdoc/>
+    protected override void ProcessRecord() {
+        if (++_records > 1) {
+            ThrowTerminatingError(new ErrorRecord(new ArgumentException("Supply one directory per invocation."),
+                "FullscreenDeveloperMultiplePaths", ErrorCategory.InvalidArgument, Path));
+        }
+    }
 
     /// <summary>Creates and runs a developer backend with cmdlet cancellation and error
     /// reporting.</summary>

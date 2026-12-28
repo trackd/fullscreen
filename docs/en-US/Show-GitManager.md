@@ -1,7 +1,7 @@
 ---
 document type: cmdlet
 external help file: fullscreen.dll-Help.xml
-HelpUri: ''
+HelpUri: https://x64.se/fullscreen/cmdlets/show-gitmanager/
 Locale: en-US
 Module Name: fullscreen
 ms.date: 10-28-2026
@@ -125,12 +125,14 @@ DefaultValue: ''
 SupportsWildcards: false
 Aliases:
 - LiteralPath
+- FullName
+- PSPath
 ParameterSets:
 - Name: (All)
   Position: 0
   IsRequired: false
   ValueFromPipeline: false
-  ValueFromPipelineByPropertyName: false
+  ValueFromPipelineByPropertyName: true
   ValueFromRemainingArguments: false
 DontShow: false
 AcceptedValues: []

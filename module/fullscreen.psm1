@@ -26,7 +26,6 @@ else {
 $mainModule = [fullscreen.ALC.LoadContext]::Initialize()
 $innerMod = &$importModule -Assembly $mainModule -PassThru
 
-
 if ($isReload) {
     # https://github.com/PowerShell/PowerShell/issues/20710
     $addExportedCmdlet = [PSModuleInfo].GetMethod(

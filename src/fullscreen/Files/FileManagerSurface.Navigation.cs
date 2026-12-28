@@ -5,7 +5,7 @@ namespace fullscreen.Files;
 
 public sealed partial class FileManagerSurface {
     private readonly List<FileManagerModel> _tabs = [];
-    private readonly HashSet<string> _bookmarks = new(FileManagerModel.PathComparer);
+    private HashSet<string> _bookmarks = new(FileManagerModel.PathComparer);
     /// <summary>Gets the index of the active directory tab.</summary>
     public int ActiveTab { get; private set; }
     /// <summary>Gets the number of open directory tabs.</summary>
@@ -23,7 +23,7 @@ public sealed partial class FileManagerSurface {
             _tabs.Add(Model);
         }
 
-        var next = new FileManagerModel {
+        var next = new FileManagerModel(Remote?.Comparer ?? FileManagerModel.PathComparer) {
             ShowHidden = Model.ShowHidden,
             Sort = Model.Sort,
             Descending = Model.Descending
@@ -76,7 +76,7 @@ public sealed partial class FileManagerSurface {
     }
 
     private void ShowBookmarks() {
-        var items = _bookmarks.Order(FileManagerModel.PathComparer).Select(path => new MenuItem(FileReader.Sanitize(path), () => {
+        var items = _bookmarks.Order(Remote?.Comparer ?? FileManagerModel.PathComparer).Select(path => new MenuItem(FileReader.Sanitize(path), () => {
             if (!Busy) {
                 Navigate(path);
             }
@@ -95,7 +95,7 @@ public sealed partial class FileManagerSurface {
         int first = Math.Max(0, ActiveTab - visible + 1);
         for (int i = first; i < Math.Min(TabCount, first + visible); i++) {
             string path = _tabs.Count == 0 ? Model.CurrentPath : _tabs[i].CurrentPath;
-            string name = Path.GetFileName(Path.TrimEndingDirectorySeparator(path));
+            string name = Remote?.Name(path) ?? Path.GetFileName(Path.TrimEndingDirectorySeparator(path));
             Write(
                 buffer,
                 1 + (i - first) * width,

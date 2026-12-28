@@ -66,6 +66,7 @@ public sealed partial class TableSurface : Themes.ThemedSurface {
     public Func<TableRow, int, Color?>? CellAccent { get; set; }
     /// <summary>Gets or sets the callback selecting an optional detail or preview line accent.</summary>
     public Func<string, Color?>? DocumentAccent { get; set; }
+    internal Func<int, string, Color?>? DocumentLineAccent { get; set; }
     /// <summary>Gets or sets whether right-clicking a header opens its text filter.</summary>
     public bool ColumnFiltering { get; set; }
     /// <summary>Gets or sets the available tab headings.</summary>
@@ -278,7 +279,7 @@ public sealed partial class TableSurface : Themes.ThemedSurface {
         if (_document is not null) {
             for (int i = _documentOffset; i < Math.Min(_document.Length, _documentOffset + DocumentRows); i++) {
                 var line = _document[i].AsSpan();
-                Style style = DocumentStyle(_document[i]);
+                Style style = DocumentStyle(_document[i], i);
                 if (_jsonFolds is { } folds) {
                     bool opening = folds.Ends.ContainsKey(_jsonLineMap[i]);
                     Write(buffer, 0, DocumentTop + i - _documentOffset,
@@ -424,7 +425,7 @@ public sealed partial class TableSurface : Themes.ThemedSurface {
             Write(buffer, GridWidth + 2, HeaderTop, _previewTitle, Accent, Bounds.Width - GridWidth - 3);
             for (int i = _previewOffset; i < Math.Min(_preview.Length, _previewOffset + Height); i++) {
                 string line = _preview[i];
-                Style style = DocumentStyle(line, diff: true);
+                Style style = DocumentStyle(line, i, preview: true);
                 Write(buffer, GridWidth + 2, HeaderTop + 1 + i - _previewOffset, line, style, Bounds.Width - GridWidth - 3);
             }
         }
@@ -461,13 +462,17 @@ public sealed partial class TableSurface : Themes.ThemedSurface {
         }
     }
 
-    private Style DocumentStyle(string line, bool diff = false) {
+    private Style DocumentStyle(string line, int index, bool preview = false) {
+        if (DocumentLineAccent is { } accent) {
+            return accent(index, line) is { } ink ? Body.WithForeground(ink) : Body;
+        }
         if (DocumentAccent?.Invoke(line) is { } color) {
             return Body.WithForeground(color);
         }
 
-        return (diff || DocumentTitle != "JSON") && line.StartsWith('+') ? Palette.Added
-            : (diff || DocumentTitle != "JSON") && line.StartsWith('-') ? Palette.Removed
+        bool usePrefixColors = preview || DocumentTitle != "JSON";
+        return usePrefixColors && line.StartsWith('+') ? Palette.Added
+            : usePrefixColors && line.StartsWith('-') ? Palette.Removed
             : line.AsSpan().TrimStart().StartsWith("\"") || line.StartsWith("@@", StringComparison.Ordinal) ? Accent : Body;
     }
 

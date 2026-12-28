@@ -1,0 +1,9 @@
+<Project>
+  <ItemGroup>
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../../LICENSE" LogicalName="fullscreen.Licenses.Fullscreen" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)LICENSE.XenoAtom.txt" LogicalName="fullscreen.Licenses.XenoAtom" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)LICENSE.Wcwidth.txt" LogicalName="fullscreen.Licenses.Wcwidth" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)LICENSE.Unicode.txt" LogicalName="fullscreen.Licenses.Unicode" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)LICENSE.VSCode.txt" LogicalName="fullscreen.Licenses.VSCode" />
+  </ItemGroup>
+</Project>

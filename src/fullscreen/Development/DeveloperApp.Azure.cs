@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using System.Text.Json;
 using fullscreen.Files;
 using XenoAtom.Terminal;
@@ -18,6 +17,7 @@ public sealed partial class DeveloperApp {
             .. View is 0 or 6 ? new[] { "l", "L" } : [], .. View == 1 ? new[] { "t", "T" } : []];
         Surface.FooterHelp = "Q close · " + (View == 5 ? "Enter monitor" : "Enter details") + " · / filter · C columns · S sort · G group · [/] pages";
         Surface.ExtraHelp = "A actions · V preview · F5 refresh" +
+            (View == 4 ? " · Enter details · View file diff" : "") +
             (AzureDevOpsBackend.IsWorkItemView(View) ? " · K kanban · M filter assignee" : "") +
             (View is 1 or 2 or 3 ? " · I sprint" : "");
         var commands = new List<(string, Action)> {
@@ -164,12 +164,6 @@ public sealed partial class DeveloperApp {
     }
 
     private void ShowExpanded(DeveloperItem item, string text) {
-        if (_backend is GitBackend) {
-            _expanded = false;
-            Surface.ShowCodeDetail(text, "change.diff", true);
-            return;
-        }
-
         if (_backend is not AzureDevOpsBackend ado) {
             Surface.SetDocument(text);
             return;
@@ -212,7 +206,7 @@ public sealed partial class DeveloperApp {
             }
 
             string result = value.ValueKind == JsonValueKind.Object && value.TryGetProperty("displayName", out var display) ? display.GetString() ?? "" : value.ToString();
-            return FileReader.Sanitize(WorkItemText(result), true);
+            return FileReader.Sanitize(AzureDevOpsMarkup.WorkItemText(result), true);
         }
 
         var metadata = new VStack(
@@ -392,19 +386,6 @@ public sealed partial class DeveloperApp {
             }
         });
         dialog.Show();
-    }
-
-    private static string WorkItemText(string text) {
-        const RegexOptions options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
-        text = Regex.Replace(text, @"<(script|style)\b[^>]*>.*?</\1\s*>", " ", options | RegexOptions.Singleline, TimeSpan.FromMilliseconds(50));
-        text = Regex.Replace(text, @"<\s*li\b[^>]*>", "\n• ", options, TimeSpan.FromMilliseconds(50));
-        text = Regex.Replace(text, @"<\s*(?:br|p|div|h[1-6]|tr)\b[^>]*>|<\s*/(?:p|div|li|h[1-6]|tr|table)\s*>", "\n", options, TimeSpan.FromMilliseconds(50));
-        text = Regex.Replace(text, "<[^>]*>", " ", options, TimeSpan.FromMilliseconds(50));
-        text = System.Net.WebUtility.HtmlDecode(text);
-        var lines = text.Replace("\r", "", StringComparison.Ordinal).Split('\n')
-            .Select(line => Regex.Replace(line, @"[ \t]+", " ", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(50)).Trim())
-            .ToArray();
-        return string.Join("\n", lines).Trim();
     }
 
     private void ShowKanban() {

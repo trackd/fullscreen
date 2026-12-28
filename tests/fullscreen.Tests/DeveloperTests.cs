@@ -5,6 +5,7 @@ using fullscreen.Development;
 using XenoAtom.Terminal;
 using XenoAtom.Terminal.Backends;
 using XenoAtom.Terminal.UI;
+using XenoAtom.Terminal.UI.Controls;
 using XenoAtom.Terminal.UI.Hosting;
 
 namespace fullscreen.Tests;
@@ -96,6 +97,79 @@ public sealed partial class DeveloperTests {
         await backend.Operations(3, null).Single(action => action.Label == "Pull (fast-forward only)").Execute("", default);
     }
     [TestMethod]
+    [DoNotParallelize]
+    public async Task GitEnterPreservesNativeDiffColorsWithoutTextMate() {
+        using var repo = new GitFixture();
+        await repo.Init();
+        string path = Path.Combine(repo.Root, "sample.txt");
+        await File.WriteAllTextAsync(path, "old line\n");
+        await repo.Git("add", "sample.txt");
+        await repo.Git("commit", "-m", "base");
+        await File.WriteAllTextAsync(path, "new line\n");
+        await CheckDiffViews(new GitBackend(repo.Root, new CommandRunner()), 0);
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    public async Task GitHubColorsOnlyThePatchInPullRequestDetails() {
+        var runner = new GitHubFixtureRunner {
+            Body = "- ordinary bullet",
+            Diff = "diff --git a/a b/a\n-old line\n+new line\ndiff --git a/b b/b\n-second old\n+second new"
+        };
+        await CheckDiffViews(new GitHubBackend(Path.GetTempPath(), "owner/repo", runner), 1);
+    }
+
+    private static async Task CheckDiffViews(IDeveloperBackend backend, int view) {
+        using var app = new DeveloperApp(backend, initialView: view);
+        await using var ui = new DesignerUxTests.UiSession(app.Root, () => app.Tick(), 144, 48, respectNoColor: false);
+        bool Contains(string text) => Enumerable.Range(0, 48).Any(row => ui.ScreenLine(row).Contains(text, StringComparison.Ordinal));
+        Assert.IsTrue(SpinWait.SpinUntil(() => {
+            ui.Tick();
+            return !app.Busy && Contains("+new line");
+        }, 10000));
+        var palette = app.Surface.Palette;
+        CheckColors();
+        ui.App.Focus(app.Surface);
+        ui.Key(TerminalKey.Enter, () => Contains("DETAILS · line"));
+        CheckColors();
+        Assert.IsFalse(Contains("Install-Module TextMate"));
+        ui.Key(TerminalKey.Escape, () => !Contains("DETAILS · line"));
+        Assert.IsFalse(app.Surface.ExitRequested);
+        if (backend is GitHubBackend) {
+            ui.Text("a", () => ui.Output.Contains("View file diff", StringComparison.Ordinal));
+            ListBox<string>? picker = null;
+            ui.Key(TerminalKey.Enter, () => (picker = ui.App.Root.EnumerateVisualsDepthFirst().OfType<ListBox<string>>().FirstOrDefault()) is not null);
+            ui.Key(TerminalKey.Down, () => picker!.SelectedIndex == 1);
+            ui.Key(TerminalKey.Enter, () => Contains("DETAILS · line") && Contains("+second new"));
+            Check("-second old", palette.Error);
+            Check("+second new", palette.Success);
+            Assert.IsFalse(Contains("+new line"));
+            ui.Key(TerminalKey.Escape, () => !Contains("DETAILS · line"));
+            CheckColors();
+        }
+
+        void CheckColors() {
+            Check("-old line", palette.Error);
+            Check("+new line", palette.Success);
+            Check("diff --git", palette.Purple);
+            if (backend is GitBackend) {
+                Check("@@ -1 +1 @@", palette.Accent);
+            }
+            else {
+                Assert.IsTrue(palette.TableBody.TryGetForeground(out var body));
+                Check("- ordinary bullet", body);
+            }
+        }
+
+        void Check(string text, Color expected) {
+            int row = Enumerable.Range(0, 48).First(y => ui.ScreenLine(y).Contains(text, StringComparison.Ordinal));
+            int column = ui.ScreenLine(row).IndexOf(text, StringComparison.Ordinal);
+            Assert.IsTrue(ui.ScreenStyle(column, row).TryGetForeground(out var actual), text);
+            Assert.AreEqual(expected.ToRgb(), actual.ToRgb(), text);
+        }
+    }
+
+    [TestMethod]
     public async Task GitHubReviewsBindToTheInspectedHeadAndUseStdinJson() {
         var runner = new GitHubFixtureRunner();
         var backend = new GitHubBackend(Path.GetTempPath(), "owner/repo", runner);
@@ -103,6 +177,11 @@ public sealed partial class DeveloperTests {
         var item = page.Items.Single();
         Assert.IsEmpty(backend.Operations(1, item));
         Assert.Contains("+new line", await backend.DetailAsync(1, item, default));
+        int count = runner.Requests.Count;
+        var diff = backend.Operations(1, item).Single(action => action.Label == "View file diff");
+        Assert.IsTrue(diff.ReadOnly);
+        Assert.Contains("+new line", await diff.Execute("0", default));
+        Assert.AreEqual(count, runner.Requests.Count);
         var review = backend.Operations(1, item).Single(action => action.Label == "Approve PR…");
         await review.Execute("", default);
         var post = runner.Requests.Single(request => request.Input is not null);
@@ -408,6 +487,8 @@ public sealed partial class DeveloperTests {
             [new("Fixture action", "Apply exactly once", (_, _) => { Applied++; return Task.FromResult("done"); }), new("Message action", "Post the reviewed message", (text, _) => { LastText = text; Applied++; return Task.FromResult("posted"); }, "Message body"), new("Open worktree", "Change inspection context", (_, _) => { Context = "linked"; return Task.FromResult("opened"); }, ReadOnly: true, TargetView: 0)];
     }
     private sealed class GitHubFixtureRunner : ICommandRunner {
+        public string Body = "";
+        public string Diff = "diff --git a/a b/a\n-old line\n+new line";
         public readonly List<CommandRequest> Requests = [];
         public string Head = "abc123";
         public long Environment = 7;
@@ -419,13 +500,14 @@ public sealed partial class DeveloperTests {
                 response = "{}";
             }
             else if (path.EndsWith("pulls/1", StringComparison.Ordinal) && request.Arguments.Contains("Accept: application/vnd.github.diff")) {
-                response = "diff --git a/a b/a\n-old line\n+new line";
+                response = Diff;
             }
             else if (path.EndsWith("pulls/1", StringComparison.Ordinal)) {
                 response = JsonSerializer.Serialize(new {
                     number = 1,
                     state = "open",
                     title = "Improve",
+                    body = Body,
                     head = new {
                         sha = Head
                     },

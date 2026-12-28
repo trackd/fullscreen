@@ -45,10 +45,11 @@ public sealed class DesignerUxTests {
         }
         public string Output => _output.ToString();
         public string ScreenLine(int row) => _driver.Screen.GetLine(row);
-        public UiSession(Visual root, Action tick, int width = 120, int height = 40) {
+        public Style ScreenStyle(int x, int y) => _driver.Screen[x, y].Style;
+        public UiSession(Visual root, Action tick, int width = 120, int height = 40, bool respectNoColor = true) {
             _tick = tick;
             _backend = new(_output, TextWriter.Null, new TerminalSize(width, height));
-            _session = Terminal.Open(_backend, new TerminalOptions { ImplicitStartInput = true }, force: true);
+            _session = Terminal.Open(_backend, new TerminalOptions { ImplicitStartInput = true, RespectNoColor = respectNoColor }, force: true);
             App = new TerminalApp(root, _session.Instance, new TerminalAppOptions { HostKind = TerminalHostKind.Fullscreen, EnableMouse = true });
             _driver = new TerminalAppDriver(App);
             _driver.Start();

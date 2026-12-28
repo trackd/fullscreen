@@ -3,6 +3,21 @@ BeforeAll {
     Import-Module (Join-Path $PSScriptRoot '../output/fullscreen.psd1') -Force
 }
 
+Describe 'Object table query limits' {
+    It 'stops the producer after the first excess non-null row' {
+        $seen = [Collections.Generic.List[int]]::new()
+        $query = {
+            for ($sample = 1; $sample -le 1000; $sample++) {
+                $seen.Add($sample)
+                $null
+                [pscustomobject]@{ Value = $sample }
+            }
+        }.GetNewClosure()
+        { Show-ObjectTable -ScriptBlock $query -MaximumCount 3 -ErrorAction Stop } | Should -Throw '*MaximumCount*'
+        ($seen -join ',') | Should -Be '1,2,3,4'
+    }
+}
+
 Describe 'ObjectTable' -Tag 'Integration' {
     It 'Bounds FileInfo JSON and marks cycles without emitting depth warnings' {
         $views = (Get-Command Show-ObjectTable).ImplementingType.Assembly.GetType('fullscreen.Objects.PowerShellObjectViews')

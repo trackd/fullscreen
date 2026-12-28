@@ -85,7 +85,7 @@ public sealed partial class MonitorSurface {
         }
     }
 
-    private readonly MetricHistory _receiveHistory = new(), _sendHistory = new(), _vramHistory = new();
+    private readonly MetricHistory _receiveHistory = new(), _sendHistory = new();
     private int TabWidth => Bounds.Width >= 130 ? 14 : Bounds.Width >= 92 ? 12 : 6;
 
     private void RenderNavigation(CellBuffer buffer) {
@@ -262,7 +262,8 @@ public sealed partial class MonitorSurface {
         int footerRows = 0,
         bool scalar = false,
         string primaryLabel = "↓ RX",
-        string secondaryLabel = "↑ TX"
+        string secondaryLabel = "↑ TX",
+        string unit = "%"
     ) {
         Box(buffer, x, y, width, height, label, style);
         height -= footerRows;
@@ -275,7 +276,7 @@ public sealed partial class MonitorSurface {
         }
         else {
             Metric(buffer, x + 2, y + 1, current, style, 8);
-            Write(buffer, x + 10, y + 1, scalar ? "IOPS" : "%", Muted);
+            Write(buffer, x + 10, y + 1, scalar ? "IOPS" : unit, Muted);
         }
 
         if (height < 7) {
@@ -291,7 +292,10 @@ public sealed partial class MonitorSurface {
         InspectPlot(buffer, x + 2 + axis, y + 2, width - 4 - axis, plotHeight, history, style, secondary, rate, bytes);
         if (axis > 0) {
             double maximum = scale > 0 ? scale : Math.Max(history.Scale, secondary?.Scale ?? 0);
-            if (rate || bytes) {
+            if (bytes && !history.HasValues && scale <= 0) {
+                Write(buffer, x + 1, y + 2, "—", Muted);
+            }
+            else if (rate || bytes) {
                 Quantity(buffer, x + 1, y + 2, maximum, false, Muted, axis);
             }
             else {
@@ -335,9 +339,8 @@ public sealed partial class MonitorSurface {
     }
 
     private void RenderDetailCharts(CellBuffer buffer) {
-        int width = Math.Max(12, (Bounds.Width - 3) / 2);
-        int height = DetailChartHeight(Bounds.Height);
         if (View == MonitorView.Network) {
+            int height = DetailChartHeight(Bounds.Height);
             var network = GraphInterface;
             var history = network.HasValue && _interfaceHistory.TryGetValue(network.Value.Id, out var selected) ? selected : (_receiveHistory, _sendHistory);
             GraphPanel(buffer, 1, 2, Bounds.Width - 2, height,
@@ -346,28 +349,7 @@ public sealed partial class MonitorSurface {
                 Green, true, secondary: history.Item2);
         }
         else {
-            GraphPanel(buffer, 1, 2, width, height, "GPU · utilization %", _gpuHistory, 100, GpuPercent, Purple, false);
-            double? used = null;
-            foreach (ref readonly var gpu in Frame.Gpus.AsSpan(0, Frame.GpuCount)) {
-                if (gpu.UsedMemory.HasValue) {
-                    used = (used ?? 0) + gpu.UsedMemory.Value;
-                }
-            }
-
-            GraphPanel(
-                buffer,
-                width + 2,
-                2,
-                width,
-                height,
-                "GPU memory · bytes in use",
-                _vramHistory,
-                0,
-                used,
-                Green,
-                false,
-                true
-            );
+            GpuPanels(buffer, Bounds.Width, Bounds.Height);
         }
     }
 }

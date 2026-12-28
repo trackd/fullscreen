@@ -65,18 +65,24 @@ public sealed class MonitorFollowupTests {
             && History(surface, "_cpuHistory").Count >= 2));
         const CollectorMetrics summary = CollectorMetrics.Cpu | CollectorMetrics.Memory | CollectorMetrics.Network | CollectorMetrics.Gpu | CollectorMetrics.Disks;
         Assert.AreEqual(CollectorMetrics.Services | summary, surface.RequiredMetrics);
-        foreach (string name in new[] { "_cpuHistory", "_memoryHistory", "_receiveHistory", "_sendHistory", "_gpuHistory", "_vramHistory" }) {
+        foreach (string name in new[] { "_cpuHistory", "_memoryHistory", "_receiveHistory", "_sendHistory", "_gpuHistory" }) {
             var history = History(surface, name);
             Assert.IsGreaterThanOrEqualTo(2, history.Count, name);
             Assert.IsNotNull(history.ValueAt(history.Count - 1), name);
         }
+        var gpuMemory = surface.SelectedGpuMemoryHistory;
+        Assert.IsNotNull(gpuMemory);
+        Assert.IsGreaterThanOrEqualTo(2, gpuMemory.Count);
+        Assert.AreEqual(1000d, gpuMemory.ValueAt(gpuMemory.Count - 1));
         Assert.IsTrue(source.Samples.All(metrics => (metrics & (CollectorMetrics.Processes | CollectorMetrics.Users | CollectorMetrics.Owners)) == 0));
         ui.App.Focus(surface);
         ui.Text("p", () => surface.Paused);
         Assert.AreEqual(CollectorMetrics.None, surface.RequiredMetrics);
         int count = History(surface, "_cpuHistory").Count;
+        int gpuSamples = gpuMemory.Count;
         for (int tick = 0; tick < 30; tick++) { ui.Tick(); }
         Assert.AreEqual(count, History(surface, "_cpuHistory").Count);
+        Assert.AreEqual(gpuSamples, gpuMemory.Count);
     }
 
     [TestMethod]

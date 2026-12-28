@@ -21,31 +21,31 @@ public enum AzureDevOpsView {
 }
 
 /// <summary>Browse Azure DevOps boards, work items and development activity in a fullscreen TUI.</summary>
-[Cmdlet(VerbsCommon.Show, "AzureDevOpsManager")]
+[Cmdlet(VerbsCommon.Show, "AzureDevOpsManager", HelpUri = "https://x64.se/fullscreen/cmdlets/show-azuredevopsmanager/")]
 [Alias("fado")]
 public sealed class ShowAzureDevOpsManagerCommand : ShowDeveloperCommand {
     /// <summary>Required Azure DevOps Services organization name or HTTPS dev.azure.com organization URL.
     /// Legacy organization.visualstudio.com URLs are accepted. Azure DevOps Server is not
     /// supported.</summary>
-    [Parameter(Mandatory = true)]
+    [Parameter(Mandatory = true, ValueFromPipelineByPropertyName = true)]
     [ValidateNotNullOrEmpty]
     public string Organization { get; set; } = "";
 
     /// <summary>Required project name or ID.</summary>
-    [Parameter(Mandatory = true)]
+    [Parameter(Mandatory = true, ValueFromPipelineByPropertyName = true)]
     [ValidateNotNullOrEmpty]
     public string Project { get; set; } = "";
 
     /// <summary>Optional team name or ID. Limits work item queries to configured team area paths.
     /// Boards and sprint selection use the default team when omitted.</summary>
-    [Parameter]
+    [Parameter(ValueFromPipelineByPropertyName = true)]
     [ValidateNotNullOrEmpty]
     public string? Team { get; set; }
 
     /// <summary>Entra tenant GUID or domain. When omitted, use the Azure CLI selected account tenant.
     /// FULLSCREEN_AZURE_TENANT_ID supplies a configured default. Use the Azure DevOps organization tenant
     /// for guest access.</summary>
-    [Parameter]
+    [Parameter(ValueFromPipelineByPropertyName = true)]
     [ValidateNotNullOrEmpty]
     public string? TenantId { get; set; }
 

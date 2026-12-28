@@ -85,7 +85,7 @@ public sealed partial class MonitorSurface {
             status = Frame.UserStatus;
         }
         else if (View == MonitorView.Gpu) {
-            status = "LIVE · ←/→ columns";
+            status = ShowGpuTable ? "LIVE · ←/→ columns" : "LIVE · D Details";
         }
         else if (View == MonitorView.Dashboard) {
             status = "D Details";

@@ -14,6 +14,7 @@ public sealed partial class TextMatePreview : Visual {
     private string? _loaded;
     internal bool ShowMissingNotice { get; init; } = true;
     internal bool RenderMarkdown { get; init; } = true;
+    internal bool AllowLocalImages { get; init; } = true;
     internal bool PreferTextMate { get; init; }
     /// <summary>Gets or sets the source text to parse or display.</summary>
     [Bindable]
@@ -53,7 +54,9 @@ public sealed partial class TextMatePreview : Visual {
                 object? rendered = _language is not null && (!markdown || PreferTextMate)
                     ? SyntaxPreview.Render(Text, _language, _path, _forced, out notice) : null;
                 next = rendered is Visual native ? native : rendered is not null ? Spectre(rendered)
-                    : markdown ? new Media.MarkdownView(Text, baseDirectory: _path is null ? "" : System.IO.Path.GetDirectoryName(_path) ?? "")
+                    : markdown ? new Media.MarkdownView(Text, baseDirectory: _path is null ? "" : System.IO.Path.GetDirectoryName(_path) ?? "") {
+                        AllowLocalImages = AllowLocalImages
+                    }
                     : Plain(_forced || ShowMissingNotice && notice == SyntaxPreview.MissingNotice ? notice : null);
             }
             catch (Exception error) when (error is not OutOfMemoryException) {

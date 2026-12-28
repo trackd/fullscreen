@@ -15,12 +15,11 @@ node_modules/
 /src/fullscreen.Designer.VSCode/LICENSE
 
 # Required project assets may match developer-wide ignore rules.
-!module/lib/
-!module/lib/**
+!/src/fullscreen/LICENSE.*.txt
+!/src/fullscreen.Designer.Web/LICENSE.NetWasm.txt
 !docs/images/
 !docs/images/*.png
 !/src/fullscreen.Designer.Web/wwwroot/designer-icons.png
-!/src/fullscreen.Designer.Web/wwwroot/NetWasm.txt
 evaluation/
 
 # Local notes, retired tools and managed worktrees.

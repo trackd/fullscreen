@@ -58,8 +58,14 @@ public sealed partial class MonitorSurface {
         }
     }
 
-    private void MoveDetail(int delta) =>
+    private void MoveDetail(int delta) {
+        if (View == MonitorView.Gpu) {
+            _selectedGpu = (int)Math.Clamp((long)_selectedGpu + delta, 0, Math.Max(0, DetailCount - 1));
+            RememberSelectedGpu();
+            return;
+        }
         _detailOffset = (int)Math.Clamp((long)_detailOffset + delta, 0, Math.Max(0, DetailCount - PageSize));
+    }
     private double? MemoryPercent => TotalMemory is > 0 && AvailableMemory is ulong available ? Math.Clamp(100.0 * (1 - (double)available / TotalMemory.Value), 0, 100) : null;
 
     private GpuRow? DisplayGpu {
@@ -113,13 +119,7 @@ public sealed partial class MonitorSurface {
         _cpuHistory.Add(CpuPercent, timestamp);
         _memoryHistory.Add(MemoryPercent, timestamp);
         _gpuHistory.Add(GpuPercent, timestamp);
-        double? vram = null;
-        foreach (ref readonly var gpu in frame.Gpus.AsSpan(0, frame.GpuCount)) {
-            if (gpu.UsedMemory.HasValue) {
-                vram = (vram ?? 0) + gpu.UsedMemory.Value;
-            }
-        }
-        _vramHistory.Add(vram, timestamp);
+        UpdateGpuHistories(timestamp);
         _receiveHistory.Add(frame.ReceiveBytesPerSecond, timestamp);
         _sendHistory.Add(frame.SendBytesPerSecond, timestamp);
     }
@@ -473,8 +473,14 @@ public sealed partial class MonitorSurface {
 
     private void RenderNetwork(CellBuffer buffer) =>
         RenderDetailTable(buffer, true);
-    private void RenderGpu(CellBuffer buffer) =>
-        RenderDetailTable(buffer, false);
+    private void RenderGpu(CellBuffer buffer) {
+        if (ShowGpuTable) {
+            RenderDetailTable(buffer, false);
+        }
+        else {
+            RenderGpuSummary(buffer);
+        }
+    }
     private void Metric(
         CellBuffer buffer,
         int x,

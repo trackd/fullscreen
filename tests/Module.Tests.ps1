@@ -90,6 +90,43 @@ Describe 'Module exports and packaging' {
         finally { $env:PATH = $originalPath }
     }
 
+    It 'rejects mixed pipeline targets before connecting or opening an editor or log viewer' {
+        $requests = @(
+            [pscustomobject]@{ Path = 'first.log'; ComputerName = 'first' }
+            [pscustomobject]@{ Path = 'second.log'; ComputerName = 'second' }
+        )
+        { $requests | Show-CodeEditor -ErrorAction Stop } | Should -Throw -ErrorId 'FullscreenMultipleTargets*'
+        { $requests | Show-LogViewer -ErrorAction Stop } | Should -Throw -ErrorId 'FullscreenMultipleTargets*'
+    }
+
+    It 'binds a layout path from a pipeline record without treating it as a definition' {
+        $request = [pscustomobject]@{ FullName = Join-Path $TestDrive 'missing-layout.json' }
+        { $request | Invoke-Tui -ErrorAction Stop } | Should -Throw '*missing-layout.json*'
+    }
+
+    It 'keeps target-like properties on data rows local' {
+        $rows = @(
+            [pscustomobject]@{ ComputerName = 'first'; Count = 1 }
+            [pscustomobject]@{ ComputerName = 'second'; Count = 2 }
+        )
+        { $rows | Show-ObjectTable -MaximumCount 1 -ErrorAction Stop } | Should -Throw -ErrorId 'FullscreenObjectLimit*'
+        { $rows | Out-Chart -MaximumCount 1 -ErrorAction Stop } | Should -Throw -ErrorId 'FullscreenChartLimit*'
+        foreach ($name in 'Show-ObjectTable', 'Out-Chart') {
+            $command = Get-Command -Name "fullscreen\$name"
+            $command.Parameters.ComputerName.Attributes.ValueFromPipelineByPropertyName | Should -Not -Contain $true
+        }
+    }
+
+    It 'Exposes the same connection types for remote-capable TUIs' {
+        foreach ($name in 'Show-FileManager', 'Show-Commander', 'Show-LogViewer', 'Show-ObjectTable', 'Out-Chart', 'Invoke-Tui', 'Show-CodeEditor', 'Show-SystemMonitor') {
+            $command = Get-Command -Name "fullscreen\$name"
+            $command.Parameters.Session.ParameterType | Should -Be ([System.Management.Automation.Runspaces.PSSession])
+            $command.Parameters.ComputerName.ParameterType | Should -Be ([string])
+            $command.Parameters.Credential.ParameterType | Should -Be ([pscredential])
+            $command.Parameters.ConfigurationName.ParameterType | Should -Be ([string])
+        }
+    }
+
     It 'Retains monitor parameter sets and optional table columns' {
         $command = Get-Command fullscreen\Show-SystemMonitor
         @($command.ParameterSets.Name | Sort-Object) -join ',' | Should -Be 'Computer,Local,Session'

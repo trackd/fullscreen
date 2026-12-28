@@ -27,6 +27,16 @@ public sealed partial class FileManagerSurface : Themes.ThemedSurface {
     private partial int PreviewRevision { get; set; }
     /// <summary>Gets the backing table or directory model.</summary>
     public FileManagerModel Model { get; private set; } = new();
+    internal RemoteFileSystem? Remote {
+        get;
+        init {
+            field = value;
+            if (value is not null) {
+                Model = new(value.Comparer);
+                _bookmarks = new(value.Comparer);
+            }
+        }
+    }
     /// <summary>Gets or sets the raw Git porcelain status text.</summary>
     public string Status { get; set; } = "Ready";
     /// <summary>Gets or sets whether a background operation is in progress.</summary>
@@ -134,11 +144,13 @@ public sealed partial class FileManagerSurface : Themes.ThemedSurface {
         _previewOffset = 0;
         _previewLines = [];
         if (preview is { Kind: PreviewKind.Markdown or PreviewKind.Text }) {
-            _previewVisual = new ScrollViewer(SyntaxPreview.File(preview.Text, preview.Path, language)) {
+            var content = Remote is null ? SyntaxPreview.File(preview.Text, preview.Path, language)
+                : SyntaxPreview.RemoteFile(preview.Text, preview.Path, language);
+            _previewVisual = new ScrollViewer(content) {
                 HorizontalScrollEnabled = false
             };
         }
-        else if (preview is { Kind: PreviewKind.Image }) {
+        else if (Remote is null && preview is { Kind: PreviewKind.Image }) {
             _previewVisual = new ImagePreview(preview.Path, preview.Text);
         }
         else if (preview is not null) {

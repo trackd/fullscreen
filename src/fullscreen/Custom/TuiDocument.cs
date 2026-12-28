@@ -447,7 +447,7 @@ public sealed partial class TuiDocument {
     }
 
     [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_.-]{0,63}$", RegexOptions.CultureInvariant)]
-    private static partial Regex ControlIdPattern();
+    internal static partial Regex ControlIdPattern();
     [GeneratedRegex("^#[0-9a-fA-F]{6}$", RegexOptions.CultureInvariant)]
     private static partial Regex RgbHexColorPattern();
 }

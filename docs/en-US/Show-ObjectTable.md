@@ -1,7 +1,7 @@
 ---
 document type: cmdlet
 external help file: fullscreen.dll-Help.xml
-HelpUri: ''
+HelpUri: https://x64.se/fullscreen/cmdlets/show-objecttable/
 Locale: en-US
 Module Name: fullscreen
 ms.date: 10-28-2026
@@ -23,7 +23,9 @@ Explore PowerShell objects in a fullscreen table.
 Show-ObjectTable [[-InputObject] <psobject[]>] [-Property <string[]>] [-ExcludeProperty <string[]>]
  [-Title <string>] [-Filter <string>] [-SortBy <string>] [-GroupBy <string>] [-Descending]
  [-PassThru] [-View <ObjectView>] [-JsonDepth <int>] [-MaximumCount <int>] [-Theme <Object>]
- [-Minimal] [<CommonParameters>]
+ [-Minimal]
+ [-Session <PSSession>] [-ComputerName <string>] [-Credential <pscredential>]
+ [-ConfigurationName <string>] [-ScriptBlock <scriptblock>] [<CommonParameters>]
 ```
 
 ## ALIASES
@@ -43,6 +45,10 @@ serializing objects runs their property getters, which can execute custom code.
 Browsing method declarations does not invoke them.
 
 See the object exploration guide for navigation, filtering and JSON folding.
+
+For a direct remote invocation, use Session or ComputerName from the local prompt. Use ScriptBlock to collect objects on the target. Pipeline input is sent to the target as serialized data. PassThru returns selected objects through PowerShell remoting.
+
+For `fobject` inside `Enter-PSSession`, install fullscreen on both computers and run `fedit -Session $session` locally before entering. The local table displays serialized snapshots. PassThru returns the selected original objects to the remote pipeline.
 
 ## EXAMPLES
 
@@ -90,6 +96,18 @@ between Inspect and JSON without leaving that node. Back returns one level.
         [pscustomobject]@{ Name = 'worker'; Port = 8080; Health = @{ Ready = $false } }
     )
 } | fobject -View Inspect
+```
+
+### Example 5: Use a remote target
+
+```powershell
+$session = New-PSSession -HostName server01 -UserName admin
+try {
+    fobject -Session $session -ScriptBlock { Get-Process } -PassThru
+}
+finally {
+    Remove-PSSession -Session $session
+}
 ```
 
 ## PARAMETERS
@@ -399,6 +417,111 @@ Unopened tabs perform no metadata lookup, getter evaluation or serialization.
 
 ```yaml
 Type: fullscreen.Objects.ObjectView
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
+```
+
+### -Session
+
+An open PowerShell session created over SSH or WinRM. Fullscreen must be available on both computers. The command renders locally and leaves the session open. Specify either Session or ComputerName.
+
+```yaml
+Type: System.Management.Automation.Runspaces.PSSession
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
+```
+
+### -ComputerName
+
+A WinRM target. Fullscreen creates a temporary PowerShell session and removes it when the command finishes. Specify either ComputerName or Session.
+
+```yaml
+Type: System.String
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
+```
+
+### -Credential
+
+Optional credential for ComputerName. The default is the current identity. Use Session for SSH authentication.
+
+```yaml
+Type: System.Management.Automation.PSCredential
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
+```
+
+### -ConfigurationName
+
+WinRM endpoint for ComputerName. Defaults to PowerShell.7. The endpoint must support the installed version of Fullscreen.
+
+```yaml
+Type: System.String
+DefaultValue: ''
+SupportsWildcards: false
+Aliases: []
+ParameterSets:
+- Name: (All)
+  Position: Named
+  IsRequired: false
+  ValueFromPipeline: false
+  ValueFromPipelineByPropertyName: false
+  ValueFromRemainingArguments: false
+DontShow: false
+AcceptedValues: []
+HelpMessage: ''
+```
+
+### -ScriptBlock
+
+A script block that collects objects for the table in the current or target session. Use it without InputObject.
+
+```yaml
+Type: System.Management.Automation.ScriptBlock
 DefaultValue: ''
 SupportsWildcards: false
 Aliases: []

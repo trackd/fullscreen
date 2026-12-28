@@ -1,5 +1,6 @@
 using System.Text;
 using fullscreen.Files;
+using fullscreen.Hosting;
 using XenoAtom.Terminal.UI.Rendering;
 using XenoAtom.Terminal;
 using XenoAtom.Terminal.Backends;
@@ -12,6 +13,28 @@ namespace fullscreen.Tests;
 
 [TestClass]
 public sealed class FileManagerTests {
+    [TestMethod]
+    public void RemotePathsUseTheTargetDriveAndSeparator() {
+        using var runspace = System.Management.Automation.Runspaces.RunspaceFactory.CreateRunspace(
+            System.Management.Automation.Runspaces.InitialSessionState.CreateDefault2());
+        using var transport = new RemoteSessionTransport(runspace);
+        var windows = new RemoteFileSystem(transport, '\\', @"C:\Users\test");
+        Assert.AreEqual(@"D:\logs", windows.Resolve(@"D:\work", "/logs"));
+        Assert.AreEqual(@"D:\logs", windows.Resolve(@"D:\work", @"\logs"));
+        Assert.AreEqual(@"\\server\share", windows.Resolve(@"D:\work", "//server/share"));
+        Assert.AreEqual(@"D:\work\logs", windows.Resolve(@"D:\work", "logs"));
+        Assert.AreEqual("/logs", new RemoteFileSystem(transport, '/', "/home/test").Resolve("/work", "/logs"));
+    }
+
+    [TestMethod]
+    public void RemoteMarkdownPreviewsNeverLoadClientImages() {
+        const string text = "![Relative](image.png) ![Absolute](file:///image.png)";
+        var preview = SyntaxPreview.RemoteFile(text, "remote.md");
+        Assert.IsFalse(preview.AllowLocalImages);
+        Assert.IsFalse(SyntaxPreview.RemoteFile(text, "remote.txt", "markdown").AllowLocalImages);
+        Assert.IsTrue(SyntaxPreview.File(text, "local.md").AllowLocalImages);
+    }
+
     [TestMethod]
     [DoNotParallelize]
     public async Task EscapeClearsTheFilterBeforeClosingTheFileBrowser() {
