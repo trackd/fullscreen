@@ -186,6 +186,7 @@ public sealed class InvokeTuiCommand : CustomTuiCommand {
     internal static void RunRemote(RemoteSessionTransport transport, Hashtable options, Hashtable reply,
         ThemePalette theme, bool minimal, CancellationToken token) {
         var document = TuiDocument.FromJson((string)options["Document"]!);
+        ValidateRemoteControls(document.Root);
         var initial = DeserializeTable((string)options["State"]!);
         TuiReply? Dispatch(TuiEvent ev, Hashtable state) {
             var request = new Hashtable {

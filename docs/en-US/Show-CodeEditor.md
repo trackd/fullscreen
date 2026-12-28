@@ -123,7 +123,7 @@ Remote editing requires compatible versions of fullscreen on both computers and 
 
 ComputerName opens a temporary WinRM session for the editor and closes it on exit. Credential and ConfigurationName can configure that connection; the default endpoint is PowerShell.7. For SSH, create a PSSession and use Session.
 
-To use `fedit` after entering a session, first run `fedit -Session $session` locally to connect the editor to the remote module. Enter the session with `Enter-PSSession -Session $session` and run `fedit` or `fedit .` to browse the current remote directory. You can also pass one remote file or directory path. Workspace saves write directly to the remote session. A single-file edit writes back when the editor closes and keeps a remote recovery file if the original changed.
+To use `fedit` after entering a session, first run `fedit -Session $session` locally to connect the editor to the remote module. Enter the session with `Enter-PSSession -Session $session` and run `fedit` or `fedit .` to browse the current remote directory. You can also pass one remote file or directory path. Ctrl+S writes the file immediately and shows Saved after the remote computer confirms the write. If the file changed on disk, the editor reports a conflict and keeps your unsaved text open. Use Ctrl+Shift+S to save a copy under a new name. A disconnect can lose unsaved edits.
 
 The same connection lets `ftop`, `fobject`, `ffile`, `fmc`, `flog`, `Out-Chart` and `Invoke-Tui` use the local terminal from inside that session. Run the setup once per session.
 

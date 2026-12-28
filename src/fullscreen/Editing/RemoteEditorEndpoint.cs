@@ -36,38 +36,12 @@ internal static class RemoteEditorEndpoint {
         if (keyBindings is not null) options["KeyBindings"] = PSSerializer.Serialize(keyBindings, 2);
         if (snapshot is not null) {
             options["Path"] = snapshot.Path;
+            options["Exists"] = snapshot.Exists;
             options["Content"] = snapshot.Text.Original;
             options["Target"] = snapshot.Text.LinkTarget ?? "";
         }
         var response = RemoteSessionBridge.Open("Editor", options, events, token);
-        var results = response["Buffers"] is string json ? JsonSerializer.Deserialize<BufferResult[]>(json)! : [];
-        if (snapshot is null || response["Content"] is not byte[] edited) return results;
-        try {
-            string? recovery = Save(snapshot, edited, token);
-            for (int i = 0; i < results.Length; i++) {
-                if (results[i].Path == path) results[i] = results[i] with { RecoveryPath = recovery };
-            }
-            return results;
-        }
-        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException) {
-            string destination = snapshot.Text.LinkTarget ?? snapshot.Path;
-            string recovery = destination + ".fullscreen-unsaved-" + Guid.NewGuid().ToString("N");
-            try {
-                WriteRecovery(recovery, edited);
-            }
-            catch (Exception writeError) when (writeError is IOException or UnauthorizedAccessException) {
-                recovery = Path.Combine(Path.GetTempPath(), Path.GetFileName(recovery));
-                WriteRecovery(recovery, edited);
-            }
-            throw new IOException($"{failure.Message} Your edit is available at '{recovery}'.", failure);
-        }
-    }
-
-    internal static void WriteRecovery(string path, byte[] content) {
-        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
-        if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-        using var stream = new FileStream(path, options);
-        stream.Write(content);
+        return response["Buffers"] is string json ? JsonSerializer.Deserialize<BufferResult[]>(json)! : [];
     }
 
     internal static void Run(RemoteSessionTransport transport, Hashtable options, Hashtable reply,
@@ -77,7 +51,7 @@ internal static class RemoteEditorEndpoint {
         if (options["Path"] is string path) {
             string target = (string)options["Target"]!;
             var snapshot = FileEditSnapshot.FromBytes(path, (byte[])options["Content"]!, target.Length == 0 ? null : target);
-            documents.Add(EditorDocument.InteractiveRemote(store, snapshot));
+            documents.Add(EditorDocument.FromRemoteSnapshot(store, new(path, (bool)options["Exists"]!, snapshot)));
         }
         var settings = JsonSerializer.Deserialize<Settings>((string)options["Settings"]!)
             ?? throw new InvalidDataException("Invalid remote editor settings.");
@@ -87,9 +61,7 @@ internal static class RemoteEditorEndpoint {
         using var app = new CodeEditorApp(documents, settings.Language, settings.IndentationSize,
             settings.UseTab, settings.NoLineNumber, settings.PassThru, settings.Line, settings.Column,
             settings.Workspace is null ? store.Parent(documents[0].Path!) : workspace, settings.Vim, bindings, store);
-        var buffer = documents.Count == 0 ? null : app.Buffers[0];
         FullscreenHost.Run(app, token, theme, minimal);
-        if (buffer?.WasSaved == true) reply["Content"] = buffer.Document.SavedBytes;
         if (settings.PassThru && app.Accepted) {
             reply["Buffers"] = JsonSerializer.Serialize(app.Buffers.Select(BufferResult.From));
         }

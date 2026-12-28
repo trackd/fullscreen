@@ -93,8 +93,10 @@ public sealed partial class CodeEditorApp {
     private void QuickOpen() {
         if (Busy) return;
         string root = _workspaceDirectory;
+        // The index contains literal workspace paths, including directories named "~".
+        void OpenIndexed(string path) => OpenFile(_remoteStore?.Combine(root, path, expandHome: false) ?? Path.Combine(root, path));
         if (_quickOpenIndex is { } cached && cached.Root == root && Environment.TickCount64 - cached.Created < QuickOpenIndexLifetimeMilliseconds) {
-            Choose("Quick Open", cached.Files, path => OpenFile(_remoteStore?.Combine(root, path) ?? Path.Combine(root, path)), preferredWidth: 72);
+            Choose("Quick Open", cached.Files, OpenIndexed, preferredWidth: 72);
             return;
         }
         if (_remoteStore is not null) {
@@ -103,7 +105,7 @@ public sealed partial class CodeEditorApp {
                 string[] sorted = [.. files.OrderBy(path => path.Count(character => character == _remoteStore.Separator)).ThenBy(path => path, _remoteStore.PathComparer)];
                 return () => {
                     _quickOpenIndex = (root, sorted, Environment.TickCount64);
-                    Choose("Quick Open", sorted, path => OpenFile(_remoteStore.Combine(root, path)), preferredWidth: 72);
+                    Choose("Quick Open", sorted, OpenIndexed, preferredWidth: 72);
                 };
             });
             return;
@@ -114,7 +116,7 @@ public sealed partial class CodeEditorApp {
                 .ThenBy(path => path, StringComparer.OrdinalIgnoreCase)];
             return Task.FromResult<Action>(() => {
                 _quickOpenIndex = (root, sorted, Environment.TickCount64);
-                Choose("Quick Open", sorted, path => OpenFile(Path.Combine(root, path)), preferredWidth: 72);
+                Choose("Quick Open", sorted, OpenIndexed, preferredWidth: 72);
             });
         });
     }

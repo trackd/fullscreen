@@ -8,21 +8,6 @@ namespace fullscreen.Tests;
 
 [TestClass]
 public sealed class RemoteEditorStoreTests {
-    [TestMethod]
-    public void RecoveryFilesArePrivateAndNeverOverwriteAnExistingFile() {
-        string directory = Directory.CreateTempSubdirectory("fullscreen-recovery-").FullName;
-        try {
-            string path = Path.Combine(directory, "recovery");
-            RemoteEditorEndpoint.WriteRecovery(path, [1, 2, 3]);
-            if (!OperatingSystem.IsWindows()) {
-                Assert.AreEqual(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(path));
-            }
-            Assert.ThrowsExactly<IOException>(() => RemoteEditorEndpoint.WriteRecovery(path, [4]));
-            CollectionAssert.AreEqual(new byte[] { 1, 2, 3 }, File.ReadAllBytes(path));
-        }
-        finally { Directory.Delete(directory, recursive: true); }
-    }
-
     private static Runspace CreateEditorRunspace() {
         var state = InitialSessionState.CreateDefault2();
         state.ImportPSModule([typeof(ShowCodeEditorCommand).Assembly.Location]);
@@ -125,6 +110,11 @@ public sealed class RemoteEditorStoreTests {
             await File.WriteAllTextAsync(Path.Combine(child, "sample.ps1"), "Get-Process");
             using var store = new RemoteEditorStore(runspace);
             string resolved = await store.ResolveWorkspaceAsync(directory, CancellationToken.None);
+            Assert.AreEqual(Path.Combine(resolved, "~notes.txt"), store.Combine(resolved, "~notes.txt"));
+            string homePath = Path.Combine("~", "sample.ps1");
+            Assert.AreEqual("~", store.Combine(resolved, "~"));
+            Assert.AreEqual(homePath, store.Combine(resolved, homePath));
+            Assert.AreEqual(Path.Combine(resolved, homePath), store.Combine(resolved, homePath, expandHome: false));
             if (OperatingSystem.IsWindows()) {
                 Assert.AreEqual(@"D:\logs\a.ps1", store.Combine(@"D:\repo", @"\logs\a.ps1"));
                 Assert.AreEqual(@"D:\logs\a.ps1", store.Combine(@"D:\repo", "/logs/a.ps1"));

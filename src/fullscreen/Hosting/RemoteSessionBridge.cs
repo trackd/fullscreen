@@ -226,11 +226,23 @@ internal sealed class RemoteSessionBridge : IDisposable {
     }
 
     private void OnStateChanged(object? sender, RunspaceStateEventArgs args) {
-        if (args.RunspaceStateInfo.State is RunspaceState.Closed or RunspaceState.Broken) Dispose();
+        if (args.RunspaceStateInfo.State is RunspaceState.Closed or RunspaceState.Broken) Disconnect();
     }
 
     public void Dispose() {
+        Disconnect();
+        // The worker needs the invocation lock to finish. Never wait in a PSRP state callback.
+        _worker.Wait(TimeSpan.FromSeconds(2));
+    }
+
+    private void Disconnect() {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+        _runspace.Events.ReceivedEvents.PSEventReceived -= OnRequest;
+        _runspace.StateChanged -= OnStateChanged;
+        lock (_invocationLock) {
+            _stop.Cancel();
+            _stop.Dispose();
+        }
         if (Clients.Remove(_runspace) && _runspace.RunspaceStateInfo.State == RunspaceState.Opened &&
             _runspace.RunspaceAvailability == RunspaceAvailability.Available) {
             using var transport = new RemoteSessionTransport(_runspace);
@@ -242,12 +254,6 @@ internal sealed class RemoteSessionBridge : IDisposable {
             catch (Exception error) when (error is IOException or OperationCanceledException or InvalidOperationException) {
                 Console.Error.WriteLine(error.Message);
             }
-        }
-        _runspace.Events.ReceivedEvents.PSEventReceived -= OnRequest;
-        _runspace.StateChanged -= OnStateChanged;
-        lock (_invocationLock) {
-            _stop.Cancel();
-            _stop.Dispose();
         }
     }
 }

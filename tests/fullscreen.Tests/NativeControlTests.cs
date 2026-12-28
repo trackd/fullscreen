@@ -1,4 +1,5 @@
 using System.Collections;
+using fullscreen.Commands;
 using fullscreen.Custom;
 using XenoAtom.Terminal;
 using XenoAtom.Terminal.UI;
@@ -10,6 +11,23 @@ namespace fullscreen.Tests;
 [TestClass]
 [DoNotParallelize]
 public sealed class NativeControlTests {
+    [TestMethod]
+    [DataRow("FileBrowser")]
+    [DataRow("Image")]
+    [DataRow("Markdown")]
+    public void RemoteLayoutsRejectClientFileControlsBeforeOpeningTheHost(string type) {
+        var document = new TuiDocument {
+            Root = new TuiNode {
+                Id = "root", Type = "VStack",
+                Children = [new TuiNode { Id = "file", Type = type, Path = "local.txt" }]
+            }
+        };
+        var options = new Hashtable { ["Document"] = document.ToJson() };
+        var error = Assert.ThrowsExactly<ArgumentException>(() =>
+            InvokeTuiCommand.RunRemote(null!, options, new(), null!, false, CancellationToken.None));
+        Assert.Contains("requires a local TUI host", error.Message);
+    }
+
     [TestMethod]
     [DataRow("Code")]
     [DataRow("TextMate")]

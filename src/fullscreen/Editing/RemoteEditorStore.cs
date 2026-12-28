@@ -29,10 +29,11 @@ internal sealed class RemoteEditorStore : IDisposable {
         return (string)result[0].Properties["Path"].Value;
     }
 
-    internal string Combine(string directory, string path) {
+    internal string Combine(string directory, string path, bool expandHome = true) {
         if (Separator == '\\') path = RemoteFileSystem.QualifyWindowsPath(directory, path);
-        bool absolute = path.StartsWith('~') || path.StartsWith(Separator) ||
-            (Separator == '\\' && path.Length >= 3 && char.IsLetter(path[0]) && path[1] == ':' && path[2] == '\\');
+        bool home = expandHome && (path is "~" || path is ['~', var next, ..] && next == Separator);
+        bool absolute = home || path.StartsWith(Separator) ||
+            (Separator == '\\' && path is [var drive, ':', '\\', ..] && char.IsLetter(drive));
         return absolute ? path : directory.TrimEnd(Separator) + Separator + path;
     }
 
