@@ -60,6 +60,11 @@ public partial class App {
         workspaceConflict = null;
     }
 
+    private void ClosePowerShellPreview() {
+        previewOpened = false;
+        previewSource = null;
+    }
+
     private async Task UpdateEditor() {
         if (workspaceReady && valid && synchronizedJson != json) {
             synchronizedJson = json;

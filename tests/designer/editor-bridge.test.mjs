@@ -38,4 +38,7 @@ test('a concurrent file edit preserves the designer layout until the user resolv
     assert.equal(retry.version, 2);
     receive({ kind: 'accepted', requestId: retry.requestId, version: 3 });
     assert.equal(calls.at(-1)[0], 'ClearWorkspaceConflict');
+
+    receive({ kind: 'previewClosed' });
+    assert.deepEqual(calls.at(-1), ['ClosePowerShellPreview']);
 });

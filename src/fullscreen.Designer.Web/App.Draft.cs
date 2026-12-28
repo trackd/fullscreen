@@ -9,7 +9,7 @@ public partial class App {
     private const string DraftKey = "fullscreen-designer.layout-draft.v1";
     [Reactive] private partial TuiDocument? recoverableDraft { get; set; }
     [Reactive] private partial string? draftNotice { get; set; }
-    private string? lastStoredLayout;
+    private string? lastScheduledLayout;
     private bool draftStorageUnavailable;
 
     private async Task StoreDraft(bool firstRender) {
@@ -19,16 +19,15 @@ public partial class App {
 
         try {
             if (firstRender) {
-                lastStoredLayout = json;
+                lastScheduledLayout = json;
                 string? draft = await Browser.Get("localStorage.getItem", DraftKey);
-                if (!string.IsNullOrEmpty(draft) && draft != lastStoredLayout) {
+                if (!string.IsNullOrEmpty(draft) && draft != lastScheduledLayout) {
                     recoverableDraft = TuiDocument.FromJson(draft);
                 }
             }
-            else if (recoverableDraft is null && valid && lastStoredLayout != json) {
-                string layout = json;
-                await Browser.InvokeVoidAsync("localStorage.setItem", DraftKey, layout);
-                lastStoredLayout = layout;
+            else if (recoverableDraft is null && valid && lastScheduledLayout != json) {
+                Browser.ScheduleDraft(DraftKey, json);
+                lastScheduledLayout = json;
             }
         }
         catch (ArgumentException) {
@@ -48,6 +47,7 @@ public partial class App {
     }
 
     private async Task DiscardDraft() {
+        Browser.CancelDraft();
         recoverableDraft = null;
         try {
             await Browser.InvokeVoidAsync("localStorage.removeItem", DraftKey);

@@ -32,6 +32,33 @@ export async function invoke(identifier, count, first, second) {
     return typeof result === 'string' ? result : '';
 }
 export const inVsCode = () => 'fullscreenEditor' in globalThis;
+let draftTimer;
+let pendingDraft;
+
+export function cancelDraft() {
+    clearTimeout(draftTimer);
+    pendingDraft = undefined;
+}
+
+function flushDraft() {
+    if (!pendingDraft) return;
+    const { key, layout } = pendingDraft;
+    cancelDraft();
+    try {
+        localStorage.setItem(key, layout);
+    } catch {
+        page.call('DraftStorageFailed', '');
+    }
+}
+
+export function scheduleDraft(key, layout) {
+    clearTimeout(draftTimer);
+    pendingDraft = { key, layout };
+    draftTimer = setTimeout(flushDraft, 250);
+}
+
+window.addEventListener('pagehide', flushDraft);
+
 export const attachEditor = () => globalThis.fullscreenEditor.attach({ async invokeMethodAsync(method, argument = '') { page.call(method, argument); } });
 export const startWorkspace = () => { globalThis.fullscreenWorkspace(document.querySelector('.workspace')); };
 export function draw(columns, rows, cellWidth, cellHeight, cells, graphemes) {

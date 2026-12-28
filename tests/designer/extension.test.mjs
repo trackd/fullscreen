@@ -54,7 +54,7 @@ test('installed VSIX edits and saves a layout that Show-TuiDesigner reopens', { 
     await waitForTitle(original.Title);
     await tab.click();
     await page.keyboard.press('F1');
-    const commandInput = page.locator('.quick-input-widget input');
+    const commandInput = page.locator('.quick-input-widget input:focus');
     await commandInput.fill('>fullscreen Designer');
     await page.getByRole('option', { name: /New TUI Layout/ }).waitFor();
     await page.getByRole('option', { name: /Open TUI Layout/ }).waitFor();
@@ -180,6 +180,20 @@ test('installed VSIX edits and saves a layout that Show-TuiDesigner reopens', { 
     await page.keyboard.press('Control+f');
     const search = previewGroup.locator('.find-widget').locator('input:visible, textarea:visible').first();
     await search.fill('Live scaffold refresh');
+    await previewGroup.locator('.find-widget:visible .matchesCount').filter({ hasText: /[1-9] of [1-9]/ }).waitFor({ state: 'attached' });
+    await page.keyboard.press('Escape');
+
+    await previewTab.click();
+    await page.keyboard.press('Control+w');
+    await previewTab.waitFor({ state: 'detached' });
+    await title.fill('Reopened scaffold');
+    await title.press('Tab');
+    await editor.getByRole('button', { name: 'Open PowerShell preview' }).click();
+    await previewTab.waitFor();
+    await previewTab.click();
+    await previewGroup.locator('.view-lines:visible').click();
+    await page.keyboard.press('Control+f');
+    await search.fill('Reopened scaffold');
     await previewGroup.locator('.find-widget:visible .matchesCount').filter({ hasText: /[1-9] of [1-9]/ }).waitFor({ state: 'attached' });
     await page.keyboard.press('Escape');
 

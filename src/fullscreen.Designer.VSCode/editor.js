@@ -39,6 +39,8 @@
                 }
                 sendNext();
             }
+        } else if (data.kind === "previewClosed") {
+            void editor?.invokeMethodAsync("ClosePowerShellPreview");
         } else if (data.kind === "document" && data.version >= version) {
             version = data.version;
             layoutName = data.name ?? layoutName;

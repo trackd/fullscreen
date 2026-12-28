@@ -129,6 +129,8 @@ public partial class App {
             case "LoadWorkspaceDocument": LoadWorkspaceDocument(argument); break;
             case "ShowWorkspaceConflict": ShowWorkspaceConflict(argument); break;
             case "ClearWorkspaceConflict": ClearWorkspaceConflict(); break;
+            case "ClosePowerShellPreview": ClosePowerShellPreview(); break;
+            case "DraftStorageFailed": ReportUnavailableDraftStorage(); break;
         }
     }
 }

@@ -10,6 +10,8 @@ internal static class Browser {
     [JSImport("focusPreview", "designer.bridge")] internal static extern void FocusPreview();
     [JSImport("startWorkspace", "designer.bridge")] internal static extern void StartWorkspace();
     [JSImport("attachEditor", "designer.bridge")] internal static extern Task<string> AttachEditor();
+    [JSImport("scheduleDraft", "designer.bridge")] internal static extern void ScheduleDraft(string key, string layout);
+    [JSImport("cancelDraft", "designer.bridge")] internal static extern void CancelDraft();
     [JSImport("fileNames", "designer.bridge")] private static extern string FileNameList();
     [JSImport("readFile", "designer.bridge")] private static extern Task<string> ReadSelectedFile(int index, int maximum);
     [JSImport("report", "designer.bridge")] internal static extern void Report(string error);

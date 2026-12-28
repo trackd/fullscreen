@@ -443,6 +443,52 @@ test('standalone WASM searches and opens every template and restores a browser d
     assert.equal(await recovery.count(), 0);
 });
 
+test('browser drafts coalesce edits and flush the last change on reload', { timeout: 60000 }, async t => {
+    const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net10.0-netwasm/publish/wwwroot');
+    const origin = await serve(t, output);
+    const page = await openBrowser(t, origin);
+    await page.goto(origin);
+    const title = page.getByLabel('App title', { exact: true });
+    await title.waitFor();
+    const key = 'fullscreen-designer.layout-draft.v1';
+    await title.evaluate((input, key) => {
+        const setItem = Storage.prototype.setItem;
+        window.draftWrites = [];
+        Storage.prototype.setItem = function (name, value) {
+            if (name === key) window.draftWrites.push(JSON.parse(value).Title);
+            return setItem.call(this, name, value);
+        };
+        for (const value of ['First change', 'Second change', 'Last change']) {
+            input.value = value;
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+    }, key);
+    await page.waitForFunction(() => window.draftWrites.length > 0);
+    assert.deepEqual(await page.evaluate(() => window.draftWrites), ['Last change']);
+
+    await title.fill('Saved on reload');
+    await title.press('Tab');
+    await page.reload();
+    const recovery = page.getByRole('region', { name: 'Browser draft' });
+    await recovery.waitFor();
+    assert.match(await recovery.textContent(), /Saved on reload/);
+    await recovery.getByRole('button', { name: 'Discard draft' }).click();
+    await recovery.waitFor({ state: 'hidden' });
+    assert.equal(await page.evaluate(key => localStorage.getItem(key), key), null);
+
+    await page.evaluate(key => {
+        const setItem = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (name, value) {
+            if (name === key) throw new DOMException('Storage full', 'QuotaExceededError');
+            return setItem.call(this, name, value);
+        };
+    }, key);
+    await title.fill('Storage unavailable');
+    await title.press('Tab');
+    await page.getByText(/Browser draft recovery is unavailable/).waitFor();
+    assert.equal(await title.inputValue(), 'Storage unavailable');
+});
+
 test('standalone WASM imports PSD1 and a generated script with a sibling layout', { timeout: 60000 }, async t => {
     const output = process.env.DESIGNER_WASM_ROOT ?? resolve(repo, 'src/fullscreen.Designer.Web/bin/Release/net10.0-netwasm/publish/wwwroot');
     const origin = await serve(t, output);

@@ -14,8 +14,9 @@ public partial class App {
     private static bool CanContain(TuiNode node) =>
         node.IsContainer && (node.Type is not ("Border" or "Button") || node.Children.Count == 0);
 
+    // Invalid edits still need their own snapshot because json holds the last valid layout.
     private LayoutSnapshot Snapshot() =>
-        new(JsonSerializer.Serialize(document, TuiJson.Layout.TuiDocument), selected.Id);
+        new(valid ? json : JsonSerializer.Serialize(document, TuiJson.Layout.TuiDocument), selected.Id);
 
     private void Remember() {
         PushHistory(undo, Snapshot());

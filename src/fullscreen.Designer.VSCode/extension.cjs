@@ -4,6 +4,7 @@ const { posix } = require('node:path');
 
 const viewType = 'fullscreen.designer';
 const maxLayoutBytes = 1024 * 1024;
+const externalEditDelay = 120;
 const previewScheme = 'fullscreen-powershell';
 
 async function showPowerShell(uri, designerColumn, preserveFocus = false) {
@@ -113,12 +114,15 @@ function activate(context) {
         vscode.commands.registerCommand('fullscreen.designer.openLayout', openLayout),
         vscode.workspace.registerTextDocumentContentProvider(previewScheme, {
             onDidChange: previewChanged.event,
-            provideTextDocumentContent: uri => previews.get(uri.toString()) ?? ''
+            provideTextDocumentContent: uri => previews.get(uri.toString())?.source ?? ''
         }),
         vscode.window.tabGroups.onDidChangeTabs(({ closed }) => {
             for (const tab of closed) {
                 if (tab.input instanceof vscode.TabInputText && tab.input.uri.scheme === previewScheme) {
-                    previews.delete(tab.input.uri.toString());
+                    const key = tab.input.uri.toString();
+                    const preview = previews.get(key);
+                    previews.delete(key);
+                    if (preview) void preview.webview.postMessage({ kind: 'previewClosed' });
                 }
             }
         })
@@ -132,13 +136,18 @@ function activate(context) {
             const previewKey = previewUri.toString();
             panel.iconPath = vscode.Uri.joinPath(assets, 'designer-logo.png');
             webview.options = { enableScripts: true, localResourceRoots: [assets] };
-            const sendDocument = (reason, requestId) => webview.postMessage({
-                kind: reason ? 'rejected' : 'document', text: document.getText(), version: document.version, name: layoutName, reason, requestId
-            });
+            let externalEditTimer;
+            const sendDocument = (reason, requestId) => {
+                clearTimeout(externalEditTimer);
+                return webview.postMessage({
+                    kind: reason ? 'rejected' : 'document', text: document.getText(), version: document.version, name: layoutName, reason, requestId
+                });
+            };
             let applying;
             const documentChanges = vscode.workspace.onDidChangeTextDocument(event => {
                 if (event.document === document && event.contentChanges.length && document.getText() !== applying) {
-                    void sendDocument();
+                    clearTimeout(externalEditTimer);
+                    externalEditTimer = setTimeout(() => { void sendDocument(); }, externalEditDelay);
                 }
             });
             const messages = webview.onDidReceiveMessage(async message => {
@@ -164,6 +173,7 @@ function activate(context) {
                                 await vscode.workspace.fs.stat(companion);
                                 const existing = await vscode.workspace.openTextDocument(companion);
                                 if (findHandler(existing, message.key) >= 0) {
+                                    if (!previews.has(previewKey)) await webview.postMessage({ kind: 'previewClosed' });
                                     revealHandler(await showPowerShell(companion, panel.viewColumn), message.key);
                                     return;
                                 }
@@ -171,7 +181,7 @@ function activate(context) {
                                 if (error.code !== 'FileNotFound') throw error;
                             }
                         }
-                        previews.set(previewKey, message.text);
+                        previews.set(previewKey, { source: message.text, webview });
                         previewChanged.fire(previewUri);
                         revealHandler(await showPowerShell(previewUri, panel.viewColumn), message.key);
                     } catch (error) {
@@ -184,11 +194,11 @@ function activate(context) {
                         if (message.kind === 'openCompanion') {
                             await openCompanion(document.uri, layoutName, message.text, panel.viewColumn);
                         } else if (message.kind === 'previewPowerShell') {
-                            previews.set(previewKey, message.text);
+                            previews.set(previewKey, { source: message.text, webview });
                             previewChanged.fire(previewUri);
                             await showPowerShell(previewUri, panel.viewColumn, true);
-                        } else if (previews.has(previewKey) && previews.get(previewKey) !== message.text) {
-                            previews.set(previewKey, message.text);
+                        } else if (previews.has(previewKey) && previews.get(previewKey).source !== message.text) {
+                            previews.get(previewKey).source = message.text;
                             previewChanged.fire(previewUri);
                         }
                     } catch (error) {
@@ -208,12 +218,13 @@ function activate(context) {
                     await sendDocument('The file changed while the designer was editing it.', message.requestId);
                     return;
                 }
-                if (document.getText() === text) {
+                const current = document.getText();
+                if (current === text) {
                     await webview.postMessage({ kind: 'accepted', version: document.version, requestId: message.requestId });
                     return;
                 }
                 const edit = new vscode.WorkspaceEdit();
-                edit.replace(document.uri, new vscode.Range(document.positionAt(0), document.positionAt(document.getText().length)), text);
+                edit.replace(document.uri, new vscode.Range(document.positionAt(0), document.positionAt(current.length)), text);
                 applying = text;
                 let accepted;
                 try {
@@ -230,6 +241,8 @@ function activate(context) {
                 }
             });
             panel.onDidDispose(() => {
+                clearTimeout(externalEditTimer);
+                previews.delete(previewKey);
                 documentChanges.dispose();
                 messages.dispose();
             });
